@@ -136,10 +136,21 @@ from kivy.utils import platform as _platform
 if _platform == "android":
     from core import kivy_patches as _kp
     _kp.apply_android(Window, _bl)
+    try:
+        from core import android_orientation
+        android_orientation.follow_phone_rotation(_bl.log if _bl else None)
+    except Exception as _e:
+        print(f"orientation skipped: {_e}")
+
+try:
+    from core import text_handles
+    text_handles.install()          # no selection handles left floating after a popup closes
+except Exception as _e:
+    print(f"text handles skipped: {_e}")
 
 try:
     from core import tap_slop
-    tap_slop.install()              # a dragging finger is never a click
+    tap_slop.install()            # a dragging finger is never a click
 except Exception as _e:
     print(f"tap slop skipped: {_e}")
 

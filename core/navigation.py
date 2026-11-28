@@ -30,6 +30,11 @@ class GuardedScreenManager(ScreenManager):
 
     def _stamp(self, *a):
         self._switched = time.monotonic()
+        try:                         # selection handles belong to the screen we just left
+            from core import text_handles
+            text_handles.clear()
+        except Exception:
+            pass
 
     def on_touch_down(self, touch):
         if time.monotonic() - self._switched < GRACE:
