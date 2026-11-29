@@ -30,12 +30,12 @@ class CliError(Exception):
 COMMANDS = {}
 
 
-def command(name, summary, args=(), writes=False):
+def command(name, summary, args=(), writes=False, ai=True):
     """Register a command. args: dicts with name ('file' or '--to'), help, and
     optional required / default / choices / type / flag (a switch)."""
     def deco(fn):
         COMMANDS[name] = {"name": name, "summary": summary, "args": list(args),
-                          "writes": writes, "run": fn}
+                          "writes": writes, "ai": ai, "run": fn}
         return fn
     return deco
 
@@ -53,7 +53,7 @@ def _version(a):
 
 
 @command("inspect", "What a file really is, its size, dates and permissions.",
-         [_arg("path", "file or folder")])
+         [_arg("path", "file or folder", path=True)])
 def _inspect(a):
     from core import file_inspect_core as fi
     try:
@@ -64,7 +64,7 @@ def _inspect(a):
 
 
 @command("hash", "Checksums of a file (md5, sha1, sha256, sha512).",
-         [_arg("path", "file"),
+         [_arg("path", "file", path=True),
           _arg("--algo", "one algorithm instead of all", choices=["md5", "sha1", "sha256", "sha512"])])
 def _hash(a):
     from core import file_inspect_core as fi
@@ -81,7 +81,7 @@ def _hash(a):
 
 @command("qr", "Make a QR code picture from text.", writes=True, args=[
     _arg("text", "what the code says"),
-    _arg("--out", "PNG file to write", required=True),
+    _arg("--out", "PNG file to write", required=True, path=True),
     _arg("--level", "error correction", choices=["L", "M"], default="M"),
     _arg("--force", "replace the file if it exists", flag=True)])
 def _qr(a):
@@ -99,9 +99,9 @@ def _qr(a):
 
 @command("convert", "Convert a file to another format (a new file; the original is untouched).",
          writes=True, args=[
-             _arg("path", "file to convert"),
+             _arg("path", "file to convert", path=True),
              _arg("--to", "target extension, e.g. jpg, pdf, mp3", required=True),
-             _arg("--out-dir", "folder for the result (default: next to the file)"),
+             _arg("--out-dir", "folder for the result (default: next to the file)", path=True),
              _arg("--dry-run", "only say what would happen", flag=True)])
 def _convert(a):
     from core import converter_core as cc
@@ -137,7 +137,7 @@ def _color(a):
 
 
 @command("disk", "Where the space went in a folder (read-only).",
-         [_arg("path", "folder or drive")])
+         [_arg("path", "folder or drive", path=True)])
 def _disk(a):
     from core import disk_usage_core as du
     try:
@@ -179,7 +179,7 @@ def _calc(a):
 
 
 @command("json", "Check, pretty-print or minify a JSON file (read-only; prints the result).",
-         [_arg("path", "JSON file"),
+         [_arg("path", "JSON file", path=True),
           _arg("--mode", "what to do", choices=["check", "pretty", "minify"], default="pretty"),
           _arg("--repair", "first fix the usual chatbot slips (code fences, curly quotes, trailing commas)",
                flag=True)])
@@ -205,7 +205,7 @@ def _json(a):
 
 @command("regex", "Find regular-expression matches in a file or in text.",
          [_arg("pattern", "the pattern"),
-          _arg("--file", "file to search"),
+          _arg("--file", "file to search", path=True),
           _arg("--text", "text to search (instead of --file)"),
           _arg("--flags", "i = ignore case, m = multiline, s = dot matches newline", default="")])
 def _regex(a):
@@ -224,7 +224,7 @@ def _regex(a):
 
 
 @command("text-stats", "Counts for a text file: characters, words, lines and the most used words.",
-         [_arg("path", "text file")])
+         [_arg("path", "text file", path=True)])
 def _text_stats(a):
     from core import text_workbench_core as tw
     text = _read_text(a.path)
@@ -235,7 +235,7 @@ def _text_stats(a):
 
 
 @command("diff", "Compare two text files line by line.",
-         [_arg("a", "first file"), _arg("b", "second file"),
+         [_arg("a", "first file", path=True), _arg("b", "second file", path=True),
           _arg("--ignore-space", "ignore spaces", flag=True),
           _arg("--ignore-case", "ignore upper/lower case", flag=True)])
 def _diff(a):
@@ -263,7 +263,7 @@ def _cleanup_scan(a):
     return text or "Nothing to scan on this system.", rows
 
 
-@command("list", "List the commands.", [_arg("--json", "ignored here: use the global --json", flag=True, hidden=True)])
+@command("list", "List the commands.", ai=False, args=[_arg("--json", "ignored here: use the global --json", flag=True, hidden=True)])
 def _list(a):
     rows = [{"name": c["name"], "summary": c["summary"], "writes": c["writes"],
              "args": [{k: v for k, v in x.items() if k != "hidden"} for x in c["args"] if not x.get("hidden")]}
@@ -276,6 +276,7 @@ def _list(a):
 # ---------- plumbing ----------
 
 def build_parser():
+    from core import mcp_server  # noqa: F401  (registers the mcp-* setup commands)
     p = argparse.ArgumentParser(prog="srboli --cli", description="Srboli from the command line.")
     sub = p.add_subparsers(dest="command", metavar="command")
     for c in COMMANDS.values():
@@ -330,4 +331,5 @@ def main(argv=None, out=None, err=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    from core import cli as _cli          # one module copy, so mcp-* commands register on it
+    sys.exit(_cli.main())

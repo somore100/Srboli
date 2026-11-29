@@ -9,7 +9,7 @@ _OPEN_TARGET, sys.argv[:] = _lt.extract_open(sys.argv)
 # on flags it doesn't know. The boot log imports Kivy indirectly, so it only
 # runs for a normal app start.
 _HELPER_MODE = len(sys.argv) > 1 and sys.argv[1] in (
-    "--cover", "--cover-cmd", "--daemon", "--overlay", "--cursor", "--selftest", "--cli")
+    "--cover", "--cover-cmd", "--daemon", "--overlay", "--cursor", "--selftest", "--cli", "--mcp")
 try:
     if _HELPER_MODE:
         raise ImportError("helper mode: no boot log")
@@ -40,6 +40,12 @@ if len(sys.argv) > 1 and sys.argv[1] == "--selftest":
 if len(sys.argv) > 1 and sys.argv[1] == "--cli":
     from core.cli import main as _cli_main
     sys.exit(_cli_main(sys.argv[2:]))
+
+# "main.py --mcp" is an MCP server on stdin/stdout (core/mcp_server.py): off until the user
+# switches it on with "--cli mcp-enable", and limited to what they allow.
+if len(sys.argv) > 1 and sys.argv[1] == "--mcp":
+    from core.mcp_server import serve as _mcp_serve
+    sys.exit(_mcp_serve())
 
 # ── overlay dispatch ─────────────────────────────────────────────────────────
 # In a PyInstaller build, sys.executable IS Srboli itself (there's no
