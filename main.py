@@ -9,7 +9,7 @@ _OPEN_TARGET, sys.argv[:] = _lt.extract_open(sys.argv)
 # on flags it doesn't know. The boot log imports Kivy indirectly, so it only
 # runs for a normal app start.
 _HELPER_MODE = len(sys.argv) > 1 and sys.argv[1] in (
-    "--cover", "--cover-cmd", "--daemon", "--overlay", "--cursor", "--selftest")
+    "--cover", "--cover-cmd", "--daemon", "--overlay", "--cursor", "--selftest", "--cli")
 try:
     if _HELPER_MODE:
         raise ImportError("helper mode: no boot log")
@@ -34,6 +34,12 @@ for p in (app_dir, os.path.join(app_dir, "_internal")):
 if len(sys.argv) > 1 and sys.argv[1] == "--selftest":
     from core.selftest import run as _selftest_run
     sys.exit(_selftest_run(sys.argv[2] if len(sys.argv) > 2 else None))
+
+# ── command line ─────────────────────────────────────────────────────────────
+# `main.py --cli <command> ...` runs a tool without a window (core/cli.py).
+if len(sys.argv) > 1 and sys.argv[1] == "--cli":
+    from core.cli import main as _cli_main
+    sys.exit(_cli_main(sys.argv[2:]))
 
 # ── overlay dispatch ─────────────────────────────────────────────────────────
 # In a PyInstaller build, sys.executable IS Srboli itself (there's no
