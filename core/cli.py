@@ -8,6 +8,8 @@
     --cli convert FILE --to jpg        convert a file (never overwrites; --dry-run to preview)
     --cli color "#1a2b3c"              the same colour as HEX / RGB / HSL
     --cli disk FOLDER                  where the space went (read-only)
+    --cli calc "2*(3+4)"  |  json FILE [--repair]  |  regex PAT --file F  |  text-stats F  |  diff A B
+    --cli cleanup-scan                 junk Cleanup could remove (read-only, never deletes)
     --cli version
 
 Every command takes --json for output a program or an AI can parse. Exit code 0 =
@@ -145,6 +147,120 @@ def _disk(a):
     if res is None:
         raise CliError(f"Not a folder: {a.path}")
     return du.report(res), {"path": res.root.path, "size": res.root.size, "files": res.root.files}
+
+
+MAX_TEXT = 20 * 1024 * 1024
+
+
+def _read_text(path):
+    path = os.path.expanduser(path)
+    if not os.path.isfile(path):
+        raise CliError(f"Not a file: {path}")
+    if os.path.getsize(path) > MAX_TEXT:
+        raise CliError(f"{path} is too big for this command (limit {MAX_TEXT // 1048576} MB).")
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except OSError as e:
+        raise CliError(str(e))
+
+
+@command("calc", "Work out an arithmetic expression (safe: numbers and + - * / ** % only).",
+         [_arg("expression", "e.g. \"2*(3+4)\"")])
+def _calc(a):
+    from core import safe_math
+    try:
+        v = safe_math.arith(a.expression)
+    except (ValueError, ZeroDivisionError, OverflowError) as e:
+        raise CliError(f"Can't work that out: {e}")
+    if isinstance(v, float) and v.is_integer() and abs(v) < 1e15:
+        v = int(v)                      # 2*(3+4) is 14, not 14.0
+    return str(v),{"expression": a.expression, "value": v}
+
+
+@command("json", "Check, pretty-print or minify a JSON file (read-only; prints the result).",
+         [_arg("path", "JSON file"),
+          _arg("--mode", "what to do", choices=["check", "pretty", "minify"], default="pretty"),
+          _arg("--repair", "first fix the usual chatbot slips (code fences, curly quotes, trailing commas)",
+               flag=True)])
+def _json(a):
+    from core import json_repair, regex_json_core as rj
+    text = _read_text(a.path)
+    notes = []
+    if a.repair:
+        try:
+            value, notes = json_repair.loads_tolerant(text)
+        except ValueError as e:
+            raise CliError(str(e))
+    else:
+        value, err = rj.parse(text)
+        if err:
+            raise CliError(err)
+    data = {"valid": True, "repaired": list(notes)}
+    if a.mode == "check":
+        return "Valid JSON." + (f" Repaired: {', '.join(notes)}" if notes else ""), data
+    out = rj.pretty(value) if a.mode == "pretty" else rj.minify(value)
+    return out, {**data, "value": value}
+
+
+@command("regex", "Find regular-expression matches in a file or in text.",
+         [_arg("pattern", "the pattern"),
+          _arg("--file", "file to search"),
+          _arg("--text", "text to search (instead of --file)"),
+          _arg("--flags", "i = ignore case, m = multiline, s = dot matches newline", default="")])
+def _regex(a):
+    from core import regex_json_core as rj
+    if (a.file is None) == (a.text is None):
+        raise CliError("Give exactly one of --file or --text.")
+    text = _read_text(a.file) if a.file else a.text
+    res = rj.find_matches(a.pattern, a.flags, text)
+    if res["error"]:
+        raise CliError(f"Bad pattern: {res['error']}")
+    lines = [f"{res['count']} match(es)"]
+    lines += [f"{m['start']}-{m['end']}: {m['text']!r}" for m in res["matches"]]
+    if res["truncated"]:
+        lines.append("... more not shown")
+    return "\n".join(lines), res
+
+
+@command("text-stats", "Counts for a text file: characters, words, lines and the most used words.",
+         [_arg("path", "text file")])
+def _text_stats(a):
+    from core import text_workbench_core as tw
+    text = _read_text(a.path)
+    try:
+        return tw.stats_report(text), tw.stats(text)
+    except tw.TextError as e:
+        raise CliError(str(e))
+
+
+@command("diff", "Compare two text files line by line.",
+         [_arg("a", "first file"), _arg("b", "second file"),
+          _arg("--ignore-space", "ignore spaces", flag=True),
+          _arg("--ignore-case", "ignore upper/lower case", flag=True)])
+def _diff(a):
+    from core import text_workbench_core as tw
+    try:
+        report, (added, removed, blocks) = tw.diff_texts(
+            _read_text(a.a), _read_text(a.b), ignore_space=a.ignore_space,
+            ignore_case=a.ignore_case)
+    except tw.TextError as e:
+        raise CliError(str(e))
+    return report, {"added": added, "removed": removed, "changed_blocks": blocks,
+                    "identical": not (added or removed)}
+
+
+@command("cleanup-scan", "List the junk Srboli's Cleanup could remove and how big it is "
+         "(read-only: this never deletes).")
+def _cleanup_scan(a):
+    from core import cleanup_core as cl
+    rows = []
+    for r in cl.scan(cl.categories()):
+        rows.append({"key": r["key"], "label": r["label"], "files": len(r["files"]),
+                     "bytes": r["total"], "default_on": r["default_on"], "note": r["note"]})
+    text = "\n".join(f"{r['label']}: {cl.human(r['bytes'])} in {r['files']} file(s)"
+                     + ("" if r["default_on"] else "  [off by default]") for r in rows)
+    return text or "Nothing to scan on this system.", rows
 
 
 @command("list", "List the commands.", [_arg("--json", "ignored here: use the global --json", flag=True, hidden=True)])

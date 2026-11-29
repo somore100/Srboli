@@ -13,7 +13,36 @@ CURLY = {"“": '"', "”": '"', "‘": "'", "’": "'"}
 
 
 def _fix_quotes(text):
-    return text.replace("\u201c", '"').replace("\u201d", '"')
+    """Curly quotes used AS the string delimiters become straight quotes. Curly
+    quotes inside an ordinary "..." string are just text and stay as they are
+    (changing them would break a string that was fine)."""
+    out, mode, esc = [], None, False      # mode: None (outside), '"' (straight), 'c' (curly)
+    for c in text:
+        if mode == '"':
+            out.append(c)
+            if esc:
+                esc = False
+            elif c == "\\":
+                esc = True
+            elif c == '"':
+                mode = None
+        elif mode == "c":
+            if c in "\u201d\u201c":
+                out.append('"')
+                mode = None
+            elif c == '"':
+                out.append('\\"')         # a straight quote inside a curly-quoted string
+            else:
+                out.append(c)
+        elif c == '"':
+            mode = '"'
+            out.append(c)
+        elif c in "\u201c\u201d":
+            mode = "c"
+            out.append('"')
+        else:
+            out.append(c)
+    return "".join(out)
 
 
 def _strip_comments(text):
