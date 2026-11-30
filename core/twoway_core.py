@@ -117,6 +117,7 @@ class Plan:
         self.to_a_bytes = 0
         self.to_b_bytes = 0
         self.first = False
+        self.seen = {}            # rel -> (sig on A, sig on B) when the plan was made (F-06)
         self.warning = ""
         self.note = ""
 
@@ -135,6 +136,7 @@ def make_plan(a, b, state_path=None):
     p.first = not base_a and not base_b
     for rel in sorted(set(sa) | set(sb)):
         xa, xb = sa.get(rel), sb.get(rel)
+        p.seen[rel] = (xa, xb)
         ba, bb = base_a.get(rel), base_b.get(rel)
         known = ba is not None and bb is not None
         if xa and xb:
@@ -230,6 +232,7 @@ def run_sync(a, b, state_path=None, progress=None, stop=None, plan=None):
         res.error = problem
         return res
     state_path = state_path or state_path_for(a, b)
+    fresh = plan is None                       # a plan from Preview may be out of date
     try:
         os.makedirs(b, exist_ok=True)
         plan = plan or make_plan(a, b, state_path)
@@ -302,6 +305,20 @@ def run_sync(a, b, state_path=None, progress=None, stop=None, plan=None):
         record(rel)
         record(crel)
 
+    def changed_since_plan(rel):
+        """True when either side of `rel` is no longer what the plan was made from."""
+        if fresh:
+            return False
+        was = plan.seen.get(rel)
+        if was is None:
+            return True
+        for now, then in zip((_sig(a, rel), _sig(b, rel)), was):
+            if (now is None) != (then is None):
+                return True
+            if now is not None and (now[0] != then[0] or abs(now[1] - then[1]) > MTIME_SLACK_NS):
+                return True
+        return False
+
     jobs = ([("del_a", r) for r in plan.del_a] + [("del_b", r) for r in plan.del_b]
             + [("a2b", r) for r in plan.a2b] + [("b2a", r) for r in plan.b2a]
             + [("conflict", r) for r in plan.conflicts])
@@ -309,6 +326,9 @@ def run_sync(a, b, state_path=None, progress=None, stop=None, plan=None):
     gone = {a: [], b: []}
     try:
         for rel in plan.adopt:
+            if changed_since_plan(rel):
+                res.failed.append((rel, "changed since Preview, skipped (run Preview again)"))
+                continue
             record(rel)
         try:
             for i, (what, rel) in enumerate(jobs):
@@ -316,6 +336,9 @@ def run_sync(a, b, state_path=None, progress=None, stop=None, plan=None):
                     raise Stopped()
                 if progress:
                     progress(i, total, rel)
+                if changed_since_plan(rel):
+                    res.failed.append((rel, "changed since Preview, skipped (run Preview again)"))
+                    continue
                 try:
                     if what == "del_a":
                         aside(a, rel); gone[a].append(rel); res.deleted_a += 1

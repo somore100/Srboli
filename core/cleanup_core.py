@@ -123,7 +123,7 @@ def scan_category(cat, now=None, cancel=None, uid=None):
     uid = os.getuid() if (uid is None and hasattr(os, "getuid")) else uid
     res = {"key": cat.key, "label": cat.label, "note": cat.note, "root": cat.root,
            "default_on": cat.default_on, "files": [], "total": 0, "truncated": False,
-           "min_age": cat.min_age, "pattern": cat.pattern, "own_files_only": cat.own_files_only}
+           "min_age": cat.min_age, "exclude": cat.exclude, "pattern": cat.pattern, "own_files_only": cat.own_files_only}
     if not os.path.isdir(cat.root) or os.path.islink(cat.root):
         return res
     for e in _walk_files(cat.root, cancel):
@@ -171,6 +171,7 @@ def clean(results, now=None, cancel=None):
     out = {"freed": 0, "deleted": 0, "failed": 0, "skipped": 0}
     for res in results:
         root = res["root"]
+        emptied = set()              # folders this clean took files out of
         for path, size in res["files"]:
             if cancel and cancel():
                 return out
@@ -182,20 +183,31 @@ def clean(results, now=None, cancel=None):
                     out["skipped"] += 1               # touched since the scan: leave it
                     continue
                 os.remove(path)
+                d = os.path.dirname(path)
+                while len(d) > len(root) and d not in emptied:
+                    emptied.add(d)
+                    d = os.path.dirname(d)
                 out["freed"] += size
                 out["deleted"] += 1
             except OSError:
                 out["failed"] += 1
-        _remove_empty_dirs(root)
+        _remove_empty_dirs(root, res["min_age"], res.get("exclude", ()), now, emptied)
     return out
 
 
-def _remove_empty_dirs(root):
-    """Delete folders left empty under root (never root itself)."""
+def _remove_empty_dirs(root, min_age=0, exclude=(), now=None, emptied=()):
+    """Delete folders left empty under root (never root itself). A folder younger than
+    the age limit, or inside an excluded path, is kept: a program may be about to use it."""
+    now = now or time.time()
     for d, dirs, files in os.walk(root, topdown=False, followlinks=False):
         if d == root or os.path.islink(d):
             continue
+        real = os.path.realpath(d)
+        if any(real == x or real.startswith(x + os.sep) for x in exclude):
+            continue
         try:
+            if d not in emptied and min_age and now - os.lstat(d).st_mtime < min_age:
+                continue
             os.rmdir(d)                               # only succeeds when empty
         except OSError:
             pass

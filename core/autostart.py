@@ -15,6 +15,7 @@ import platform
 _DESKTOP_NAME = "srboli-daemon.desktop"
 _RUN_VALUE_NAME = "SrboliDaemon"
 _RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+_APPROVED_RUN = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
 
 
 def _platform():
@@ -33,7 +34,33 @@ def _desktop_path():
 
 
 def _cmd_str(cmd):
+    if _platform() == "Windows":
+        import subprocess
+        return subprocess.list2cmdline(list(cmd))        # Windows reads "double quotes"
     return " ".join(shlex.quote(c) for c in cmd)
+
+
+def _win_approved():
+    """False when the Startup Manager switched our entry off (StartupApproved flag)."""
+    try:
+        import winreg
+        from core.startup_core import approved_flag
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _APPROVED_RUN) as k:
+            data, _t = winreg.QueryValueEx(k, _RUN_VALUE_NAME)
+        return approved_flag(data) if isinstance(data, (bytes, bytearray)) else True
+    except Exception:
+        return True                 # no flag set means enabled
+
+
+def _win_clear_disabled():
+    """Mark our entry 'enabled' in StartupApproved, so Settings' tick really turns it on."""
+    try:
+        import winreg
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, _APPROVED_RUN, 0,
+                                winreg.KEY_SET_VALUE) as k:
+            winreg.SetValueEx(k, _RUN_VALUE_NAME, 0, winreg.REG_BINARY, bytes([2]) + bytes(11))
+    except Exception:
+        pass
 
 
 def is_supported():
@@ -47,11 +74,19 @@ def is_enabled():
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _RUN_KEY) as k:
                 winreg.QueryValueEx(k, _RUN_VALUE_NAME)
-            return True
         except OSError:
             return False
+        return _win_approved()
     if system == "Linux":
-        return os.path.isfile(_desktop_path())
+        path = _desktop_path()
+        if not os.path.isfile(path):
+            return False
+        try:                         # the Startup Manager disables an entry with Hidden=true
+            from core.startup_core import parse_desktop, desktop_disabled
+            with open(path, encoding="utf-8", errors="replace") as f:
+                return not desktop_disabled(parse_desktop(f.read()))
+        except OSError:
+            return False
     return False
 
 
@@ -64,6 +99,7 @@ def enable(cmd):
             with winreg.CreateKey(winreg.HKEY_CURRENT_USER, _RUN_KEY) as k:
                 winreg.SetValueEx(k, _RUN_VALUE_NAME, 0, winreg.REG_SZ,
                                   _cmd_str(cmd))
+            _win_clear_disabled()
             return True, None
         except OSError as e:
             return False, str(e)

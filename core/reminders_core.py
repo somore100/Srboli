@@ -136,6 +136,8 @@ def scan_due(reminders, state, now=None):
         if repeat == "weekly" and now.weekday() not in set(r.get("weekdays", [])):
             continue
         scheduled_today = datetime.datetime.combine(now.date(), due.time())
+        if due > now:
+            continue                                  # a repeat starts at its start date
         if (scheduled_today <= now
                 and entry.get("last_fired_date") != now.date().isoformat()):
             due_now.append(r)
@@ -161,6 +163,8 @@ def next_occurrence(reminder, after=None):
         return due
 
     time_of_day = due.time()
+    if due > after:
+        after = due                                   # nothing before the start date
     if repeat == "daily":
         candidate = datetime.datetime.combine(after.date(), time_of_day)
         if candidate < after:

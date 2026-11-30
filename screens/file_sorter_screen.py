@@ -560,7 +560,6 @@ class FileSorterScreen(Screen):
         self._settle_in = TextInput(text=f"{SETTLE_SECONDS:g}", multiline=False,
                                     input_filter="float", font_size=sp(13),
                                     size_hint_x=None, width=dp(64))
-        self._settle_in.bind(text=lambda *a: self._sync_watch_cfg())
         settle_row.add_widget(self._settle_in)
         root.add_widget(settle_row)
 
@@ -574,7 +573,7 @@ class FileSorterScreen(Screen):
             watch_row = BoxLayout(size_hint_y=None, height=dp(30), spacing=6)
             watch_row.add_widget(self._watch_cb)
             watch_row.add_widget(self._left_label(
-                "Auto-apply in background (needs Background service)"))
+                "Auto-apply in background: runs the folder and rules shown now"))
             root.add_widget(watch_row)
 
         # actions
@@ -979,13 +978,16 @@ class FileSorterScreen(Screen):
             return float(SETTLE_SECONDS)
 
     def _sync_watch_cfg(self):
+        """Switching the box on saves a separate watch profile (this folder, these rules, this
+        settle time); off just disables it. Editing rules or picking another folder here
+        never changes what the background service runs."""
         try:
             from core import file_sorter_watch as fsw
-            fsw.save_config({"enabled": bool(self._watch_cb.active),
-                             "source_folder": self._source_folder,
-                             "recursive": self._recursive_cb.active,
-                             "ruleset": LAST_USED_KEY,
-                             "settle_seconds": self._settle()})
+            if self._watch_cb.active:
+                fsw.commit_profile(self._rules, self._source_folder,
+                                   self._recursive_cb.active, self._settle())
+            else:
+                fsw.set_enabled(False)
         except Exception as e:
             print(f"FileSorter: watch config save failed: {e}")
 
@@ -998,7 +1000,8 @@ class FileSorterScreen(Screen):
             self._watch_syncing = False
             self._status.text = "Pick a source folder and add rules first."
             return
-        self._autosave_last_used()      # also writes the watch config
+        self._autosave_last_used()
+        self._sync_watch_cfg()          # saves (or disables) the separate watch profile
         try:
             from core.daemon_ipc import send_command
             threading.Thread(target=lambda: send_command("reload"),
@@ -1015,7 +1018,6 @@ class FileSorterScreen(Screen):
 
     def _autosave_last_used(self):
         save_ruleset(LAST_USED_KEY, self._rules)
-        self._sync_watch_cfg()
         cfg_path = os.path.join(_rulesets_dir(), f"{LAST_USED_KEY}_folder.json")
         try:
             write_json_atomic(cfg_path, {"source_folder": self._source_folder,
@@ -1054,6 +1056,10 @@ class FileSorterScreen(Screen):
             wcfg = fsw.load_config()
             self._watch_cb.active = wcfg["enabled"]
             self._settle_in.text = f"{wcfg['settle_seconds']:g}"
+            if wcfg["enabled"] and wcfg["source_folder"] \
+                    and wcfg["source_folder"] != self._source_folder:
+                self._status.text = (f"Background watching is on for {wcfg['source_folder']}. "
+                                     "Changes made here don't affect it until you switch it off and on.")
         except Exception:
             pass
         finally:

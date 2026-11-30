@@ -149,6 +149,7 @@ class BulkRenameScreen(ToolScreen):
 
         self.add_rule("replace", refresh=False)
         self._sync_undo()
+        self._recover_cut_short()
 
     def on_pre_enter(self, *a):
         self._sync_undo()
@@ -268,6 +269,16 @@ class BulkRenameScreen(ToolScreen):
         self.refresh()
         self.status.text = f"Put {n} name{'s' if n != 1 else ''} back."
         self._sync_undo()
+
+    def _recover_cut_short(self):
+        """A rename that was killed halfway (crash, Android reclaiming the app) leaves
+        hidden .srboli-tmp-* files; put the original names back when the screen opens."""
+        try:
+            n = core.recover_pending(core.journal_path_for(undo_path()))
+        except Exception:
+            return
+        if n:
+            self.status.text = f"An earlier rename was cut short; {n} file(s) got their names back."
 
     def _sync_undo(self):
         info = core.undo_info(undo_path())

@@ -18,6 +18,15 @@ def export_dir():
     return root
 
 
+# Left out of every export: they hold secrets, and the zip is meant to be shared (F-14).
+SECRET_FILES = ("config/ai.json", "daemon/authkey", "config/clipboard_history.json")
+
+
+def _is_secret(path, root):
+    rel = os.path.relpath(path, root).replace(os.sep, "/")
+    return rel in SECRET_FILES or os.path.basename(path) == "authkey"
+
+
 def zip_folders(folders, dest_dir, prefix, extra_files=()):
     """Zip every file under `folders` (a list) into dest_dir/<prefix>_<time>.zip.
     Returns (zip_path, file_count). Raises OSError if nothing can be written or
@@ -26,7 +35,9 @@ def zip_folders(folders, dest_dir, prefix, extra_files=()):
     for f in folders:
         for base, _d, names in os.walk(f):
             for n in names:
-                files.append((os.path.join(base, n), f))
+                p = os.path.join(base, n)
+                if not _is_secret(p, f):
+                    files.append((p, f))
     for path in extra_files:
         if os.path.isfile(path):
             files.append((path, os.path.dirname(path)))

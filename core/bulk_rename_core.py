@@ -277,18 +277,55 @@ def apply_plan(plan, undo_path):
     if not todo:
         return 0
     pairs = [(p["src"], p["dst"]) for p in todo]
-    _move_all(pairs)
+    journal = journal_path_for(undo_path)
+    recover_pending(journal)                       # finish off a run that was cut short
+    _move_all(pairs, journal)
     record_undo(undo_path, pairs)
     return len(pairs)
 
 
-def _move_all(pairs):
-    """Two-phase move with rollback. pairs = [(from, to)]."""
+def journal_path_for(undo_path):
+    return undo_path + ".pending"
+
+
+def recover_pending(journal):
+    """If an earlier rename was cut short (crash, kill) between its two phases, put the
+    original names back. Returns the number of files restored (0 when nothing was pending)."""
+    data = jsonio.read_json(journal, None)
+    if not isinstance(data, dict) or not isinstance(data.get("stage"), list):
+        return 0
+    n = 0
+    for entry in reversed(data["stage"]):
+        try:
+            src, tmp, dst = entry
+        except (TypeError, ValueError):
+            continue
+        for held in (tmp, dst):                    # hidden temp name, or already at the final name
+            if os.path.lexists(held) and not os.path.lexists(src):
+                try:
+                    os.rename(held, src)
+                    n += 1
+                except OSError:
+                    pass
+                break
+    try:
+        os.remove(journal)
+    except OSError:
+        pass
+    return n
+
+
+def _move_all(pairs, journal=None):
+    """Two-phase move with rollback. pairs = [(from, to)]. When `journal` is given the plan
+    is saved before anything moves, so recover_pending() can undo a run that dies midway."""
     stage = []                       # (original, temp, final)
     done = []                        # (temp, final) already moved to final
+    planned = [(src, os.path.join(os.path.dirname(src), f".srboli-tmp-{uuid.uuid4().hex}"), dst)
+               for src, dst in pairs]
     try:
-        for src, dst in pairs:
-            tmp = os.path.join(os.path.dirname(src), f".srboli-tmp-{uuid.uuid4().hex}")
+        if journal:
+            jsonio.write_json_atomic(journal, {"stage": [list(x) for x in planned]})
+        for src, tmp, dst in planned:
             os.rename(src, tmp)
             stage.append((src, tmp, dst))
         for src, tmp, dst in stage:
@@ -308,12 +345,22 @@ def _move_all(pairs):
                 os.rename(tmp, src)
             except OSError:
                 pass
+        if journal:
+            try:
+                os.remove(journal)
+            except OSError:
+                pass
         if isinstance(e, RenameError):
             raise
         if isinstance(e, OSError):
             raise RenameError(f"Renaming failed ({e.strerror or e}); "
                               f"everything was put back.")
         raise
+    if journal:
+        try:
+            os.remove(journal)
+        except OSError:
+            pass
 
 
 # ── undo ────────────────────────────────────────────────────────────────────

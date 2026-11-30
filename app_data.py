@@ -145,7 +145,10 @@ def _tree(root):
             (files if os.path.islink(full) else dirs).append(os.path.join(rel, d))
             if os.path.islink(full):
                 dnames.remove(d)
-        files += [os.path.join(rel, f) for f in fnames]
+        for f in fnames:
+            full = os.path.join(cur, f)
+            if os.path.islink(full) or os.path.isfile(full):   # not sockets / pipes / devices
+                files.append(os.path.join(rel, f))
     return dirs, files
 
 

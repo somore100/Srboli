@@ -22,6 +22,7 @@ import os
 import sys
 import threading
 import subprocess
+import time
 from multiprocessing.connection import Listener, Client
 
 import app_data
@@ -157,6 +158,8 @@ class DaemonServer:
                 conn = self._listener.accept()
             except OSError:
                 break                        # listener closed -> shutting down
+            except Exception:
+                continue                     # failed handshake (wrong key, dropped client): keep serving
             if self._stopped.is_set():
                 # this connection is stop()'s own wake-up poke, below —
                 # not a real request, don't hand it to the handler
@@ -221,6 +224,30 @@ def daemon_launch_cmd():
     if getattr(sys, "frozen", False):
         return [sys.executable, "--daemon"]
     return [sys.executable, os.path.join(_app_root(), "main.py"), "--daemon"]
+
+
+def stop_and_wait(timeout=6.0):
+    """Stop the running background service and wait until it has gone. Returns True when one
+    was running (so the caller can start it again afterwards). The data folder can only be
+    moved or cleared safely while nothing has its socket or key open (F-08)."""
+    if not is_running():
+        return False
+    send_command("stop", timeout=2.0)
+    end = time.time() + timeout
+    while time.time() < end:
+        if not is_running():
+            break
+        time.sleep(0.2)
+    return True
+
+
+def restart_service():
+    """Start the background service again (after a move or clear). Returns True on success."""
+    try:
+        spawn_detached(daemon_launch_cmd())
+        return True
+    except Exception:
+        return False
 
 
 def spawn_detached(cmd):

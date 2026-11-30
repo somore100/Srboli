@@ -98,6 +98,8 @@ class DataLocation(BoxLayout):
                 self._status, "text", f"Moving... {pct}% ({done}/{total} files)"))
 
         def work():
+            from core import daemon_ipc
+            was_running = daemon_ipc.stop_and_wait()      # nothing may hold its socket open
             try:
                 new = app_data.set_data_dir(folder, move_old=True,
                                             use_existing=use_existing,
@@ -109,6 +111,9 @@ class DataLocation(BoxLayout):
                 Clock.schedule_once(lambda dt, e=e: self._failed(e))
             except Exception as e:
                 Clock.schedule_once(lambda dt, e=e: self._error(str(e)))
+            finally:
+                if was_running:
+                    daemon_ipc.restart_service()              # on whichever folder is now current
 
         threading.Thread(target=work, daemon=True).start()
 
@@ -218,9 +223,14 @@ class DataLocation(BoxLayout):
             yes_text="Continue")
 
     def _do_clear_all(self):
+        from core import daemon_ipc
+        was_running = daemon_ipc.stop_and_wait()     # else an orphan service keeps running
         try:
             app_data.clear_all_data()
             self._status.color = (1, 0.5, 0.5, 1)
             self._status.text = "All data cleared."
         except OSError as e:
             self._status.text = f"Couldn't clear everything: {e}"
+        finally:
+            if was_running:
+                daemon_ipc.restart_service()

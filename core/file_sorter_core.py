@@ -21,6 +21,7 @@
 
 import os
 import re
+import sys
 import json
 import datetime
 import time
@@ -45,6 +46,11 @@ from core.jsonio import read_json, write_json_atomic
 
 RULESETS_DIR = "file_sorter_rulesets"
 LAST_USED_KEY = "_last_used"
+WATCH_PROFILE_KEY = "_watch_profile"      # what the background watcher runs; the screen never edits it
+
+# A real creation date exists on Windows and macOS only. Elsewhere st_ctime is the last
+# metadata change (renaming or chmod resets it), so the rule is labelled honestly (F-18).
+_HAS_BIRTH = sys.platform in ("win32", "darwin") or hasattr(os.stat_result, "st_birthtime")
 
 FIELDS = {
     "file_type":     {"label": "File type",              "kind": "category",
@@ -58,7 +64,8 @@ FIELDS = {
                       "ops": ["greater_than", "less_than"]},
     "modified":      {"label": "Date modified",          "kind": "days",
                       "ops": ["older_than_days", "newer_than_days"]},
-    "created":       {"label": "Date created",           "kind": "days",
+    "created":       {"label": "Date created" if _HAS_BIRTH else "Date changed (metadata)",
+                      "kind": "days",
                       "ops": ["older_than_days", "newer_than_days"]},
     "meta_make":     {"label": "Metadata: Camera Make",  "kind": "text",
                       "ops": ["contains", "equals", "is_missing"]},
@@ -142,7 +149,8 @@ def list_rulesets():
     d = _rulesets_dir()
     try:
         return sorted(f[:-5] for f in os.listdir(d)
-                      if f.endswith(".json") and f != f"{LAST_USED_KEY}.json")
+                      if f.endswith(".json")
+                      and f not in (f"{LAST_USED_KEY}.json", f"{WATCH_PROFILE_KEY}.json"))
     except Exception:
         return []
 
@@ -430,8 +438,29 @@ def wait_for_stable_file(path, log=None, stop_check=None, progress=None,
         stop_check=stop_check, progress=progress)
 
 
-def apply_action(current_path, action, counter, log, confirm_delete=None):
-    """Returns (new_path_or_None, still_exists).
+def _identical_copy_in(folder, path):
+    """An existing copy of `path` in `folder` (same name, or 'name (N).ext'), or None."""
+    import filecmp
+    base, ext = os.path.splitext(os.path.basename(path))
+    try:
+        size = os.path.getsize(path)
+        for n in os.listdir(folder):
+            b, e = os.path.splitext(n)
+            if e != ext or not (b == base or (b.startswith(base + " (") and b.endswith(")"))):
+                continue
+            cand = os.path.join(folder, n)
+            if os.path.isfile(cand) and os.path.getsize(cand) == size \
+                    and filecmp.cmp(path, cand, shallow=False):
+                return cand
+    except OSError:
+        pass
+    return None
+
+
+def apply_action(current_path, action, counter, log, confirm_delete=None, errors=None):
+    """Returns (new_path_or_None, still_exists). When `errors` is a list, the text of a
+    failure is appended to it, so an unattended caller can retry instead of recording
+    "done" (a failed action still returns (path, True) for the chain).
 
     `confirm_delete(path)` -> bool, only called for delete actions where
     action.get("auto_delete") is falsy. If it returns False, the delete
@@ -451,6 +480,10 @@ def apply_action(current_path, action, counter, log, confirm_delete=None):
         if a_type == "copy":
             dest_folder = action["dest"]
             os.makedirs(dest_folder, exist_ok=True)
+            same = _identical_copy_in(dest_folder, current_path)
+            if same:
+                log(f"  already copied -> {same}")
+                return current_path, True
             dest = _unique_path(dest_folder, os.path.basename(current_path))
             file_safety.safe_copy(current_path, dest)
             log(f"  copied -> {dest}")
@@ -481,6 +514,8 @@ def apply_action(current_path, action, counter, log, confirm_delete=None):
 
     except Exception as e:
         log(f"  ERROR: {e}")
+        if errors is not None:
+            errors.append(str(e))
         return current_path, True
 
     return current_path, True

@@ -159,4 +159,21 @@ assert tw.replaced_total(A, B)[0] > 0
 assert not any(sc.REPLACED in k for k in sc.scan(A))
 assert tw.purge_both(A, B, 30) == 0
 assert tw.purge_both(A, B, 0) > 0 and tw.replaced_total(A, B)[0] == 0
+
+# --- F-06: a plan from Preview is re-checked; a file edited since is skipped, not overwritten
+root2 = tempfile.mkdtemp()
+A2, B2 = os.path.join(root2, "A"), os.path.join(root2, "B")
+os.makedirs(A2); os.makedirs(B2)
+ST2 = os.path.join(root2, "state.json")
+w(A2, "doc.txt", "v1"); w(B2, "doc.txt", "v1")
+tw.run_sync(A2, B2, ST2)                                  # first sync: both known
+w(A2, "doc.txt", "A edit")                                # A changes
+plan = tw.make_plan(A2, B2, ST2)                          # Preview: A -> B
+assert plan.a2b == ["doc.txt"], plan.a2b
+w(B2, "doc.txt", "B newer edit")                          # B is edited after Preview
+r = tw.run_sync(A2, B2, ST2, plan=plan)
+assert open(os.path.join(B2, "doc.txt")).read() == "B newer edit", "stale plan overwrote B"
+assert any("changed since Preview" in why for _, why in r.failed), r.failed
+r = tw.run_sync(A2, B2, ST2)                              # a fresh run sees the real conflict
+assert r.conflicts == 1 and not r.failed, (r.conflicts, r.failed)
 print("two-way core passed")

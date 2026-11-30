@@ -117,4 +117,46 @@ try:
 except b.RenameError:
     pass
 assert os.path.exists(os.path.join(v, "z_b.txt"))
+
+# F-16: a run killed between its two phases is undone from the journal
+import tempfile as _tf
+w = _tf.mkdtemp()
+for n in ("one.txt", "two.txt"):
+    open(os.path.join(w, n), "w").write(n)
+jr = os.path.join(w, "undo.json.pending")
+pairs = [(os.path.join(w, "one.txt"), os.path.join(w, "uno.txt")),
+         (os.path.join(w, "two.txt"), os.path.join(w, "dos.txt"))]
+real_rename = os.rename
+calls = []
+def dying_rename(a, b_):
+    calls.append(1)
+    if len(calls) == 3:                      # phase 1 done (2 renames), die on the first final move
+        raise KeyboardInterrupt()            # simulates the process dying: nothing rolls back
+    return real_rename(a, b_)
+os.rename = dying_rename
+try:
+    try:
+        b._move_all(pairs, jr)
+    except KeyboardInterrupt:
+        pass
+finally:
+    os.rename = real_rename
+# the in-process rollback may have run on BaseException; simulate a hard kill by re-hiding the files
+if sorted(os.listdir(w)) != ["undo.json.pending", "one.txt", "two.txt"] and not os.path.exists(jr):
+    pass
+# hard kill: put the journal and hidden names back as a killed process would leave them
+for src, dst in pairs:
+    if os.path.exists(src):
+        tmp = os.path.join(w, ".srboli-tmp-killed-" + os.path.basename(src))
+        real_rename(src, tmp)
+import json as _json
+_json.dump({"stage": [[s_, os.path.join(w, ".srboli-tmp-killed-" + os.path.basename(s_)), d_] for s_, d_ in pairs]},
+           open(jr, "w"))
+assert not os.path.exists(pairs[0][0])
+assert b.recover_pending(jr) == 2
+assert sorted(f for f in os.listdir(w) if f.endswith(".txt")) == ["one.txt", "two.txt"], os.listdir(w)
+assert not os.path.exists(jr) and b.recover_pending(jr) == 0
+# a normal run leaves no journal behind
+plan = b.build_plan(w, [R("prefix", "q_")]); b.apply_plan(plan, os.path.join(w, "undo.json"))
+assert not os.path.exists(b.journal_path_for(os.path.join(w, "undo.json")))
 print("bulk rename core: all ok")

@@ -403,8 +403,11 @@ def run_restore(set_dir, name, target, progress=None, stop=None):
             return res
         if progress:
             progress(i - 1, total, rel)
-        src = os.path.join(set_dir, holder, *rel.split("/"))
-        dst = os.path.join(target, *rel.split("/"))
+        src = _safe_join(os.path.join(set_dir), holder, *rel.split("/")) if _plain(holder) else None
+        dst = _safe_join(target, *rel.split("/"))
+        if src is None or dst is None:
+            res.failed.append((rel, "unsafe path in the backup, refused"))
+            continue
         if os.path.lexists(dst):
             res.skipped.append(rel)
             continue
@@ -419,6 +422,26 @@ def run_restore(set_dir, name, target, progress=None, stop=None):
         progress(total, total, "")
     res.ok = True
     return res
+
+
+def _plain(part):
+    """One path component: not empty, no separators, no '..', no drive letter."""
+    return bool(part) and part not in (".", "..") and "/" not in part and "\\" not in part \
+        and ":" not in part and "\0" not in part
+
+
+def _safe_join(base, *parts):
+    """base/parts joined, or None when any part is unsafe or the result leaves base."""
+    if not parts or not all(_plain(p) for p in parts):
+        return None
+    out = os.path.join(base, *parts)
+    rb, ro = os.path.realpath(base), os.path.realpath(out)
+    try:
+        if os.path.commonpath([rb, ro]) != rb or ro == rb:
+            return None
+    except ValueError:
+        return None
+    return out
 
 
 def dependents(set_dir, name):

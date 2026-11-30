@@ -21,6 +21,7 @@ import time
 import datetime
 
 import app_data
+from core.jsonio import write_json_atomic
 import core.file_sorter_core as fsc
 import core.file_safety as safety
 
@@ -28,7 +29,8 @@ CONFIG_NAME = "_watch_config.json"
 STATE_NAME = "_watch_state.json"
 LOG_NAME = "_watch.log"
 POLL_SECONDS = 20
-MAX_STATE = 5000
+PRUNE_AT = 5000          # above this many entries, forget files that no longer exist
+MAX_RETRY_DELAY = 3600
 MAX_LOG_BYTES = 200_000
 
 
@@ -49,6 +51,23 @@ def load_config():
             "settle_seconds": _settle(cfg.get("settle_seconds"))}
 
 
+def commit_profile(rules, source_folder, recursive, settle_seconds):
+    """'Watch this folder with these rules': save a separate profile the service runs.
+    Editing the File Sorter screen afterwards never changes it (F-04)."""
+    if not fsc.save_ruleset(fsc.WATCH_PROFILE_KEY, rules):
+        return False
+    return save_config({"enabled": True, "source_folder": source_folder,
+                        "recursive": bool(recursive), "ruleset": fsc.WATCH_PROFILE_KEY,
+                        "settle_seconds": _settle(settle_seconds)})
+
+
+def set_enabled(on):
+    """Switch watching on or off without touching the folder, rules or settle time."""
+    cfg = load_config()
+    cfg["enabled"] = bool(on)
+    return save_config(cfg)
+
+
 def _settle(value):
     """Seconds a file must stay unchanged; falls back to the default."""
     try:
@@ -59,8 +78,7 @@ def _settle(value):
 
 def save_config(cfg):
     try:
-        with open(_p(CONFIG_NAME), "w", encoding="utf-8") as f:
-            json.dump(cfg, f, indent=2)
+        write_json_atomic(_p(CONFIG_NAME), cfg)
         return True
     except Exception as e:
         print(f"FileSorter watch: save config failed: {e}")
@@ -70,18 +88,26 @@ def save_config(cfg):
 def _load_state():
     try:
         with open(_p(STATE_NAME), encoding="utf-8") as f:
-            return json.load(f)
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except FileNotFoundError:
+        return {}
     except Exception:
+        try:                                  # unreadable: keep it for inspection, start clean
+            os.replace(_p(STATE_NAME), _p(STATE_NAME) + ".bad")
+        except OSError:
+            pass
         return {}
 
 
 def _save_state(state):
-    if len(state) > MAX_STATE:
-        for k in list(state)[:len(state) - MAX_STATE]:
+    """Written atomically, and never trimmed while the files still exist: forgetting a
+    file that is still there made the watcher handle it again (copies every poll)."""
+    if len(state) > PRUNE_AT:
+        for k in [k for k in state if not os.path.exists(k)]:
             state.pop(k, None)
     try:
-        with open(_p(STATE_NAME), "w", encoding="utf-8") as f:
-            json.dump(state, f)
+        write_json_atomic(_p(STATE_NAME), state)
     except Exception:
         pass
 
@@ -96,6 +122,19 @@ def _log_line(msg):
             f.write(f"{stamp}  {msg}\n")
     except Exception:
         pass
+
+
+_failures = {}       # path -> (failed attempts, don't retry before this time)
+
+
+def _retry_due(path, now):
+    f = _failures.get(path)
+    return f is None or now >= f[1]
+
+
+def _note_failure(path, now):
+    n = _failures.get(path, (0, 0))[0] + 1
+    _failures[path] = (n, now + min(MAX_RETRY_DELAY, POLL_SECONDS * 2 ** n))
 
 
 _waiting = {}        # path -> last "not ready" reason logged (so it is logged once)
@@ -156,6 +195,8 @@ def scan_once(cfg=None, stop_check=None):
                 continue
         except OSError:
             continue
+        if not _retry_due(p, time.time()):
+            continue
         candidates.append(p)
     if not candidates:
         return 0
@@ -178,6 +219,7 @@ def scan_once(cfg=None, stop_check=None):
         _waiting.pop(path, None)
         _log_line(path)
         current, exists = path, True
+        errs = []
         for rule in matched:
             if not exists:
                 break
@@ -186,9 +228,15 @@ def scan_once(cfg=None, stop_check=None):
                 break
             current, exists = fsc.apply_action(
                 current, rule["action"], counter, _log_line,
-                confirm_delete=lambda p: False)   # no one to ask
+                confirm_delete=lambda p: False, errors=errs)   # no one to ask
         counter += 1
         acted += 1
+        if errs:
+            # an action failed (drive missing, disk full...): do not mark the file done,
+            # try again later with a growing pause
+            _note_failure(path, time.time())
+            continue
+        _failures.pop(path, None)
         if exists:
             try:
                 state[current] = _sig(current)

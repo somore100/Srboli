@@ -68,7 +68,8 @@ _FUNCS = {
     "exp": math.exp, "log": math.log, "log10": math.log10,
     "log2": math.log2, "sqrt": math.sqrt,
     "cbrt": lambda v: math.copysign(abs(v) ** (1.0 / 3.0), v),
-    "abs": abs, "floor": math.floor, "ceil": math.ceil, "round": round,
+    "abs": abs, "floor": lambda v: float(math.floor(v)), "ceil": lambda v: float(math.ceil(v)),
+    "round": lambda v, *a: float(round(v, *a)),
     "min": min, "max": max, "sign": lambda v: (v > 0) - (v < 0),
     "atan2": math.atan2, "hypot": math.hypot,
 }

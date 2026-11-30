@@ -81,5 +81,9 @@ def load_state():
 def save_state(keep, items):
     try:
         write_json_atomic(_path(), {"keep": bool(keep), "items": items if keep else []})
+        try:
+            os.chmod(_path(), 0o600)          # it often holds passwords
+        except OSError:
+            pass
     except Exception:
         pass
