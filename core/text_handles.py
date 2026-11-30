@@ -4,7 +4,11 @@ Kivy draws the two teardrop handles and the Select All / Copy bubble on the
 *Window*, not inside the TextInput. When the popup (or screen) that owns the
 TextInput goes away while a selection is active, they stay behind and float
 over the next screen: "selecting air". clear() takes them down; install()
-calls it whenever a popup closes or the screen changes.
+calls it whenever a popup closes and shortly after any touch.
+
+A handle or bubble is a stray when its TextInput is no longer on screen, or is
+not focused and has nothing selected. Handles of a TextInput the user is still
+working in are never touched.
 """
 
 
@@ -17,10 +21,26 @@ def _text_inputs(root):
         return []
 
 
+def _owner(w):
+    return getattr(w, "target", None) or getattr(w, "textinput", None)
+
+
+def _is_stray(w):
+    owner = _owner(w)
+    if owner is None:
+        return True
+    try:
+        if owner.get_root_window() is None:          # popup closed / screen left
+            return True
+        return not owner.focus and not owner.selection_text
+    except Exception:
+        return True
+
+
 def clear(root=None):
-    """Drop the selection and hide handles for every TextInput under `root`
-    (a popup, say), then sweep handles left over in the Window. With no
-    `root` only strays are swept, and only if no TextInput is in use."""
+    """Drop the selection and hide handles for every TextInput under `root` (a
+    popup, say), then remove every stray handle/bubble left on the Window.
+    Returns how many widgets were removed."""
     try:
         from kivy.core.window import Window
         from kivy.uix.textinput import Selector, TextInputCutCopyPaste
@@ -35,21 +55,32 @@ def clear(root=None):
             ti._hide_cut_copy_paste(Window)
         except Exception:
             pass
-    if any(t.focus or t.selection_text for t in _text_inputs(Window)):
-        return 0                     # a live selection somewhere: leave it alone
     n = 0
     for w in list(Window.children):
-        if isinstance(w, (Selector, TextInputCutCopyPaste)):
+        if isinstance(w, (Selector, TextInputCutCopyPaste)) and _is_stray(w):
             try:
                 Window.remove_widget(w)
                 n += 1
             except Exception:
                 pass
+    if n:
+        try:
+            import core.advlog as _al
+            _al.did(f"removed {n} stray selection handle(s)", "ui")
+        except Exception:
+            pass
     return n
 
 
+def _sweep_soon(*delays):
+    from kivy.clock import Clock
+    for d in delays:
+        Clock.schedule_once(lambda dt: clear(), d)
+
+
 def install():
-    """Clear handles when any popup closes. Call once, after Kivy's window exists."""
+    """Clear handles when any popup closes, and sweep shortly after touches.
+    Call once, after Kivy's window exists."""
     from kivy.uix.modalview import ModalView
     if getattr(ModalView, "_srboli_handles", False):
         return
@@ -61,11 +92,15 @@ def install():
         clear(self)
         r = _orig(self, *a, **kw)
         try:
-            from kivy.clock import Clock
-            Clock.schedule_once(lambda dt: clear(), 0)
+            _sweep_soon(0, 0.2, 0.7)           # the owner is gone by the next frame
         except Exception:
             pass
         return r
 
     ModalView.dismiss = dismiss
     ModalView._srboli_handles = True
+    try:
+        from kivy.core.window import Window
+        Window.bind(on_touch_up=lambda *a: _sweep_soon(0.25))
+    except Exception:
+        pass

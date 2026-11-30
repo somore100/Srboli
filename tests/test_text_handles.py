@@ -32,7 +32,18 @@ owner = TextInput(text="x")
 Window.add_widget(Selector(target=owner))
 assert text_handles.clear() == 1 and not strays()
 live = TextInput(text="abc"); Window.add_widget(live)
-live.select_all(); Window.add_widget(Selector(target=owner))
-assert text_handles.clear() == 0 and strays()
+live.select_all(); Window.add_widget(Selector(target=live))
+assert text_handles.clear() == 0 and len(strays()) == 1, "a live selection must keep its handle"
+Window.add_widget(Selector(target=owner))                    # a stray next to it goes
+assert text_handles.clear() == 1 and len(strays()) == 1
+live.cancel_selection()                                      # nothing selected, not focused: now a stray
+assert text_handles.clear() == 1 and not strays()
 Window.remove_widget(live)
+# handles whose TextInput left the screen (popup closed with a selection active)
+lone = TextInput(text="x" * 50, use_handles=True)
+Window.add_widget(lone); lone.select_all(); lone.focus = True
+Window.add_widget(Selector(target=lone))
+assert text_handles.clear() == 0                             # still on screen and focused
+Window.remove_widget(lone)
+assert text_handles.clear() == 1 and not strays()
 print("text handles OK")

@@ -28,9 +28,10 @@ GOLD = (0.85, 0.65, 0.15, 1)
 LOCKED = (0.20, 0.21, 0.24, 1)
 
 
-def _wrap_label(text, font_size=sp(15), **kw):
-    """Label that wraps to its width and grows tall enough for its text."""
-    lb = Label(text=text, font_size=font_size, halign="left", valign="top",
+def _wrap_label(text, font_size=15, **kw):
+    """Label that wraps to its width and grows tall enough for its text.
+    font_size is in sp (callers used to pass plain numbers, which came out tiny on phones)."""
+    lb = Label(text=text, font_size=sp(font_size), halign="left", valign="top",
                size_hint_y=None, markup=kw.pop("markup", False), **kw)
     lb.bind(width=lambda w, v: setattr(w, "text_size", (v, None)))
     lb.bind(texture_size=lambda w, ts: setattr(w, "height", ts[1] + dp(6)))

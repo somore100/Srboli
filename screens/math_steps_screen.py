@@ -50,6 +50,7 @@ class MathStepsScreen(ToolScreen):
         prac.add_widget(self.level)
         prac.add_widget(new_ex)
         root.add_widget(prac)
+        self._prac = prac
 
         keys = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(4))
         for k in KEYS:
@@ -81,6 +82,10 @@ class MathStepsScreen(ToolScreen):
         srow = BoxLayout(size_hint_y=None, height=dp(44), spacing=theme.PAD["s"])
         self.step_in = self._input("Your next step")
         self._lift.watch(self.step_in, self.problem_in)
+        # while you type a step, the practice row and the intro text make room for your steps
+        # (decided from the real focus state one frame later: focus events can arrive nested)
+        self.step_in.bind(focus=lambda w, f: Clock.schedule_once(
+            lambda dt: self._compact(self.step_in.focus), 0))
         self.step_in.bind(on_text_validate=lambda *a: self.check())
         check = Button(text="Check", size_hint_x=None, width=dp(84),
                        font_size=sp(13), background_color=theme.ACCENT)
@@ -113,6 +118,18 @@ class MathStepsScreen(ToolScreen):
         lbl.bind(width=lambda w, v: setattr(w, "text_size", (v, None)))
         lbl.bind(texture_size=lambda w, v: setattr(w, "height", max(v[1], height)))
         return lbl
+
+    def _compact(self, on):
+        """Collapse (on) or restore the rows above the steps, so the keyboard leaves
+        more room for the list of steps you have written."""
+        for w in (self._prac, self.info):
+            if on:
+                if getattr(w, "_full_h", None) is None:
+                    w._full_h = w.height
+                w.height, w.opacity, w.disabled = 0, 0, True
+            elif getattr(w, "_full_h", None) is not None:
+                w.height, w.opacity, w.disabled = w._full_h, 1, False
+                w._full_h = None
 
     def _enable(self, on):
         for w in (self.step_in, self.hint_btn, self.solve_btn):
