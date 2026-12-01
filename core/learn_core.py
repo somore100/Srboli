@@ -41,9 +41,9 @@ commentary) in exactly this shape:
       "lessons": [
         {{
           "title": "Lesson title",
-          "intro": "Short explanation of the idea (3-8 sentences, plain text).",
+          "intro": "The idea in 3-5 SHORT bullet lines. Each line starts with '- ' and is one sentence.",
           "items": [
-            {{"type": "info", "text": "A worked example or tip."}},
+            {{"type": "info", "text": "- One more small point or a worked example.\\n- Max 4 short bullet lines."}},
             {{"type": "choice", "q": "Question?", "options": ["A", "B", "C"],
               "answer": 1, "explain": "Why B is right."}},
             {{"type": "multi", "q": "Pick all that apply", "options": ["A", "B", "C"],
@@ -61,7 +61,9 @@ commentary) in exactly this shape:
 Rules: "answer" for choice is the 0-based index of the right option; for multi
 a list of indexes; for tf true/false; for type a list of accepted answers
 (short, lowercase-insensitive). Every lesson needs an "intro" and 4-8 items
-with at least 3 questions. {size_rule}
+with at least 3 questions. Never write a wall of text: explain in short bullet
+lines, and alternate "info" items with questions so no more than 4 lines are
+shown before a question. Keep every option under about 60 characters. {size_rule}
 Questions must be answerable from the intro and earlier lessons.
 """
 
@@ -75,6 +77,32 @@ SIZE_RULES = {
                 "practice set on one sub-topic (6-10 items), in any order, with no "
                 "dependence on earlier sets."),
 }
+
+
+def chunk_text(text, limit=260):
+    """Split a long explanation into screen-sized pieces: at blank lines first, then
+    (for a long paragraph) into groups of whole sentences or bullet lines under `limit`."""
+    import re
+    out = []
+    for para in re.split(r"\n\s*\n", (text or "").strip()):
+        para = para.strip()
+        if not para:
+            continue
+        if len(para) <= limit:
+            out.append(para)
+            continue
+        parts = para.split("\n") if "\n" in para else re.split(r"(?<=[.!?])\s+", para)
+        cur = ""
+        for part in parts:
+            joiner = "\n" if "\n" in para else " "
+            if cur and len(cur) + len(part) + 1 > limit:
+                out.append(cur)
+                cur = part
+            else:
+                cur = f"{cur}{joiner}{part}" if cur else part
+        if cur:
+            out.append(cur)
+    return out
 
 
 def build_prompt(topic, level="beginner", mode="course"):
@@ -100,6 +128,94 @@ def ai_course(topic, level="beginner", cfg=None, mode="course"):
         raise ai_core.AIError(
             f"The model's course wasn't usable ({e}). Small models often "
             f"can't do this: try a bigger one, or use the copy-and-paste way.")
+
+
+# ---- changing a saved course (expand, edit) --------------------------------
+EXPAND_PROMPT = """\
+I am studying: {topic} (level: {level}). My course "{title}" already has:
+
+{outline}
+
+Write {units} NEW unit(s) of {lessons} lessons each that CONTINUE this course: harder or
+wider material, nothing repeated. Reply with ONLY one JSON object (no fences, no
+commentary):
+{{"units": [
+  {{"title": "Unit title", "lessons": [
+    {{"title": "Lesson title",
+      "intro": "The idea in 3-5 SHORT bullet lines. Each starts with '- '.",
+      "items": [
+        {{"type": "info", "text": "- A small point or worked example."}},
+        {{"type": "choice", "q": "Question?", "options": ["A", "B", "C"], "answer": 1, "explain": "Why."}},
+        {{"type": "multi", "q": "Pick all", "options": ["A", "B", "C"], "answer": [0, 2], "explain": "..."}},
+        {{"type": "tf", "q": "Statement.", "answer": true, "explain": "..."}},
+        {{"type": "type", "q": "Short answer?", "answer": ["x"], "explain": "..."}}
+      ]}}
+  ]}}
+]}}
+Rules: choice "answer" is the 0-based option index; multi a list of indexes; tf true/false;
+type a list of short accepted answers. Each lesson has 4-8 items with at least 3 questions.
+Never write a wall of text; keep every option under about 60 characters.
+"""
+
+
+def plan_outline(plan):
+    out = []
+    for ui, u in enumerate(plan.get("units", []), 1):
+        out.append(f"Unit {ui}: {u['title']}")
+        out += [f"  - {l['title']}" for l in u["lessons"]]
+    return "\n".join(out)
+
+
+def build_expand_prompt(plan, units=1, lessons=3):
+    units = max(1, min(int(units), 5))
+    lessons = max(1, min(int(lessons), 8))
+    return EXPAND_PROMPT.format(topic=plan.get("topic") or plan.get("title", ""),
+                                level=plan.get("level") or "beginner",
+                                title=plan.get("title", ""), outline=plan_outline(plan),
+                                units=units, lessons=lessons)
+
+
+def merge_units(plan, text):
+    """Add the units in an AI reply to a copy of `plan` (same id, so progress is kept).
+    Units whose title is already there are skipped. Returns (new_plan, units_added, warnings).
+    Raises ValueError when nothing new came back."""
+    import copy
+    parsed, warns = parse_plan(text)
+    have = {u["title"].strip().lower() for u in plan["units"]}
+    fresh = [u for u in parsed["units"] if u["title"].strip().lower() not in have]
+    if not fresh:
+        raise ValueError("Nothing new in that reply: every unit title is already in the course.")
+    new = copy.deepcopy(plan)
+    new["units"] += fresh
+    if new.get("mode") == "lesson":
+        new["mode"] = "course"
+    return new, len(fresh), warns
+
+
+def ai_expand(plan, units=1, lessons=3, cfg=None):
+    """Ask the configured AI for more units. Returns (new_plan, added, warnings); nothing saved."""
+    from core import ai_core
+    cfg = cfg or ai_core.load()
+    text = ai_core.chat("You write courses. Reply with ONLY the JSON object asked for.",
+                        build_expand_prompt(plan, units, lessons), cfg,
+                        timeout=max(cfg["timeout"], 400), max_tokens=8000)
+    try:
+        return merge_units(plan, text)
+    except ValueError as e:
+        raise ai_core.AIError(f"The model's units weren't usable ({e}). Try again, or use the copy-and-paste way.")
+
+
+def plan_to_text(plan):
+    """The course as editable JSON (without its internal id)."""
+    return json.dumps({k: v for k, v in plan.items() if k != "id"}, ensure_ascii=False, indent=1)
+
+
+def replace_plan(old, text):
+    """Read edited course JSON; the result keeps `old`'s id so progress stays attached.
+    Returns (plan, warnings). Raises ValueError."""
+    plan, warns = parse_plan(text)
+    plan["id"] = old["id"]
+    return plan, warns
 
 
 # ---- parsing / validation ------------------------------------------------

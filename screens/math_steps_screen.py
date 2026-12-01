@@ -8,6 +8,7 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
 from kivy.uix.gridlayout import GridLayout
 from kivy.uix.label import Label
+from kivy.uix.popup import Popup
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.spinner import Spinner
 from kivy.uix.textinput import TextInput
@@ -28,6 +29,7 @@ class MathStepsScreen(ToolScreen):
         super().__init__(**kw)
         self.session = None
         self._hint_level = 0
+        self._side_text = ""                   # the side-work notes, kept while the screen lives
         self._active = None                    # the input the keypad types into
         root = self.body
         self._lift = KeyboardLift(root)        # the keyboard must not cover the step box
@@ -99,7 +101,9 @@ class MathStepsScreen(ToolScreen):
         self.hint_btn.bind(on_release=lambda *a: self.hint())
         self.solve_btn = Button(text="Show solution", font_size=sp(13))
         self.solve_btn.bind(on_release=lambda *a: self.show_solution())
-        for b in (self.hint_btn, self.solve_btn):
+        self.side_btn = Button(text="Side work", font_size=sp(13))
+        self.side_btn.bind(on_release=lambda *a: self.side_work())
+        for b in (self.hint_btn, self.side_btn, self.solve_btn):
             brow.add_widget(b)
         root.add_widget(brow)
         self._enable(False)
@@ -156,6 +160,58 @@ class MathStepsScreen(ToolScreen):
 
     def _say(self, text, color):
         self.feedback.text = f"[color={color}]{text}[/color]"
+
+    # ── side work: a scratch panel for the little sums on the way ────────
+    def side_work(self, *a):
+        """Panel at the top of the screen (the keyboard stays clear of it) with a notes box,
+        the same symbol keys, and 'Use line as step' to move the current line into the step box."""
+        box = BoxLayout(orientation="vertical", spacing=dp(6), padding=dp(6))
+        notes = TextInput(text=self._side_text, hint_text="Side equations, e.g.  3x = 12  ->  x = 4",
+                          font_size=sp(15), write_tab=False)
+        box.add_widget(notes)
+        keys = BoxLayout(size_hint_y=None, height=dp(38), spacing=dp(3))
+        for k in KEYS:
+            b = Button(text=k, font_size=sp(14 if len(k) == 1 else 11))
+            b.bind(on_release=lambda inst, k=k: (
+                notes.insert_text({"sqrt": "sqrt(", "or": " or "}.get(k, k)),
+                setattr(notes, "focus", True)))
+            keys.add_widget(b)
+        box.add_widget(keys)
+        row = BoxLayout(size_hint_y=None, height=dp(42), spacing=dp(6))
+        use = Button(text="Use line as step", font_size=sp(13), background_color=theme.ACCENT)
+        clear = Button(text="Clear", font_size=sp(13))
+        close = Button(text="Close", font_size=sp(13))
+        for b in (use, clear, close):
+            row.add_widget(b)
+        box.add_widget(row)
+        pop = Popup(title="Side work", content=box, size_hint=(0.97, 0.52),
+                    pos_hint={"top": 0.99}, auto_dismiss=False)
+
+        def save(*_):
+            self._side_text = notes.text
+        notes.bind(text=save)
+
+        def use_line(*_):
+            self.step_in.text = self.current_line(notes)
+            pop.dismiss()
+            if not self.step_in.disabled:
+                Clock.schedule_once(lambda dt: setattr(self.step_in, "focus", True), 0.1)
+        use.bind(on_release=use_line)
+        clear.bind(on_release=lambda *_: setattr(notes, "text", ""))
+        close.bind(on_release=lambda *_: pop.dismiss())
+        pop.open()
+        Clock.schedule_once(lambda dt: setattr(notes, "focus", True), 0.2)
+        self._side_pop = pop
+
+    @staticmethod
+    def current_line(ti):
+        """The notes line the cursor is on (the last non-empty line if the cursor is on a blank one)."""
+        lines = ti.text.split("\n")
+        row = min(ti.cursor_row, len(lines) - 1)
+        line = lines[row].strip()
+        if not line:
+            line = next((l.strip() for l in reversed(lines) if l.strip()), "")
+        return line
 
     # ── actions ───────────────────────────────────────────────────────────
     def practice(self, *a):

@@ -38,6 +38,20 @@ def _wrap_label(text, font_size=15, **kw):
     return lb
 
 
+def _choice_btn(text, cb, min_h=48, color=None):
+    """An answer button whose text wraps and whose height fits it (long options were cut off)."""
+    b = Button(text=text, size_hint_y=None, height=dp(min_h), font_size=sp(15),
+               halign="center", valign="middle")
+    if color:
+        b.background_normal = ""
+        b.background_color = color
+    pad = dp(24)
+    b.bind(width=lambda w, v: setattr(w, "text_size", (max(v - pad, 10), None)))
+    b.bind(texture_size=lambda w, ts: setattr(w, "height", max(dp(min_h), ts[1] + pad)))
+    b.bind(on_release=lambda *a: cb())
+    return b
+
+
 def _mode_spinner(*inputs):
     """The course-mode picker. Pass the popup's TextInputs: with the keyboard up, the
     tap that opens the dropdown also closes it (window resize), so the choice could not
@@ -366,9 +380,130 @@ class LearnScreen(Screen):
                                                               animate=False), 0.1)
         row = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(8))
         row.add_widget(_btn("< Courses", self._show_home))
+        row.add_widget(_btn("Course settings", lambda: self._settings_popup(plan)))
         row.add_widget(_btn("Delete course", lambda: self._confirm_delete(plan),
                             color=(0.35, 0.18, 0.18, 1)))
         self._root.add_widget(row)
+
+    # ---- course settings: expand, edit ----------------------------------
+    def _settings_popup(self, plan):
+        box = BoxLayout(orientation="vertical", padding=dp(8), spacing=dp(8))
+        box.add_widget(_wrap_label(f"[b]{plan['title']}[/b]", 15, markup=True))
+        box.add_widget(_btn("Expand course (add more units)",
+                            lambda: (p.dismiss(), self._expand_popup(plan)), h=50, color=ACCENT))
+        box.add_widget(_btn("Edit course text (change questions, titles)",
+                            lambda: (p.dismiss(), self._edit_popup(plan)), h=50))
+        box.add_widget(Label())
+        box.add_widget(_btn("Close", lambda: p.dismiss()))
+        p = Popup(title="Course settings", content=box, size_hint=(0.92, 0.55))
+        p.open()
+
+    def _after_change(self, plan, note, warns):
+        L.save_plan(plan)
+        self._show_plan(plan)
+        self._toast(note + ("\nSome parts were skipped:\n" + "\n".join(warns[:6]) if warns else ""))
+
+    def _expand_popup(self, plan):
+        from screens import ai_ui
+        box = BoxLayout(orientation="vertical", padding=dp(8), spacing=dp(6))
+        top = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(6))
+        top.add_widget(Label(text="New units:", font_size=sp(13), size_hint_x=None, width=dp(90)))
+        units = TextInput(text="1", multiline=False, input_filter="int", font_size=sp(14),
+                          size_hint_x=None, width=dp(50))
+        top.add_widget(units)
+        top.add_widget(Label(text="Lessons each:", font_size=sp(13), size_hint_x=None, width=dp(110)))
+        lessons = TextInput(text="3", multiline=False, input_filter="int", font_size=sp(14),
+                            size_hint_x=None, width=dp(50))
+        top.add_widget(lessons)
+        box.add_widget(top)
+        box.add_widget(_wrap_label("Copy the prompt into any AI chat, then paste its JSON reply here. "
+                                   "Your progress stays.", 12, color=(0.7, 0.7, 0.7, 1)))
+        ti = TextInput(hint_text="Paste the AI's reply: { \"units\": [ ... ] }", multiline=True)
+        box.add_widget(ti)
+        msg = _wrap_label("", 13, color=(1, 0.6, 0.5, 1))
+        box.add_widget(msg)
+
+        def counts():
+            def num(t, d):
+                try:
+                    return int(t.text)
+                except ValueError:
+                    return d
+            return num(units, 1), num(lessons, 3)
+
+        def copy():
+            try:
+                Clipboard.copy(L.build_expand_prompt(plan, *counts()))
+                msg.color = (0.6, 0.9, 0.6, 1)
+                msg.text = "Prompt copied. Paste it into your AI chat."
+            except Exception:
+                msg.text = "Could not copy."
+
+        def paste():
+            try:
+                ti.text = Clipboard.paste() or ""
+            except Exception:
+                msg.text = "Could not read the clipboard - paste by hand."
+
+        def add():
+            try:
+                new, n, warns = L.merge_units(plan, ti.text)
+            except ValueError as e:
+                msg.color = (1, 0.6, 0.5, 1)
+                msg.text = str(e)
+                return
+            p.dismiss()
+            self._after_change(new, f"Added {n} unit(s).", warns)
+
+        def ask_ai():
+            p.dismiss()
+            u, l = counts()
+
+            def done(res, err):
+                if err:
+                    return ai_ui.show_error(err)
+                new, n, warns = res
+                self._after_change(new, f"Added {n} unit(s).", warns)
+            ai_ui.work(lambda: L.ai_expand(plan, u, l), done, title="Writing more units...")
+
+        row = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(6))
+        row.add_widget(_btn("Copy prompt", copy))
+        row.add_widget(_btn("Paste", paste))
+        row.add_widget(_btn("Add", add, color=ACCENT))
+        box.add_widget(row)
+        row2 = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(6))
+        if ai_ui.is_on("learn"):
+            row2.add_widget(_btn("Ask my AI", ask_ai))
+        row2.add_widget(_btn("Cancel", lambda: p.dismiss()))
+        box.add_widget(row2)
+        p = Popup(title="Expand course", content=box, size_hint=(0.95, 0.9))
+        p.open()
+
+    def _edit_popup(self, plan):
+        box = BoxLayout(orientation="vertical", padding=dp(8), spacing=dp(6))
+        box.add_widget(_wrap_label("Change titles, text, questions or answers. Keep the lesson order "
+                                   "if you want your progress to stay matched.", 12,
+                                   color=(0.7, 0.7, 0.7, 1)))
+        ti = TextInput(text=L.plan_to_text(plan), multiline=True, font_size=sp(12))
+        box.add_widget(ti)
+        msg = _wrap_label("", 13, color=(1, 0.6, 0.5, 1))
+        box.add_widget(msg)
+
+        def save():
+            try:
+                new, warns = L.replace_plan(plan, ti.text)
+            except ValueError as e:
+                msg.text = "The course text has an error. " + str(e)
+                return
+            p.dismiss()
+            self._after_change(new, "Course saved.", warns)
+
+        row = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(6))
+        row.add_widget(_btn("Save", save, color=ACCENT))
+        row.add_widget(_btn("Cancel", lambda: p.dismiss()))
+        box.add_widget(row)
+        p = Popup(title="Edit course", content=box, size_hint=(0.95, 0.9))
+        p.open()
 
     def _toggle_free_roam(self):
         st = L.load_progress()
@@ -465,8 +600,8 @@ class LearnScreen(Screen):
         plan = self._plan
         les = plan["units"][ui]["lessons"][li]
         steps = []
-        if les["intro"]:
-            steps.append({"type": "info", "text": les["intro"]})
+        for piece in L.chunk_text(les["intro"]):       # no wall of text before the questions
+            steps.append({"type": "info", "text": piece})
         steps += [dict(i, _first=True) for i in les["items"]]
         self._les = {"ui": ui, "li": li, "steps": steps, "pos": 0, "records": [],
                      "kind": "lesson", "title": les["title"],
@@ -511,8 +646,7 @@ class LearnScreen(Screen):
                 col.add_widget(_wrap_label("(pick all that apply)", 12,
                                            color=(0.7, 0.7, 0.7, 1)))
             for i, o in enumerate(item["options"]):
-                b = _btn(o, lambda i=i: self._pick(item, i), h=48,
-                         color=BG_BTN)
+                b = _choice_btn(o, lambda i=i: self._pick(item, i), color=BG_BTN)
                 self._opt_btns.append(b)
                 col.add_widget(b)
         elif item["type"] == "tf":
