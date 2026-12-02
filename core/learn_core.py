@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import re
+import time
 
 import app_data
 from core.jsonio import read_json, write_json_atomic
@@ -21,7 +22,7 @@ from core.json_repair import loads_tolerant
 
 LEARN_DIR = "learn"
 PROGRESS_FILE = "progress.json"
-ITEM_TYPES = ("choice", "multi", "type", "tf", "info")
+ITEM_TYPES = ("choice", "multi", "type", "tf", "info", "order")
 XP_PER_CORRECT = 10
 XP_LESSON_BONUS = 20
 
@@ -50,7 +51,9 @@ commentary) in exactly this shape:
               "answer": [0, 2], "explain": "..."}},
             {{"type": "tf", "q": "A statement.", "answer": true, "explain": "..."}},
             {{"type": "type", "q": "What does print(2+3) show?",
-              "answer": ["5"], "explain": "..."}}
+              "answer": ["5"], "explain": "..."}},
+            {{"type": "order", "q": "Put the words in order: our brothers and sisters",
+              "answer": ["nasi", "bratje", "in", "sestre"], "extra": ["jezik"], "explain": "..."}}
           ]
         }}
       ]
@@ -60,7 +63,9 @@ commentary) in exactly this shape:
 
 Rules: "answer" for choice is the 0-based index of the right option; for multi
 a list of indexes; for tf true/false; for type a list of accepted answers
-(short, lowercase-insensitive). Every lesson needs an "intro" and 4-8 items
+(short, lowercase-insensitive); for order a list of words in the correct order
+("extra" is an optional list of wrong words to mix in; use order for translations and
+word or step sequences). Every lesson needs an "intro" and 4-8 items
 with at least 3 questions. Never write a wall of text: explain in short bullet
 lines, and alternate "info" items with questions so no more than 4 lines are
 shown before a question. Keep every option under about 60 characters. {size_rule}
@@ -148,7 +153,8 @@ commentary):
         {{"type": "choice", "q": "Question?", "options": ["A", "B", "C"], "answer": 1, "explain": "Why."}},
         {{"type": "multi", "q": "Pick all", "options": ["A", "B", "C"], "answer": [0, 2], "explain": "..."}},
         {{"type": "tf", "q": "Statement.", "answer": true, "explain": "..."}},
-        {{"type": "type", "q": "Short answer?", "answer": ["x"], "explain": "..."}}
+        {{"type": "type", "q": "Short answer?", "answer": ["x"], "explain": "..."}},
+        {{"type": "order", "q": "Put the steps in order", "answer": ["first", "then", "last"], "extra": [], "explain": "..."}}
       ]}}
   ]}}
 ]}}
@@ -229,6 +235,28 @@ def _s(v, default=""):
     return v.strip() if isinstance(v, str) else default
 
 
+def _words(v):
+    """A list of words from a list of strings or one sentence."""
+    if isinstance(v, str):
+        v = v.split()
+    if not isinstance(v, list):
+        return []
+    return [str(w).strip() for w in v if isinstance(w, (str, int, float)) and str(w).strip()]
+
+
+def word_bank(item, rng=None):
+    """The shuffled words to tap for an 'order' item: the answer's words plus the extras,
+    never left in the right order."""
+    import random
+    rng = rng or random
+    words = list(item["answer"]) + list(item.get("extra") or [])
+    for _ in range(10):
+        rng.shuffle(words)
+        if words[:len(item["answer"])] != item["answer"] or len(words) < 3:
+            break
+    return words
+
+
 def _norm_item(it, where, errors):
     if not isinstance(it, dict):
         errors.append(f"{where}: item is not an object")
@@ -282,6 +310,18 @@ def _norm_item(it, where, errors):
             errors.append(f"{where}: answer must be true or false")
             return None
         out["answer"] = ans
+    elif t == "order":
+        ans = _words(it.get("answer"))
+        if len(ans) < 2:
+            errors.append(f"{where}: an order item needs an answer of at least 2 words")
+            return None
+        extra = _words(it.get("extra") if it.get("extra") is not None else it.get("distractors"))
+        alts = []
+        for a in (it.get("alts") or []) if isinstance(it.get("alts"), list) else []:
+            w = _words(a)
+            if len(w) >= 2 and w != ans:
+                alts.append(w)
+        out.update(answer=ans, extra=extra, alts=alts)
     else:  # type
         ans = it.get("answer")
         if isinstance(ans, (str, int, float)) and not isinstance(ans, bool):
@@ -366,6 +406,11 @@ def check_answer(item, given):
         return sorted(set(given or [])) == item["answer"]
     if t == "tf":
         return given is item["answer"]
+    if t == "order":
+        g = [_norm_text(w) for w in (given or [])]
+        if not g:
+            return False
+        return any(g == [_norm_text(w) for w in ans] for ans in [item["answer"]] + list(item.get("alts") or []))
     if t == "type":
         g = _norm_text(given or "")
         return bool(g) and any(g == _norm_text(a) for a in item["answer"])
@@ -382,6 +427,8 @@ def answer_text(item):
         return "True" if item["answer"] else "False"
     if t == "type":
         return " / ".join(item["answer"])
+    if t == "order":
+        return " ".join(item["answer"])
     return ""
 
 
@@ -443,6 +490,48 @@ def load_progress():
 
 def save_progress(st):
     _atomic_write_json(os.path.join(_dir(), PROGRESS_FILE), st)
+
+
+# ---- resume: pick a lesson up where you left it --------------------------------
+def save_resume(st, pid, run):
+    """Remember an unfinished lesson or practice round (one slot per course).
+    `run` is the runner state: kind, ui, li, title, steps, pos, correct, total, records."""
+    keep = ("kind", "ui", "li", "title", "steps", "pos", "correct", "total", "records")
+    state = {k: run[k] for k in keep if k in run}
+    state["ts"] = time.time()
+    st["plans"].setdefault(pid, {})["resume"] = state
+
+
+def get_resume(st, pid):
+    """The saved run for a course, or None when missing or unusable."""
+    r = st["plans"].get(pid, {}).get("resume")
+    if not isinstance(r, dict) or not isinstance(r.get("steps"), list):
+        return None
+    pos = r.get("pos")
+    if not isinstance(pos, int) or not (0 <= pos < len(r["steps"])):
+        return None
+    if not all(isinstance(s, dict) and s.get("type") for s in r["steps"]):
+        return None
+    return r
+
+
+def clear_resume(st, pid):
+    st["plans"].get(pid, {}).pop("resume", None)
+
+
+def latest_resume(st, plans):
+    """(plan, run) of the most recently saved unfinished run across `plans`, or None."""
+    best = None
+    for p in plans:
+        r = get_resume(st, p["id"])
+        if r and (best is None or r.get("ts", 0) > best[1].get("ts", 0)):
+            best = (p, r)
+    return best
+
+
+def resume_label(run):
+    n = len(run["steps"])
+    return f"{run.get('title') or 'Lesson'}  (step {run['pos'] + 1}/{n})"
 
 
 def lesson_key(ui, li):
@@ -630,6 +719,8 @@ def given_text(item, given):
             return ", ".join(item["options"][i] for i in sorted(given or [])) or "(nothing)"
         if t == "tf":
             return "True" if given else "False"
+        if t == "order":
+            return " ".join(given or []) or "(nothing)"
     except (IndexError, TypeError):
         return "(nothing)"
     return str(given or "").strip() or "(nothing)"
@@ -702,6 +793,7 @@ commentary):
   {{"type": "choice", "q": "...", "options": ["A", "B", "C"], "answer": 1, "explain": "..."}},
   {{"type": "tf", "q": "...", "answer": true, "explain": "..."}},
   {{"type": "type", "q": "...", "answer": ["accepted answer"], "explain": "..."}},
+  {{"type": "order", "q": "Put in order: ...", "answer": ["w1", "w2", "w3"], "extra": ["wrong"], "explain": "..."}},
   {{"type": "multi", "q": "...", "options": ["A", "B", "C"], "answer": [0, 2], "explain": "..."}}
 ]}}
 "answer" for choice is the 0-based option index; for multi a list of indexes; for tf

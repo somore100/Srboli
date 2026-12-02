@@ -7,6 +7,7 @@ from kivy.uix.anchorlayout import AnchorLayout
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
 from kivy.uix.label import Label
+from kivy.uix.layout import Layout
 from kivy.uix.popup import Popup
 from kivy.uix.progressbar import ProgressBar
 from kivy.uix.screenmanager import Screen
@@ -36,6 +37,63 @@ def _wrap_label(text, font_size=15, **kw):
     lb.bind(width=lambda w, v: setattr(w, "text_size", (v, None)))
     lb.bind(texture_size=lambda w, ts: setattr(w, "height", ts[1] + dp(6)))
     return lb
+
+
+class FlowLayout(Layout):
+    """Children laid out left to right and wrapped onto new rows, like words in a paragraph.
+    Its height grows to fit the rows (children keep their own size)."""
+
+    def __init__(self, spacing=None, min_rows=1, **kw):
+        super().__init__(size_hint_y=None, **kw)
+        self.gap = dp(8) if spacing is None else spacing
+        self.min_rows = min_rows
+        for p in ("pos", "size", "children"):
+            self.bind(**{p: self._trigger})
+
+    def _trigger(self, *a):
+        self.do_layout()
+
+    def add_widget(self, w, *a, **kw):
+        super().add_widget(w, *a, **kw)
+        w.bind(size=self._trigger)
+
+    def remove_widget(self, w):
+        w.unbind(size=self._trigger)
+        super().remove_widget(w)
+
+    def do_layout(self, *a):
+        kids = list(reversed(self.children))                  # in the order they were added
+        rows, x, row_h, total_h, row = [], 0, 0, 0, []
+        width = max(self.width, 1)
+        for c in kids:
+            if row and x + c.width > width:
+                rows.append((row, row_h))
+                row, x, row_h = [], 0, 0
+            row.append((c, x))
+            x += c.width + self.gap
+            row_h = max(row_h, c.height)
+        if row:
+            rows.append((row, row_h))
+        unit = max([h for _r, h in rows] or [dp(44)])
+        total_h = sum(h for _r, h in rows) + self.gap * max(len(rows) - 1, 0)
+        total_h = max(total_h, self.min_rows * unit + self.gap * (self.min_rows - 1))
+        if abs(self.height - total_h) > 0.5:
+            self.height = total_h                             # re-lays out once, with the new height
+            return
+        y = self.top
+        for items, h in rows:
+            y -= h
+            for c, cx in items:
+                c.pos = (self.x + cx, y)
+            y -= self.gap
+
+
+def _word_btn(text, cb):
+    b = Button(text=text, size_hint=(None, None), height=dp(44), font_size=sp(16),
+               background_normal="", background_color=BG_BTN)
+    b.bind(texture_size=lambda w, ts: setattr(w, "width", max(ts[0] + dp(28), dp(48))))
+    b.bind(on_release=lambda *a: cb())
+    return b
 
 
 def _collapsible_text(text, font_size=13, limit=90, **kw):
@@ -166,8 +224,15 @@ class LearnScreen(Screen):
             self._root.add_widget(_btn("Write a course with AI...", self._ai_course,
                                        color=ACCENT))
 
-        col = self._scroll()
         plans = L.list_plans()
+        last = L.latest_resume(st, plans)
+        if last:
+            plan_, run_ = last
+            self._root.add_widget(_btn(
+                f"Resume: {plan_['title']}\n{L.resume_label(run_)}",
+                lambda: (setattr(self, "_plan", plan_), self._resume_run(run_)),
+                h=56, color=GOOD, halign="center"))
+        col = self._scroll()
         if not plans:
             col.add_widget(_wrap_label(
                 "No courses yet.\n\n1. Tap [Get AI prompt], enter a topic, "
@@ -359,6 +424,10 @@ class LearnScreen(Screen):
                           height=dp(10))
         self._root.add_widget(bar)
         nxt = L.next_lesson(st, plan)
+        run = L.get_resume(st, plan["id"])
+        if run:
+            self._root.add_widget(_btn("Resume: " + L.resume_label(run),
+                                       lambda: self._resume_run(run), h=50, color=ACCENT))
         if general:
             self._root.add_widget(_btn(
                 "Mixed practice (10 random questions)", self._start_mixed, h=50, color=GOOD))
@@ -678,6 +747,8 @@ class LearnScreen(Screen):
                          color=BG_BTN)
                 self._opt_btns.append(b)
                 col.add_widget(b)
+        elif item["type"] == "order":
+            self._build_order(col, item)
         else:
             self._input = TextInput(hint_text="Your answer", multiline=False,
                                     size_hint_y=None, height=dp(44))
@@ -689,6 +760,42 @@ class LearnScreen(Screen):
         self._action = _btn("Check", lambda: self._check(item), h=50,
                             color=ACCENT)
         self._root.add_widget(self._action)
+
+    # ---- word bank ('order' items): tap the words in the right order -------------
+    def _build_order(self, col, item):
+        """Duolingo-style: the bank holds shuffled words; tapped words move to the answer
+        line (tap one there to put it back)."""
+        self._bank = L.word_bank(item)
+        self._order_idx = []                  # indexes into the bank, in tapped order
+        self._bank_btns = []
+        col.add_widget(_wrap_label("Tap the words in order", 12, color=(0.7, 0.7, 0.7, 1)))
+        self._answer_flow = FlowLayout(min_rows=2)
+        col.add_widget(self._answer_flow)
+        self._bank_flow = FlowLayout()
+        for i, w in enumerate(self._bank):
+            b = _word_btn(w, lambda i=i: self._tap_bank(i))
+            self._bank_btns.append(b)
+            self._bank_flow.add_widget(b)
+        col.add_widget(self._bank_flow)
+
+    def _order_words(self):
+        return [self._bank[i] for i in self._order_idx]
+
+    def _tap_bank(self, i):
+        if getattr(self, "_locked", False) or i in self._order_idx:
+            return
+        self._order_idx.append(i)
+        self._bank_btns[i].disabled, self._bank_btns[i].opacity = True, 0.25
+        chosen = _word_btn(self._bank[i], lambda: self._untap(i, chosen))
+        chosen.background_color = PICKED
+        self._answer_flow.add_widget(chosen)
+
+    def _untap(self, i, chosen):
+        if getattr(self, "_locked", False) or i not in self._order_idx:
+            return
+        self._order_idx.remove(i)
+        self._answer_flow.remove_widget(chosen)
+        self._bank_btns[i].disabled, self._bank_btns[i].opacity = False, 1
 
     def _pick(self, item, val):
         if getattr(self, "_locked", False):
@@ -709,6 +816,10 @@ class LearnScreen(Screen):
         if t == "type":
             given = self._input.text
             if not given.strip():
+                return
+        elif t == "order":
+            given = self._order_words()
+            if not given:
                 return
         elif not self._picked:
             return
@@ -741,10 +852,37 @@ class LearnScreen(Screen):
     def _next_step(self):
         self._locked = False
         self._les["pos"] += 1
+        self._save_resume()
+        self._show_step()
+
+    def _save_resume(self, answered=False):
+        """Keep the unfinished run so it can be picked up later. `answered` means the
+        current question was already answered, so resume starts at the next one."""
+        s = self._les
+        if not s or not self._plan:
+            return
+        pos = s["pos"] + (1 if answered else 0)
+        if pos <= 0 or pos >= len(s["steps"]):
+            st = L.load_progress()
+            L.clear_resume(st, self._plan["id"])
+            L.save_progress(st)
+            return
+        st = L.load_progress()
+        L.save_resume(st, self._plan["id"], dict(s, pos=pos))
+        L.save_progress(st)
+
+    def _resume_run(self, run):
+        self._les = {"ui": run.get("ui"), "li": run.get("li"), "steps": run["steps"],
+                     "pos": run["pos"], "records": run.get("records") or [],
+                     "kind": run.get("kind") or "lesson", "title": run.get("title") or "Lesson",
+                     "correct": int(run.get("correct") or 0),
+                     "total": int(run.get("total") or 0)}
         self._show_step()
 
     def _quit_lesson(self):
+        answered = self._locked
         self._locked = False
+        self._save_resume(answered)
         self._show_plan(self._plan)
 
     def _finish_lesson(self):
@@ -760,6 +898,7 @@ class LearnScreen(Screen):
         else:
             gained = L.record_practice(st, pid, s["correct"])
         L.note_results(st, pid, s["records"])
+        L.clear_resume(st, pid)
         L.save_progress(st)
         summ = L.review_summary(s["records"])
         self._summary = summ
