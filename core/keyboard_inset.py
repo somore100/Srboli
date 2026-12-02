@@ -71,3 +71,62 @@ class KeyboardLift:
                 self._ev = None
             return False
         return True
+
+
+class PopupLift:
+    """Keep a Popup above the on-screen keyboard: while one of its boxes has focus the popup is
+    anchored at the top and shortened to the room the keyboard leaves, so its buttons stay
+    reachable. When the keyboard goes it gets its old size back. Off Android it does nothing."""
+
+    def __init__(self, popup, *inputs, height_fn=ime_height_px, window_height=None):
+        self.popup = popup
+        self.height_fn = height_fn
+        self._win_h = window_height
+        self._inputs = list(inputs)
+        self._saved = None
+        self._ev = None
+        for ti in inputs:
+            ti.bind(focus=self._on_focus)
+        popup.bind(on_dismiss=lambda *a: self._stop())
+
+    def _window_height(self):
+        if self._win_h:
+            return self._win_h()
+        from kivy.core.window import Window
+        return Window.height
+
+    def _on_focus(self, *a):
+        if self._ev is None:
+            self._ev = Clock.schedule_interval(self._tick, POLL)
+        self._tick(0)
+
+    def _focused(self):
+        return any(t.focus for t in self._inputs)
+
+    def _stop(self):
+        if self._ev is not None:
+            self._ev.cancel()
+            self._ev = None
+        self._restore()
+
+    def _restore(self):
+        if self._saved is not None:
+            self.popup.size_hint, self.popup.pos_hint = self._saved
+            self.popup.size_hint_y = self._saved[0][1]
+            self._saved = None
+
+    def _tick(self, dt):
+        p = self.popup
+        h = self.height_fn() if (self._focused() or self._saved is not None) else 0
+        if h > 0:
+            if self._saved is None:
+                self._saved = (tuple(p.size_hint), dict(p.pos_hint))
+            room = max(self._window_height() - h - 40, 160)
+            p.size_hint_y = None
+            p.height = room
+            p.pos_hint = {"center_x": 0.5, "top": 1}
+        elif not self._focused():
+            self._restore()
+            self._stop()
+            return False
+        return True

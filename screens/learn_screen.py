@@ -17,7 +17,7 @@ from kivy.uix.widget import Widget
 from kivy.utils import escape_markup as esc
 
 from core import learn_core as L
-from core.keyboard_inset import KeyboardLift
+from core.keyboard_inset import KeyboardLift, PopupLift
 
 BG_BTN = (0.17, 0.18, 0.21, 1)
 GOOD = (0.25, 0.65, 0.35, 1)
@@ -35,6 +35,25 @@ def _wrap_label(text, font_size=15, **kw):
                size_hint_y=None, markup=kw.pop("markup", False), **kw)
     lb.bind(width=lambda w, v: setattr(w, "text_size", (v, None)))
     lb.bind(texture_size=lambda w, ts: setattr(w, "height", ts[1] + dp(6)))
+    return lb
+
+
+def _collapsible_text(text, font_size=13, limit=90, **kw):
+    """A label that shows only the start of a long text; tap it to read all, tap again to fold.
+    It keeps the top of a screen short on a phone."""
+    full = text.strip()
+    short = full if len(full) <= limit else full[:limit].rsplit(" ", 1)[0] + " ...  (tap for more)"
+    lb = _wrap_label(short, font_size, **kw)
+    if short != full:
+        state = {"open": False}
+
+        def flip(w, touch):
+            if w.collide_point(*touch.pos):
+                state["open"] = not state["open"]
+                w.text = full if state["open"] else short
+                return True
+            return False
+        lb.bind(on_touch_down=flip)
     return lb
 
 
@@ -189,6 +208,7 @@ class LearnScreen(Screen):
         row.add_widget(_btn("Cancel", lambda: p.dismiss()))
         box.add_widget(row)
         p = Popup(title="Course from AI", content=box, size_hint=(0.92, 0.7))
+        PopupLift(p, topic, level)
 
         def start():
             t, lv = topic.text.strip(), level.text.strip() or "beginner"
@@ -262,6 +282,7 @@ class LearnScreen(Screen):
         row.add_widget(_btn("Cancel", lambda: p.dismiss()))
         box.add_widget(row)
         p = Popup(title="Import course", content=box, size_hint=(0.95, 0.85))
+        PopupLift(p, ti)
         p.open()
 
     def _prompt_popup(self):
@@ -327,8 +348,8 @@ class LearnScreen(Screen):
         self._root.add_widget(_wrap_label(f"[b]{plan['title']}[/b]", 18,
                                           markup=True))
         if plan["description"]:
-            self._root.add_widget(_wrap_label(plan["description"], 13,
-                                              color=(0.75, 0.75, 0.75, 1)))
+            self._root.add_widget(_collapsible_text(plan["description"], 13,
+                                                    color=(0.75, 0.75, 0.75, 1)))
         general = plan.get("mode") == "general"
         graded = L.is_graded(st, plan["id"])
         self._root.add_widget(_wrap_label(
@@ -477,6 +498,7 @@ class LearnScreen(Screen):
         row2.add_widget(_btn("Cancel", lambda: p.dismiss()))
         box.add_widget(row2)
         p = Popup(title="Expand course", content=box, size_hint=(0.95, 0.9))
+        PopupLift(p, ti, units, lessons)
         p.open()
 
     def _edit_popup(self, plan):
@@ -503,6 +525,7 @@ class LearnScreen(Screen):
         row.add_widget(_btn("Cancel", lambda: p.dismiss()))
         box.add_widget(row)
         p = Popup(title="Edit course", content=box, size_hint=(0.95, 0.9))
+        PopupLift(p, ti)
         p.open()
 
     def _toggle_free_roam(self):

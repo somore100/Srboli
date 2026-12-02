@@ -59,3 +59,25 @@ for fn in (sc._settings_popup, sc._expand_popup, sc._edit_popup):
     fn(L.load_plan(plan["id"]))
     for _ in range(3): Clock.tick()
 print("learn settings OK")
+
+# a popup keeps clear of the keyboard: shortened and anchored at the top while a box has focus
+from kivy.uix.popup import Popup
+from kivy.uix.textinput import TextInput
+from core.keyboard_inset import PopupLift
+ti = TextInput()
+pop = Popup(title="x", content=ti, size_hint=(0.95, 0.9))
+kb = [0]
+lift = PopupLift(pop, ti, height_fn=lambda: kb[0], window_height=lambda: 2000)
+pop.open()
+for _ in range(2): Clock.tick()
+assert tuple(pop.size_hint) == (0.95, 0.9)
+kb[0] = 800
+ti.focus = True
+lift._tick(0)
+assert pop.size_hint_y is None and pop.height == 2000 - 800 - 40 and pop.pos_hint["top"] == 1, (pop.size_hint, pop.height, pop.pos_hint)
+ti.focus = False
+kb[0] = 0
+lift._tick(0)
+assert tuple(pop.size_hint) == (0.95, 0.9) and "top" not in pop.pos_hint, (pop.size_hint, pop.pos_hint)
+pop.dismiss()
+print("popup lift OK")

@@ -8,7 +8,6 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
 from kivy.uix.gridlayout import GridLayout
 from kivy.uix.label import Label
-from kivy.uix.popup import Popup
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.spinner import Spinner
 from kivy.uix.textinput import TextInput
@@ -29,7 +28,6 @@ class MathStepsScreen(ToolScreen):
         super().__init__(**kw)
         self.session = None
         self._hint_level = 0
-        self._side_text = ""                   # the side-work notes, kept while the screen lives
         self._active = None                    # the input the keypad types into
         root = self.body
         self._lift = KeyboardLift(root)        # the keyboard must not cover the step box
@@ -77,6 +75,9 @@ class MathStepsScreen(ToolScreen):
         sv.bind(height=lambda *a: self._fit_log())
         sv.add_widget(self.log)
         root.add_widget(sv)
+
+        self._side = self._build_side()
+        root.add_widget(self._side)
 
         self.feedback = self._label("", NOTE, dp(52))
         root.add_widget(self.feedback)
@@ -162,46 +163,36 @@ class MathStepsScreen(ToolScreen):
         self.feedback.text = f"[color={color}]{text}[/color]"
 
     # ── side work: a scratch panel for the little sums on the way ────────
-    def side_work(self, *a):
-        """Panel at the top of the screen (the keyboard stays clear of it) with a notes box,
-        the same symbol keys, and 'Use line as step' to move the current line into the step box."""
-        box = BoxLayout(orientation="vertical", spacing=dp(6), padding=dp(6))
-        notes = TextInput(text=self._side_text, hint_text="Side equations, e.g.  3x = 12  ->  x = 4",
-                          font_size=sp(15), write_tab=False)
-        box.add_widget(notes)
-        keys = BoxLayout(size_hint_y=None, height=dp(38), spacing=dp(3))
-        for k in KEYS:
-            b = Button(text=k, font_size=sp(14 if len(k) == 1 else 11))
-            b.bind(on_release=lambda inst, k=k: (
-                notes.insert_text({"sqrt": "sqrt(", "or": " or "}.get(k, k)),
-                setattr(notes, "focus", True)))
-            keys.add_widget(b)
-        box.add_widget(keys)
-        row = BoxLayout(size_hint_y=None, height=dp(42), spacing=dp(6))
-        use = Button(text="Use line as step", font_size=sp(13), background_color=theme.ACCENT)
-        clear = Button(text="Clear", font_size=sp(13))
-        close = Button(text="Close", font_size=sp(13))
-        for b in (use, clear, close):
+    def _build_side(self):
+        """The notes panel sits inside the screen (not over it), so your steps stay visible.
+        The symbol keys above type into it while it has focus."""
+        panel = BoxLayout(orientation="vertical", size_hint_y=None, height=0, opacity=0,
+                          disabled=True, spacing=dp(4))
+        self.side_notes = self._input("Side equations, e.g.  3x = 12  ->  x = 4")
+        self.side_notes.multiline = True
+        panel.add_widget(self.side_notes)
+        row = BoxLayout(size_hint_y=None, height=dp(36), spacing=theme.PAD["s"])
+        for text, cb in (("Use line as step", self.use_side_line),
+                         ("Clear", lambda *a: setattr(self.side_notes, "text", "")),
+                         ("Close", lambda *a: self.side_work(False))):
+            b = Button(text=text, font_size=sp(12))
+            b.bind(on_release=cb)
             row.add_widget(b)
-        box.add_widget(row)
-        pop = Popup(title="Side work", content=box, size_hint=(0.97, 0.52),
-                    pos_hint={"top": 0.99}, auto_dismiss=False)
+        panel.add_widget(row)
+        self._lift.watch(self.side_notes)
+        return panel
 
-        def save(*_):
-            self._side_text = notes.text
-        notes.bind(text=save)
-
-        def use_line(*_):
-            self.step_in.text = self.current_line(notes)
-            pop.dismiss()
-            if not self.step_in.disabled:
-                Clock.schedule_once(lambda dt: setattr(self.step_in, "focus", True), 0.1)
-        use.bind(on_release=use_line)
-        clear.bind(on_release=lambda *_: setattr(notes, "text", ""))
-        close.bind(on_release=lambda *_: pop.dismiss())
-        pop.open()
-        Clock.schedule_once(lambda dt: setattr(notes, "focus", True), 0.2)
-        self._side_pop = pop
+    def side_work(self, show=None):
+        """Show or hide the notes panel (it keeps its text while hidden)."""
+        panel = self._side
+        on = (panel.height == 0) if not isinstance(show, bool) else show
+        if on:
+            panel.height, panel.opacity, panel.disabled = dp(150), 1, False
+            Clock.schedule_once(lambda dt: setattr(self.side_notes, "focus", True), 0.1)
+        else:
+            self.side_notes.focus = False
+            panel.height, panel.opacity, panel.disabled = 0, 0, True
+            self._active = self.step_in if not self.step_in.disabled else self.problem_in
 
     @staticmethod
     def current_line(ti):
@@ -212,6 +203,15 @@ class MathStepsScreen(ToolScreen):
         if not line:
             line = next((l.strip() for l in reversed(lines) if l.strip()), "")
         return line
+
+    def use_side_line(self, *a):
+        line = self.current_line(self.side_notes)
+        if not line:
+            return
+        self.step_in.text = line
+        self.side_work(False)
+        if not self.step_in.disabled:
+            Clock.schedule_once(lambda dt: setattr(self.step_in, "focus", True), 0.1)
 
     # ── actions ───────────────────────────────────────────────────────────
     def practice(self, *a):

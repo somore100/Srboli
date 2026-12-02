@@ -49,22 +49,31 @@ assert len(pieces) >= 3 and all(len(x) <= 300 for x in pieces), [len(x) for x in
 assert LC.chunk_text("- a\n- b") == ["- a\n- b"] and LC.chunk_text("") == []
 assert "bullet" in LC.build_prompt("x") and "wall of text" in LC.build_prompt("x")
 
-# Math Steps side work: panel keeps notes, and a line can be moved into the step box
-sc.side_work()
-Clock.tick(); Clock.tick()
-pop = sc._side_pop
-notes = pop.content.children[-1]
-notes.text = "3x = 12\nx = 4"
-for _ in range(2): Clock.tick()
-assert sc._side_text == "3x = 12\nx = 4"
-assert sc.current_line(notes) in ("3x = 12", "x = 4")
-notes.cursor = (0, 0)
-assert sc.current_line(notes) == "3x = 12", sc.current_line(notes)
-use_btn = pop.content.children[0].children[-1]
-use_btn.dispatch("on_release")
-assert sc.step_in.text == "3x = 12", sc.step_in.text
+# a long course description folds to one short line and opens on tap
+cl = ls._collapsible_text("word " * 60)
+assert cl.text.endswith("(tap for more)") and len(cl.text) < 130, cl.text
+class _T: pos = (5, 5)
+cl.pos, cl.size = (0, 0), (100, 20)
+cl.dispatch("on_touch_down", _T()); assert cl.text.startswith("word word") and "tap for more" not in cl.text
+cl.dispatch("on_touch_down", _T()); assert cl.text.endswith("(tap for more)")
+assert ls._collapsible_text("short").text == "short"
+
+# Math Steps side work: an inline panel (steps stay visible); a line can be moved into the step box
+sc._compact(False)
+assert sc._side.height == 0 and sc._side.disabled
+steps_h = sc._sv.height
+sc.side_work(True)
 for _ in range(3): Clock.tick()
-sc.side_work(); Clock.tick(); Clock.tick()
-assert sc._side_pop.content.children[-1].text == "3x = 12\nx = 4"      # notes were kept
-sc._side_pop.dismiss()
+assert sc._side.height > 0 and not sc._side.disabled
+assert sc._sv.height > 0 and sc._sv.height < steps_h, (steps_h, sc._sv.height)   # steps list still there
+sc.side_notes.text = "3x = 12\nx = 4"
+sc.side_notes.cursor = (0, 0)
+assert sc.current_line(sc.side_notes) == "3x = 12", sc.current_line(sc.side_notes)
+sc._type("x")                                                   # the symbol keys type into the notes
+assert sc.side_notes.text.count("x") >= 2
+sc.side_notes.text = "3x = 12\nx = 4"; sc.side_notes.cursor = (0, 0)
+sc.use_side_line()
+assert sc.step_in.text == "3x = 12" and sc._side.height == 0
+sc.side_work(); assert sc._side.height > 0 and sc.side_notes.text == "3x = 12\nx = 4"   # notes kept
+sc.side_work(); assert sc._side.height == 0
 print("phone text layout OK")
