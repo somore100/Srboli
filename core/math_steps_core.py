@@ -47,7 +47,7 @@ def _tokens(text):
     for ch, plain in {**_VULGAR, **_SUPER}.items():
         text = text.replace(ch, plain)
     text = (text.replace("−", "-").replace("–", "-")
-            .replace("×", "*").replace("·", "*").replace("÷", "/")
+            .replace("×", "*").replace("·", "*").replace("÷", "/").replace(":", "/")
             .replace("**", "^"))
     text = re.sub(r"(?<=\d),(?=\d)", ".", text)
     out, pos = [], 0
@@ -1172,8 +1172,11 @@ class Session:
         self.wrong = 0
         self.hints = 0
         self.revealed = 0
+        self.calc_uses = 0            # calculator evaluations
+        self.auto_uses = 0            # auto-calculate (numbers folded in a step)
         self.canon = canon_for(self.first)
         self.level, self.n_steps = complexity(problem)
+        self.score, self.reasons = complexity_score(problem)
 
     @property
     def current(self):
@@ -1265,7 +1268,171 @@ class Session:
         else:
             how = f"{self.wrong} wrong " + ("step" if self.wrong == 1 else "steps") + " along the way."
         hints = f" {self.hints} hint" + ("" if self.hints == 1 else "s") + " used." if self.hints else ""
-        return f"{good} step" + ("" if good == 1 else "s") + f" written. {how}{hints}"
+        return (f"{good} step" + ("" if good == 1 else "s") + f" written. {how}{hints}"
+                + self.tool_note())
+
+    def tool_note(self):
+        """' Used the calculator for 3 calculations. Used auto-calculate 1 time.' (or '')."""
+        out = ""
+        if self.calc_uses:
+            out += (f" Used the calculator for {self.calc_uses} calculation"
+                    + ("" if self.calc_uses == 1 else "s") + ".")
+        if self.auto_uses:
+            out += (f" Used auto-calculate {self.auto_uses} time"
+                    + ("" if self.auto_uses == 1 else "s") + ".")
+        return out
+
+
+# ── how involved a problem is ─────────────────────────────────────────────
+def _ast_nodes(node, depth=1):
+    """(count of operations, deepest nesting, kinds seen) of an AST."""
+    kinds = {node[0]}
+    ops = 0 if node[0] in ("num", "var") else 1
+    deep = depth
+    for c in node[1:]:
+        if isinstance(c, tuple):
+            o, d, k = _ast_nodes(c, depth + 1)
+            ops += o
+            deep = max(deep, d)
+            kinds |= k
+    return ops, deep, kinds
+
+
+def complexity_score(text):
+    """(score 1-10, reasons). A measure of how involved a problem is, worked out from its
+    structure: solving steps, degree, brackets, fractions, roots, nesting, x on both sides and
+    big numbers. Not a label somebody picked: x^2 - 4 = 0 and a long tangle of brackets differ."""
+    try:
+        line = parse_line(text)
+    except MathError:
+        return (None, [])
+    if line.kind == "solset":
+        return (None, [])
+    asts = [line.ast_l, line.ast_r] if line.kind == "equation" else [line.ast]
+    ops = deep = 0
+    kinds = set()
+    for a in asts:
+        o, d, k = _ast_nodes(a)
+        ops += o
+        deep = max(deep, d)
+        kinds |= k
+    reasons, score = [], 1
+    deg = line.P.degree()
+    if deg >= 3:
+        score += 4; reasons.append("cubic or higher")
+    elif deg == 2:
+        score += 2; reasons.append("quadratic")
+    if "div" in kinds:
+        score += 1; reasons.append("fractions")
+    if "sqrt" in kinds:
+        score += 1; reasons.append("roots")
+    if "pow" in kinds and deg < 2:
+        score += 1; reasons.append("powers")
+    if line.kind == "equation" and line.L.variables() and line.R.variables():
+        score += 1; reasons.append("x on both sides")
+    if line.brackets():
+        score += 1 if line.brackets() == 1 else 2
+        reasons.append("brackets")
+    if deep >= 5:
+        score += 1; reasons.append("deeply nested")
+    big = any(abs(float(t)) >= 100 for t in re.findall(r"\d+(?:\.\d+)?", line.text))
+    if big:
+        score += 1; reasons.append("big numbers")
+    try:
+        n = len(solution(text)) if line.kind != "solset" and can_solve(line) else 0
+    except MathError:
+        n = 0
+    if n >= 7:
+        score += 3
+    elif n >= 5:
+        score += 2
+    elif n >= 3:
+        score += 1
+    if n:
+        reasons.append(f"{n} step" + ("" if n == 1 else "s"))
+    elif line.kind == "equation":
+        score += 1
+        reasons.append("no step-by-step solution yet")
+    return (max(1, min(10, score)), reasons)
+
+
+# ── calculator ────────────────────────────────────────────────────────────
+def _plain_num(v):
+    """Fraction -> '7/2'; whole -> '7'."""
+    return str(v.numerator) if v.denominator == 1 else f"{v.numerator}/{v.denominator}"
+
+
+def calc(text):
+    """Evaluate a number-only expression. Returns the answer as text: exact when it is a whole
+    number or a fraction ('7/2  (= 3.5)'), otherwise a rounded decimal ('about 8794.1587')."""
+    node = parse_expr(text)
+    if ast_vars(node):
+        raise MathError("The calculator needs numbers only (no letters).")
+    try:
+        v = to_poly(node).value()
+    except NotSupported as e:
+        if "SURD" not in str(e) and "too large" not in str(e):
+            raise
+        return f"about {eval_num(node):.10g}"
+    if v.denominator == 1:
+        return str(v.numerator)
+    return f"{_plain_num(v)}  (= {float(v):.10g})"
+
+
+_PREC = {"add": 1, "sub": 1, "mul": 2, "div": 2, "neg": 3, "pow": 4}
+
+
+def _fold(node):
+    """The AST with every number-only part replaced by its exact value (when it has one)."""
+    k = node[0]
+    if k in ("num", "var"):
+        return node
+    if not ast_vars(node):
+        try:
+            v = to_poly(node).value()
+            return ("num", v) if v >= 0 else ("neg", ("num", -v))
+        except (NotSupported, MathError):
+            pass
+    return (k,) + tuple(_fold(c) if isinstance(c, tuple) else c for c in node[1:])
+
+
+def _text_of(node, parent=0, right=False):
+    k = node[0]
+    if k == "num":
+        v = node[1]
+        t = str(v.numerator) if v.denominator == 1 else f"{v.numerator}/{v.denominator}"
+        return f"({t})" if v.denominator != 1 and parent >= 2 else t
+    if k == "var":
+        return node[1]
+    if k == "sqrt":
+        return "sqrt(" + _text_of(node[1]) + ")"
+    if k == "neg":
+        t = "-" + _text_of(node[1], 3)
+        return f"({t})" if parent >= 3 or (parent and right) else t
+    p = _PREC[k]
+    a, b = node[1], node[2]
+    if k == "mul" and (a[0] == "num" or (a[0] == "neg" and a[1][0] == "num")) \
+            and (b[0] in ("var", "pow") or (b[0] in ("add", "sub"))):
+        t = _text_of(a, 0) + _text_of(b, p, True)
+        if b[0] in ("add", "sub"):
+            t = _text_of(a, 0) + "(" + _text_of(b) + ")"
+    else:
+        op = {"add": " + ", "sub": " - ", "mul": "*", "div": "/", "pow": "^"}[k]
+        t = _text_of(a, p) + op + _text_of(b, p + (1 if k in ("sub", "div") else 0), True)
+    return f"({t})" if parent > p or (parent == p and right and k in ("sub", "div", "pow")) else t
+
+
+def fold_numbers(text):
+    """Auto-calculate: work out every number-only part of a line and leave the rest.
+    '2*3 + x = 10' -> '6 + x = 10'. Returns the new text, or None when nothing could be folded."""
+    parts = text.split("=")
+    if len(parts) > 2:
+        raise MathError("Only one '=' is allowed.")
+    out = [_text_of(_fold(parse_expr(p))) for p in parts]
+    new = " = ".join(out)
+    if new.replace(" ", "") == text.replace(" ", ""):
+        return None
+    return new
 
 
 # ── practice problems ─────────────────────────────────────────────────────
@@ -1278,59 +1445,136 @@ def _coef(a, var="x"):
     return var if a == 1 else f"-{var}" if a == -1 else f"{a}{var}"
 
 
-LEVELS = ("Easy", "Medium", "Hard")
+LEVELS = ("Easy", "Medium", "Hard")                 # the old names, still accepted by generate()
+COMPLEXITY_LEVELS = tuple(range(1, 11))
+_LEGACY_LEVEL = {"easy": 2, "medium": 4, "hard": 7}
 
 
-def generate(level="Easy", rng=None):
-    """A practice problem (text) the solver can walk through, with an integer
-    answer so the steps stay clean. Easy: one or two steps. Medium: brackets and
-    x on both sides, or simplifying. Hard: quadratics and fractions."""
+def _candidate(rng, want=3):
+    """One random problem with integer answers, of a random kind. Its complexity is measured
+    afterwards (complexity_score), so the kinds here only need to cover a wide range."""
+    nz = lambda lo, hi: rng.choice([v for v in range(lo, hi + 1) if v])
+    x, a, b, c, d = nz(-9, 9), rng.randint(2, 9), nz(-9, 9), rng.randint(2, 9), nz(-9, 9)
+    kinds = ["one", "div", "two", "brackets", "both", "simplify", "brackets2", "frac", "fracb",
+             "square", "quad", "quad2", "quadr", "lead", "quadsq", "quadbr", "quadprod",
+             "quadboth", "leadbr", "nest", "fracquad"]
+    if want >= 4:
+        kinds.append("big")
+    if want >= 8:
+        kinds += ["tangle"] * 8
+    kind = rng.choice(kinds)
+    if kind == "one":
+        return f"x{_signed(b)} = {x + b}"
+    if kind == "div":
+        return f"x/{a} = {x}"
+    if kind == "two":
+        return f"{a}x{_signed(b)} = {a * x + b}"
+    if kind == "brackets":
+        return f"{a}(x{_signed(b)}) = {a * (x + b)}"
+    if kind == "both":
+        c = rng.choice([v for v in range(1, 9) if v != a])
+        return f"{_coef(a)}{_signed(b)} = {_coef(c)}{_signed(a * x + b - c * x)}"
+    if kind == "simplify":
+        return f"{a}(x{_signed(b)}) - {rng.randint(2, 6)}x{_signed(rng.randint(-9, 9))}"
+    if kind == "brackets2":
+        c = rng.choice([v for v in range(2, 9) if v != a])
+        e = a * (x + b) - c * (x + d)
+        return f"{a}(x{_signed(b)}) = {c}(x{_signed(d)}){_signed(e)}"
+    if kind == "frac":
+        m, n = rng.sample([2, 3, 4, 5, 6], 2)
+        y = rng.randint(1, 6) * m * n
+        return f"x/{m} + x/{n} = {y // m + y // n}"
+    if kind == "fracb":
+        m, k = rng.randint(2, 6), rng.randint(1, 7)
+        return f"(x + {m})/{m} = {k + 1}"
+    if kind == "square":
+        k = rng.randint(2, 12)
+        return f"x^2 = {k * k}"
+    if kind in ("quad", "quadr", "lead", "quad2", "quadprod", "quadboth", "leadbr", "fracquad"):
+        p_, q = nz(-8, 8), nz(-8, 8)
+        mid, prod = p_ + q, p_ * q
+        quad = lambda lead, mid, k: (f"{_coef(lead, 'x^2')}" + (f" + {_coef(mid)}" if mid > 0
+                                     else f" - {_coef(-mid)}" if mid < 0 else "") + _signed(k))
+        if kind == "quad":
+            return quad(1, mid, prod) + " = 0"
+        if kind == "quadr":
+            r = rng.randint(1, 20)
+            return quad(1, mid, prod + r) + f" = {r}"
+        if kind == "lead":
+            lead = rng.randint(2, 4)
+            return quad(lead, lead * mid, lead * prod) + " = 0"
+        if kind == "quad2":
+            return f"(x{_signed(-p_)})(x{_signed(-q)}) = 0"
+        if kind == "quadprod":
+            x0 = nz(-6, 6)
+            return f"(x{_signed(b)})(x{_signed(d)}) = {(x0 + b) * (x0 + d)}"
+        if kind == "quadboth":
+            C, D = nz(-6, 6), nz(-9, 9)
+            return quad(1, C - mid, prod + D) + f" = {_coef(C)}{_signed(D)}"
+        if kind == "leadbr":
+            lead = rng.randint(2, 5)
+            return f"{lead}(x{_signed(-p_)})(x{_signed(-q)}) = 0"
+        m = rng.randint(2, 5)                                     # fracquad
+        return f"(x{_signed(-p_)})(x{_signed(-q)})/{m} = 0"
+    if kind == "tangle":                # a quadratic hidden behind brackets on both sides
+        r1, r2, f = nz(-7, 7), nz(-7, 7), nz(-9, 9)
+        a = rng.randint(2, 4)
+        c = a * (b + d + r1 + r2)
+        g = a * (b * d - r1 * r2) - c * f
+        if not c:
+            return "x^2 = 49"
+        lhs = f"{a}(x{_signed(b)})(x{_signed(d)})"
+        rhs = f"{c}(x{_signed(f)}){_signed(g)}"
+        if want >= 10:
+            m = rng.randint(2, 5)
+            return f"{lhs}/{m} = ({rhs})/{m}"
+        return f"{lhs} = {rhs}"
+    if kind == "quadsq":
+        return f"(x{_signed(b)})^2 = {rng.randint(1, 9) ** 2}"
+    if kind == "quadbr":
+        k = rng.randint(1, 6)
+        return f"{a}(x{_signed(b)})^2 = {a * k * k}"
+    if kind == "nest":
+        e = nz(-6, 6)
+        return f"{a}({c}(x{_signed(d)}){_signed(e)}) = {a * (c * (x + d) + e)}"
+    a2, x2 = rng.randint(11, 99), nz(-60, 60)                    # big
+    return f"{a2}x{_signed(b * 37)} = {a2 * x2 + b * 37}"
+
+
+def _target(level):
+    """1-10 from a number, 'Complexity 4', or an old level name."""
+    if isinstance(level, int):
+        return max(1, min(10, level))
+    t = str(level).strip().lower()
+    if t in _LEGACY_LEVEL:
+        return _LEGACY_LEVEL[t]
+    digits = "".join(ch for ch in t if ch.isdigit())
+    return max(1, min(10, int(digits))) if digits else 3
+
+
+def generate(level=3, rng=None):
+    """A practice problem (text) the solver can walk through, whose measured complexity
+    (complexity_score) is the one asked for: a number 1-10, 'Complexity 4', or the old
+    Easy / Medium / Hard. Answers are whole numbers so the steps stay clean. When no problem of
+    exactly that complexity turns up, the closest one found is used."""
     import random
     rng = rng or random.Random()
-    for _ in range(50):
-        x = rng.choice([v for v in range(-9, 10) if v])
-        a = rng.randint(2, 9)
-        b = rng.choice([v for v in range(-9, 10) if v])
-        if level == "Easy":
-            kind = rng.choice(("two", "one", "div"))
-            if kind == "one":
-                text = f"x{_signed(b)} = {x + b}"
-            elif kind == "div":
-                text = f"x/{a} = {x}"
-            else:
-                text = f"{a}x{_signed(b)} = {a * x + b}"
-        elif level == "Medium":
-            kind = rng.choice(("brackets", "both", "simplify"))
-            if kind == "brackets":
-                text = f"{a}(x{_signed(b)}) = {a * (x + b)}"
-            elif kind == "both":
-                c = rng.choice([v for v in range(1, 9) if v != a])
-                text = f"{_coef(a)}{_signed(b)} = {_coef(c)}{_signed(a * x + b - c * x)}"
-            else:
-                c = rng.randint(2, 6)
-                text = f"{a}(x{_signed(b)}) - {c}x{_signed(rng.randint(-9, 9))}"
-        else:
-            kind = rng.choice(("quad", "square", "frac"))
-            if kind == "quad":
-                q = rng.choice([v for v in range(-6, 7) if v])
-                p_ = rng.choice([v for v in range(-6, 7) if v])
-                mid = p_ + q
-                text = ("x^2" + (f" + {_coef(mid)}" if mid > 0 else f" - {_coef(-mid)}" if mid < 0 else "")
-                        + _signed(p_ * q) + " = 0")
-            elif kind == "square":
-                k = rng.randint(2, 9)
-                text = f"x^2 = {k * k}"
-            else:
-                m, n = rng.sample([2, 3, 4, 5, 6], 2)
-                x = rng.randint(1, 6) * m * n
-                text = f"x/{m} + x/{n} = {x // m + x // n}"
+    want = _target(level)
+    best, best_gap = None, 99
+    for _ in range(400):
+        text = _candidate(rng, want)
         try:
             line = parse_line(text)
         except MathError:
             continue
-        if line.kind == "solset" or not can_solve(line):
+        if line.kind == "solset" or not can_solve(line) or not solution(text):
             continue
-        if not solution(text):
+        score, _why = complexity_score(text)
+        if score is None:
             continue
-        return text
-    return "2x + 3 = 11"
+        gap = abs(score - want)
+        if gap < best_gap:
+            best, best_gap = text, gap
+            if gap == 0:
+                break
+    return best or "2x + 3 = 11"

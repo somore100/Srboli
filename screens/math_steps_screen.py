@@ -43,8 +43,9 @@ class MathStepsScreen(ToolScreen):
         root.add_widget(prow)
 
         prac = BoxLayout(size_hint_y=None, height=dp(40), spacing=theme.PAD["s"])
-        self.level = Spinner(text="Easy", values=list(ms.LEVELS), font_size=sp(12),
-                             size_hint_x=0.3)
+        self.level = Spinner(text="Complexity 3",
+                             values=[f"Complexity {n}" for n in ms.COMPLEXITY_LEVELS],
+                             font_size=sp(12), size_hint_x=0.4)
         new_ex = Button(text="Give me an example to solve", font_size=sp(12))
         new_ex.bind(on_release=lambda *a: self.practice())
         prac.add_widget(self.level)
@@ -100,11 +101,13 @@ class MathStepsScreen(ToolScreen):
         brow = BoxLayout(size_hint_y=None, height=dp(40), spacing=theme.PAD["s"])
         self.hint_btn = Button(text="Hint", font_size=sp(13))
         self.hint_btn.bind(on_release=lambda *a: self.hint())
-        self.solve_btn = Button(text="Show solution", font_size=sp(13))
+        self.solve_btn = Button(text="Solution", font_size=sp(12))
         self.solve_btn.bind(on_release=lambda *a: self.show_solution())
-        self.side_btn = Button(text="Side work", font_size=sp(13))
+        self.side_btn = Button(text="Side work", font_size=sp(12))
         self.side_btn.bind(on_release=lambda *a: self.side_work())
-        for b in (self.hint_btn, self.side_btn, self.solve_btn):
+        self.auto_btn = Button(text="Auto-calc", font_size=sp(12))
+        self.auto_btn.bind(on_release=lambda *a: self.auto_calc())
+        for b in (self.hint_btn, self.side_btn, self.auto_btn, self.solve_btn):
             brow.add_widget(b)
         root.add_widget(brow)
         self._enable(False)
@@ -137,7 +140,7 @@ class MathStepsScreen(ToolScreen):
                 w._full_h = None
 
     def _enable(self, on):
-        for w in (self.step_in, self.hint_btn, self.solve_btn):
+        for w in (self.step_in, self.hint_btn, self.auto_btn, self.solve_btn):
             w.disabled = not on
 
     def _type(self, text):
@@ -172,7 +175,8 @@ class MathStepsScreen(ToolScreen):
         self.side_notes.multiline = True
         panel.add_widget(self.side_notes)
         row = BoxLayout(size_hint_y=None, height=dp(36), spacing=theme.PAD["s"])
-        for text, cb in (("Use line as step", self.use_side_line),
+        for text, cb in (("Use as step", self.use_side_line),
+                         ("Calculate", self.calculate_line),
                          ("Clear", lambda *a: setattr(self.side_notes, "text", "")),
                          ("Close", lambda *a: self.side_work(False))):
             b = Button(text=text, font_size=sp(12))
@@ -203,6 +207,44 @@ class MathStepsScreen(ToolScreen):
         if not line:
             line = next((l.strip() for l in reversed(lines) if l.strip()), "")
         return line
+
+    def calculate_line(self, *a):
+        """The calculator: work out the number-only line the cursor is on in the notes and
+        write the answer under it. Counted, and shown in the summary."""
+        line = self.current_line(self.side_notes).rstrip(" =")
+        if not line:
+            self._say("Type a calculation in the notes first, e.g.  12*7+3", NOTE)
+            return
+        try:
+            answer = ms.calc(line)
+        except ms.MathError as e:
+            self._say(f"Calculator: {e}", BAD)
+            return
+        text = self.side_notes.text.rstrip("\n")
+        self.side_notes.text = f"{text}\n= {answer}"
+        if self.session:
+            self.session.calc_uses += 1
+        self._say(f"{line} = {answer}", NOTE)
+
+    def auto_calc(self, *a):
+        """Auto-calculate: work out the number-only parts of the step you typed."""
+        if not self.session:
+            return
+        text = self.step_in.text.strip()
+        if not text:
+            self._say("Type your step first, then Auto-calc works out the numbers in it.", NOTE)
+            return
+        try:
+            new = ms.fold_numbers(text)
+        except ms.MathError as e:
+            self._say(f"Auto-calc: {e}", BAD)
+            return
+        if new is None:
+            self._say("There is nothing to calculate in that step.", NOTE)
+            return
+        self.step_in.text = new
+        self.session.auto_uses += 1
+        self._say(f"Calculated: {new}  (press Check)", NOTE)
 
     def use_side_line(self, *a):
         line = self.current_line(self.side_notes)
@@ -236,10 +278,12 @@ class MathStepsScreen(ToolScreen):
         kind = "equation" if self.session.first.kind == "equation" else "expression"
         self._add_line(f"[b]{self.session.first.text}[/b]")
         n = self.session.n_steps
-        extra = (f"about {n} step" + ("" if n == 1 else "s")) if n else \
-            "I'll check your steps, but can't solve this kind yet"
-        self.info.text = (f"[color={NOTE}]{kind.capitalize()} - "
-                          f"{self.session.level.lower()} ({extra}). "
+        if self.session.score is None or not n:
+            how = "I'll check your steps, but can't solve this kind yet"
+        else:
+            how = ", ".join(self.session.reasons)
+        score = f"complexity {self.session.score}/10" if self.session.score else "complexity unknown"
+        self.info.text = (f"[color={NOTE}]{kind.capitalize()} - {score} ({how}). "
                           f"Write your first step below.[/color]")
         self._say("", NOTE)
         self._enable(True)
@@ -274,6 +318,7 @@ class MathStepsScreen(ToolScreen):
         self._say(f"Done - {out}. {self.session.summary()}", GOOD)
         self.step_in.disabled = True
         self.hint_btn.disabled = True
+        self.auto_btn.disabled = True
 
     def hint(self, *a):
         if not self.session:
@@ -298,3 +343,4 @@ class MathStepsScreen(ToolScreen):
         self._say("That was the solution. " + self.session.summary(), NOTE)
         self.step_in.disabled = True
         self.hint_btn.disabled = True
+        self.auto_btn.disabled = True

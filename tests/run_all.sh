@@ -8,6 +8,15 @@ for t in tests/test_*.py; do
   [ "$t" = tests/test_scripts.py ] && continue
   $PY "$t" >/tmp/srboli_t.txt 2>&1 || { echo "FAIL $t"; tail -5 /tmp/srboli_t.txt; fail=1; }
 done
+# CI's "core" job has no Kivy: run the tests it picks with kivy made unimportable too
+stub=$(mktemp -d); mkdir "$stub/kivy"
+echo "raise ModuleNotFoundError(\"No module named 'kivy'\")" > "$stub/kivy/__init__.py"
+for t in tests/test_*.py; do
+  [ "$t" = tests/test_scripts.py ] && continue
+  grep -qE 'kivy|screens\.' "$t" && continue
+  PYTHONPATH="$stub:$PWD" $PY "$t" >/tmp/srboli_t.txt 2>&1 || { echo "FAIL without kivy $t"; tail -5 /tmp/srboli_t.txt; fail=1; }
+done
+rm -rf "$stub"
 $PY main.py --selftest /tmp/srboli_st.txt >/dev/null 2>&1
 grep "screens load" /tmp/srboli_st.txt || fail=1
 [ $fail = 0 ] && echo "ALL OK" || echo "PROBLEMS FOUND"

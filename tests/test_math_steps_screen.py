@@ -38,7 +38,7 @@ s.problem_in.text = "2x+3=7"; s.start(); s.show_solution(); tick()
 assert "That was the solution" in s.feedback.text and len(s.log.children) == 3
 
 # quadratics: factor route, with the zero-product rule and a wrong "x = 2"
-s.problem_in.text = "x^2-5x+6=0"; s.start(); assert "medium" in s.info.text
+s.problem_in.text = "x^2-5x+6=0"; s.start(); assert "complexity 4/10" in s.info.text and "quadratic" in s.info.text
 s.step_in.text = "(x-2)(x-3)=0"; s.check(); tick()
 s.step_in.text = "x=2"; s.check(); tick(); assert "missing" in s.feedback.text
 s.step_in.text = "x-2=0 or x-3=0"; s.check(); tick()

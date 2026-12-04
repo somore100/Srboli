@@ -107,13 +107,17 @@ check("young empty folder kept", os.path.isdir(os.path.join(croot, "building")))
 check("excluded folder kept", os.path.isdir(os.path.join(croot, "skip", "inner")))
 
 # ── F-17: integer powers in the plotter do not freeze ────────────────────────
-from screens import function_plotter_screen as fp
-t0 = time.time()
 try:
-    v = fp.compile_expr("floor(9)^floor(9)^floor(7)")(1.0)
-except Exception:
-    v = None
-check("floor(9)^floor(9)^floor(7) is fast", time.time() - t0 < 0.05, time.time() - t0)
+    from screens import function_plotter_screen as fp
+except ImportError:                                      # the Kivy-free CI job has no kivy
+    print("skip F-17 plotter check (no kivy)")
+else:
+    t0 = time.time()
+    try:
+        v = fp.compile_expr("floor(9)^floor(9)^floor(7)")(1.0)
+    except Exception:
+        v = None
+    check("floor(9)^floor(9)^floor(7) is fast", time.time() - t0 < 0.05, time.time() - t0)
 
 # ── F-14: exports leave the secrets out ──────────────────────────────────────
 from core import export_core
