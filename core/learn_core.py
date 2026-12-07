@@ -432,6 +432,48 @@ def answer_text(item):
     return ""
 
 
+def how_to_answer(item):
+    """One line telling the learner HOW to answer this kind of question."""
+    return {"choice": "Tap the one option you think is right, then press Check.",
+            "multi": "More than one option can be right - tap every one that applies.",
+            "tf": "Decide if the statement is true or false.",
+            "type": "Type the answer in the box (capitals and spaces do not matter).",
+            "order": "Tap the words below in the right order to build the answer."
+            }.get(item.get("type"), "")
+
+
+def hint_text(item, level=1):
+    """A hint that never gives the answer away outright. The item's own 'hint' wins."""
+    if item.get("hint"):
+        return str(item["hint"])
+    t = item.get("type")
+    if t == "type":
+        a = (item.get("answer") or [""])[0]
+        words = a.split()
+        if level <= 1:
+            return f"The answer has {len(words)} word(s) and starts with \"{a[:1]}\"."
+        return f"It starts with \"{a[:max(2, len(a) // 3)]}...\" ({len(a)} letters)."
+    if t == "order":
+        return f"The first word is \"{item['answer'][0]}\"."
+    if t == "multi":
+        return f"{len(item['answer'])} of the options are right."
+    if t == "tf":
+        return "Think about whether any word makes it only sometimes true."
+    if t == "choice":
+        return "Cross out the options that are clearly wrong first."
+    return ""
+
+
+def wrong_option(item, skip=()):
+    """Index of one wrong option to cross out (choice / multi), or None."""
+    ans = item.get("answer")
+    right = set(ans) if isinstance(ans, list) else {ans}
+    for i in range(len(item.get("options") or [])):
+        if i not in right and i not in skip:
+            return i
+    return None
+
+
 # ---- storage --------------------------------------------------------------
 def _dir():
     return app_data.subdir(LEARN_DIR)

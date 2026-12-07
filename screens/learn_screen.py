@@ -757,8 +757,52 @@ class LearnScreen(Screen):
             col.add_widget(self._input)
         self._feedback = _wrap_label("", 15)
         col.add_widget(self._feedback)
+        self._hints = 0
+        self._crossed = set()
+        col.add_widget(_wrap_label(L.how_to_answer(item), 12,
+                                   color=(0.7, 0.7, 0.8, 1)))
+        row = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(8))
+        row.add_widget(_btn("Hint", lambda: self._hint(item), h=40))
+        row.add_widget(_btn("I don't know", lambda: self._skip(item), h=40))
+        self._help_row = row
+        self._root.add_widget(row)
         self._action = _btn("Check", lambda: self._check(item), h=50,
                             color=ACCENT)
+        self._root.add_widget(self._action)
+
+    def _hint(self, item):
+        if getattr(self, "_locked", False):
+            return
+        self._hints += 1
+        t = item["type"]
+        if t in ("choice", "multi") and self._hints == 2:
+            i = L.wrong_option(item, self._crossed)
+            if i is not None and i < len(self._opt_btns):
+                self._crossed.add(i)
+                self._opt_btns[i].disabled = True
+                self._opt_btns[i].opacity = 0.35
+                self._picked.discard(i)
+                self._feedback.color = (0.95, 0.85, 0.5, 1)
+                self._feedback.text = "Hint: one wrong option is crossed out."
+                return
+        self._feedback.color = (0.95, 0.85, 0.5, 1)
+        self._feedback.text = "Hint: " + L.hint_text(item, self._hints)
+
+    def _skip(self, item):
+        """'I don't know': show the answer and why, and ask it again at the end."""
+        if getattr(self, "_locked", False):
+            return
+        s = self._les
+        s["records"].append(L.make_record(item, "", False, bool(item.get("_first"))))
+        if item.get("_first"):
+            s["steps"].append(dict(item, _first=False))
+        self._locked = True
+        expl = ("\n" + item["explain"]) if item.get("explain") else ""
+        self._feedback.color = (1, 0.75, 0.4, 1)
+        self._feedback.text = "No problem. Answer: " + L.answer_text(item) + expl
+        self._root.remove_widget(self._action)
+        self._root.remove_widget(self._help_row)
+        self._action = _btn("Continue", self._next_step, h=50, color=BAD)
         self._root.add_widget(self._action)
 
     # ---- word bank ('order' items): tap the words in the right order -------------
@@ -845,6 +889,8 @@ class LearnScreen(Screen):
             self._feedback.text = ("Not quite. Answer: "
                                    + L.answer_text(item) + expl)
         self._root.remove_widget(self._action)
+        if getattr(self, "_help_row", None) is not None and self._help_row.parent:
+            self._root.remove_widget(self._help_row)
         self._action = _btn("Continue", self._next_step, h=50,
                             color=GOOD if ok else BAD)
         self._root.add_widget(self._action)
@@ -862,7 +908,9 @@ class LearnScreen(Screen):
         if not s or not self._plan:
             return
         pos = s["pos"] + (1 if answered else 0)
-        if pos <= 0 or pos >= len(s["steps"]):
+        if pos <= 0:
+            return                      # a fresh start must not wipe a saved run
+        if pos >= len(s["steps"]):
             st = L.load_progress()
             L.clear_resume(st, self._plan["id"])
             L.save_progress(st)
