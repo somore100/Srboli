@@ -198,6 +198,13 @@ jobs:
           cmake --version
           which cmake
 
+      - name: Make buildozer ignore preview SDK build-tools
+        run: |
+          # Google listed build-tools;38.0.0rc1 (a release candidate) and then
+          # pulled it, so buildozer, which installs the newest listed version,
+          # died with "Failed to find package". Skip rc/preview versions.
+          python ci/patch_buildozer.py
+
       - name: Cache buildozer state
         uses: actions/cache@v6
         with:
