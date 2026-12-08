@@ -493,9 +493,22 @@ class SettingsScreen(Screen):
             hidden.add(route)
         self._cfg["hidden"] = list(hidden)
         save_settings(self._cfg)
+        if not active:
+            self._stop_tool(route)
         if route in self._rows:
             self._rows[route].set_visible_style(active)
         self._status.text = f"{'Shown' if active else 'Hidden'}: {LABELS.get(route, route)}"
+
+    def _stop_tool(self, route):
+        """A tool that is switched off must not keep working in the background
+        (a Pomodoro timer would go on ringing)."""
+        try:
+            if self.manager and self.manager.has_screen(route):
+                stop = getattr(self.manager.get_screen(route), "stop_background", None)
+                if stop:
+                    stop()
+        except Exception:
+            pass
 
     def _move_selected(self, direction):
         if self._selected is None:

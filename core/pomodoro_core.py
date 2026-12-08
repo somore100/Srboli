@@ -87,10 +87,13 @@ class Pomodoro:
         self.remaining -= dt
         if self.remaining <= 0:
             was_work = self.phase == WORK
+            was_long = self.phase == LONG
             events += self._advance(counted=True)
             if was_work:
                 events.insert(0, ("work_done", self.settings["work"]))
-            if not self.settings["auto"]:
+            if not self.settings["auto"] or was_long:
+                # a long break ends the cycle: wait for the user instead of
+                # starting rounds (and notifications) nobody asked for
                 self.running = False
         return events
 

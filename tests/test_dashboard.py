@@ -40,8 +40,8 @@ d = Dashboard(name="dashboard")
 d.manager = MagicMock()
 assert Window.width >= 700   # tests assume a desktop-sized window
 heads = [w.text for w in reversed(d._grid.children) if isinstance(w, Button) and w.text.startswith("[")]
-assert heads[0].startswith("[-]  Writing  (5)") and len(heads) == 6, heads
-L = [t for t in tool_labels(d) if not t[:2] in ("R:", "P:")]; assert len(L) == 53, len(L)
+assert heads[0].startswith("[-]  Writing  (6)") and len(heads) == 6, heads
+L = [t for t in tool_labels(d) if not t[:2] in ("R:", "P:")]; assert len(L) == 54, len(L)
 
 
 # using a tool puts it in Recent after coming back
@@ -108,7 +108,7 @@ o = sc._cfg["order"]
 sec = [r for r in o if r in ("text_editor", "script_mode", "full_editor", "learn")]
 assert sec == ["script_mode", "text_editor", "full_editor", "learn"], sec
 assert [x for x in o if x not in ("text_editor", "script_mode")] == [x for x in order0 if x not in ("text_editor", "script_mode")], "other tools must not move"
-sc._selected = "learn"; sc._move_selected(1); assert sc._cfg["order"] == o, "last of a section can't move down"
+sc._selected = "ai_chat"; sc._move_selected(1); assert sc._cfg["order"] == o, "last of a section can't move down"
 print("settings move within section OK")
 
 
@@ -167,7 +167,7 @@ cfg_ = st.load_settings(); cfg_["collapsed"] = []; st.save_settings(cfg_)
 st.update_dashboard_state(collapsed=[])
 d4 = Dashboard(name="d4"); d4.manager = MagicMock()
 heads = [w.text for w in reversed(d4._grid.children) if isinstance(w, Button) and w.text.startswith("[")]
-assert any("Writing  (6)" in h for h in heads) and any("Fun  (5)" in h for h in heads), heads
+assert any("Writing  (7)" in h for h in heads) and any("Fun  (5)" in h for h in heads), heads
 cfg_ = st.load_settings(); cfg_["group_overrides"] = {}; cfg_["start_collapsed"] = True; st.save_settings(cfg_)
 d5 = Dashboard(name="d5"); d5.manager = MagicMock()
 heads = [w.text for w in reversed(d5._grid.children) if isinstance(w, Button) and w.text.startswith("[")]

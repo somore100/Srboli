@@ -18,3 +18,11 @@ sc.toggle(); assert not sc.timer.running and sc._ev is None
 sc.toggle_auto(); assert sc.timer.settings["auto"] is False and "off" in sc.auto_btn.text
 sc.reset(); assert sc.timer.phase == core.WORK and sc.time_label.text == "01:00"
 print("pomodoro screen OK")
+
+# hiding the tool stops a running timer
+from screens.pomodoro_screen import PomodoroScreen as _PS
+_s = _PS(name="p"); _s.toggle()
+assert _s.timer.running
+_s.stop_background()
+assert not _s.timer.running and _s._ev is None
+print("stop_background ok")

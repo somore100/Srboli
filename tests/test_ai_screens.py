@@ -133,3 +133,30 @@ ls._grade_btn.dispatch("on_release")
 assert ls._les["records"][-1]["ok"] and ls._les["correct"] == 1 and len(ls._les["steps"]) == 1
 assert "AI accepts" in ls._feedback.text and ls._grade_btn is None
 print("ai screens ok")
+
+# AI Chat screen: picker lists only usable AIs, sending shows both sides, keep toggles
+from screens.ai_chat_screen import AIChatScreen
+cfg = ai_core.load(); cfg["enabled"] = False; ai_core.save(cfg)
+cs = AIChatScreen(name="chat")
+assert cs.send_btn.disabled and "off" in cs.status.text
+cfg["enabled"] = True
+cfg["profiles"] = [ai_core.new_profile("ollama", "Local", model="l1", pid="a"),
+                   ai_core.new_profile("openai", "Unfinished", pid="u")]
+cfg["active"] = "a"; ai_core.set_view(cfg); ai_core.save(cfg)
+cs.refresh_profiles()
+assert not cs.send_btn.disabled and len(cs.picker.values) == 1 and "Local" in cs.picker.text
+ai_core._http = lambda url, body=None, headers=None, timeout=60: {"message": {"content": "pong"}}
+import threading as _th
+cs.send("ping")
+for t in _th.enumerate():
+    if t is not _th.main_thread() and t.daemon:
+        t.join(3)
+Clock.tick()
+assert [m["role"] for m in cs.chat.messages] == ["user", "assistant"] and not cs._busy
+assert len(cs.grid.children) == 2
+cs.set_keep(True)
+from core import ai_chat_core as _C
+assert _C.load_state()["messages"][1]["content"] == "pong"
+cs.new_chat()
+assert cs.chat.messages == [] and _C.load_state()["messages"] == []
+print("ai chat screen ok")

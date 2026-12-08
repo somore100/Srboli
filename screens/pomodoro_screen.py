@@ -84,6 +84,13 @@ class PomodoroScreen(ToolScreen):
             self._start_ticking()
         self._refresh()
 
+    def stop_background(self):
+        """Pause the timer (used when the tool is hidden or turned off in Settings)."""
+        if self.timer.running:
+            self.timer.pause(time.monotonic())
+        self._stop_ticking()
+        self._refresh()
+
     def skip(self):
         self.timer.skip(time.monotonic())
         self._refresh()

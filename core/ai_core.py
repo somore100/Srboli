@@ -277,6 +277,18 @@ def _join(base, tail):
 def chat(system, user, cfg=None, timeout=None, max_tokens=2048, tool=None, profile=None):
     """Ask the configured model; returns its text. Raises AIError. `tool` uses
     that tool's chosen profile, `profile` names one explicitly."""
+    if len(user) > MAX_TEXT:
+        raise AIError(f"That is too much text for one request "
+                      f"({len(user)} characters, the limit is {MAX_TEXT}). "
+                      f"Select a smaller part.")
+    return converse(system, [{"role": "user", "content": user}], cfg, timeout,
+                    max_tokens, tool, profile)
+
+
+def converse(system, messages, cfg=None, timeout=None, max_tokens=2048, tool=None,
+             profile=None):
+    """Like chat(), but with a whole conversation: messages is a list of
+    {"role": "user" | "assistant", "content": text}, ending with the user's turn."""
     cfg = cfg or load()
     if profile:
         cfg = view(cfg, profile)
@@ -285,36 +297,34 @@ def chat(system, user, cfg=None, timeout=None, max_tokens=2048, tool=None, profi
     why = problem(cfg)
     if why:
         raise AIError(why)
+    if not messages or messages[-1].get("role") != "user":
+        raise AIError("Nothing to answer.")
     p = cfg["provider"]
     url, model = cfg["urls"][p].strip(), cfg["models"][p].strip()
     timeout = timeout or cfg["timeout"]
-    if len(user) > MAX_TEXT:
-        raise AIError(f"That is too much text for one request "
-                      f"({len(user)} characters, the limit is {MAX_TEXT}). "
-                      f"Select a smaller part.")
+    sysmsg = [{"role": "system", "content": system}] if system else []
     if p == "ollama":
         out = _http(_join(url, "/api/chat"), {
             "model": model, "stream": False,
-            "messages": [{"role": "system", "content": system},
-                         {"role": "user", "content": user}],
+            "messages": sysmsg + messages,
             "options": {"temperature": 0.2}}, timeout=timeout)
         text = (out.get("message") or {}).get("content")
     elif p == "openai":
         out = _http(_join(url, "/chat/completions"), {
             "model": model, "max_tokens": max_tokens, "temperature": 0.2,
-            "messages": [{"role": "system", "content": system},
-                         {"role": "user", "content": user}]},
+            "messages": sysmsg + messages},
             {"Authorization": "Bearer " + cfg["api_key"]}, timeout)
         try:
             text = out["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError):
             text = None
     else:
-        out = _http(_join(url, "/v1/messages"), {
-            "model": model, "max_tokens": max_tokens, "system": system,
-            "messages": [{"role": "user", "content": user}]},
-            {"x-api-key": cfg["api_key"],
-             "anthropic-version": "2023-06-01"}, timeout)
+        body = {"model": model, "max_tokens": max_tokens, "messages": messages}
+        if system:
+            body["system"] = system
+        out = _http(_join(url, "/v1/messages"), body,
+                    {"x-api-key": cfg["api_key"],
+                     "anthropic-version": "2023-06-01"}, timeout)
         try:
             text = "".join(b.get("text", "") for b in out["content"]
                            if b.get("type") == "text")

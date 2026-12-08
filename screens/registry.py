@@ -42,6 +42,7 @@ SCREENS = [
     ("converter",      "screens.file_converter_screen",   "FileConverterScreen"),
     ("text_workbench", "screens.text_workbench_screen",   "TextWorkbenchScreen"),
     ("learn",          "screens.learn_screen",            "LearnScreen"),
+    ("ai_chat",        "screens.ai_chat_screen",          "AIChatScreen"),
     ("shortcut",       "screens.shortcut_screen",         "ShortcutScreen"),
     ("backup",         "screens.backup_screen",           "BackupScreen"),
     ("sync",           "screens.sync_screen",             "SyncScreen"),
@@ -117,6 +118,7 @@ LABELS = {
     "refresher":      "Refresher",
     "cursor_overlay": "Cursor Overlay",
     "learn":          "Learn (AI courses)",
+    "ai_chat":        "AI Chat",
     "shortcut":       "Linux Shortcut Creator",
     "backup":         "Backup",
     "sync":           "Folder Sync",
@@ -151,6 +153,7 @@ ALIASES = {
     "bulk_rename":    ["rename", "batch", "files", "numbering", "regex", "undo"],
     "text_workbench": ["lines", "sort", "regex", "diff", "stats", "extract", "dedupe", "text"],
     "learn":          ["course", "quiz", "study", "ai"],
+    "ai_chat":        ["ai", "chat", "assistant", "llm", "gpt", "claude", "ollama", "ask"],
     "file_sorter":    ["rules", "organize", "move files", "clean"],
     "fast_transfer":  ["copy", "move", "speed", "usb"],
     "sync":           ["mirror", "match", "copy", "folders", "usb", "one way"],
@@ -189,7 +192,7 @@ ALIASES = {
 # automatic "Other" section, so nothing can silently disappear.
 GROUPS = [
     ("writing", "Writing",
-     ["text_editor", "full_editor", "script_mode", "text_workbench", "learn"]),
+     ["text_editor", "full_editor", "script_mode", "text_workbench", "learn", "ai_chat"]),
     ("files", "Files",
      ["file_sorter", "bulk_rename", "file_inspector", "disk_space", "cleanup", "folder_colors", "fast_transfer", "backup", "sync", "converter", "gallery", "metadata",
       "image_text", "image_tools", "pdf_tools", "qr"]),

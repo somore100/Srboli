@@ -22,7 +22,8 @@ ev = t.tick(740)                                          # focus round 2 -> lon
 assert ev == [("work_done", 2), ("phase", p.LONG)] and t.finished_work == 2
 ev = t.tick(920); assert ev == [("phase", p.WORK)] and t.round == 1
 # a very late tick only ends ONE phase (no burning through hours of phases)
-t.tick(10**6); assert t.phase == p.SHORT and t.finished_work == 3
+assert not t.running and t.phase == p.WORK     # the long break ended the cycle: waits for you
+t.start(920); t.tick(10**6); assert t.phase == p.SHORT and t.finished_work == 3
 
 m = p.Pomodoro({"work": 1, "auto": False})               # manual: stops after each phase
 m.start(0); ev = m.tick(61)
