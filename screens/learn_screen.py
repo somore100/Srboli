@@ -891,9 +891,49 @@ class LearnScreen(Screen):
         self._root.remove_widget(self._action)
         if getattr(self, "_help_row", None) is not None and self._help_row.parent:
             self._root.remove_widget(self._help_row)
+        self._grade_btn = None
+        if not ok and t == "type":
+            from screens import ai_ui
+            if ai_ui.is_on("learn"):
+                self._grade_btn = _btn("Ask AI: is my answer right too?",
+                                       lambda: self._ai_grade(item, given), h=44)
+                self._root.add_widget(self._grade_btn)
         self._action = _btn("Continue", self._next_step, h=50,
                             color=GOOD if ok else BAD)
         self._root.add_widget(self._action)
+
+    def _ai_grade(self, item, given):
+        """The typed answer did not match; let the AI judge it. If it says the answer
+        is fine the question counts as right and is not asked again."""
+        from screens import ai_ui
+        s = self._les
+
+        def done(res, err):
+            if err:
+                return ai_ui.show_error(err)
+            ok, why = res
+            if self._grade_btn is not None and self._grade_btn.parent:
+                self._root.remove_widget(self._grade_btn)
+            self._grade_btn = None
+            if ok:
+                if s["records"]:
+                    s["records"][-1]["ok"] = True
+                    s["records"][-1]["ai_graded"] = True
+                if item.get("_first"):
+                    s["correct"] += 1
+                    # drop the repeat that the wrong answer queued
+                    for i in range(len(s["steps"]) - 1, s["pos"], -1):
+                        st = s["steps"][i]
+                        if st.get("q") == item.get("q") and not st.get("_first"):
+                            del s["steps"][i]
+                            break
+                self._feedback.color = (0.5, 0.95, 0.55, 1)
+                self._feedback.text = "The AI accepts your answer." + (" " + why if why else "")
+                self._action.background_color = GOOD
+            else:
+                self._feedback.text += "\nThe AI agrees it is not right." + (" " + why if why else "")
+
+        ai_ui.work(lambda: L.ai_grade(item, given), done, title="Grading...")
 
     def _next_step(self):
         self._locked = False

@@ -108,7 +108,8 @@ def rule_from_words(description, cfg=None):
     description = (description or "").strip()
     if not description:
         raise ai_core.AIError("Describe the rule first.")
-    text = ai_core.chat(system_prompt(), description, cfg, max_tokens=800)
+    text = ai_core.chat(system_prompt(), description, cfg, max_tokens=800,
+                       tool="file_sorter")
     obj = ai_core.extract_json(text)
     if obj is None:
         return None, "The model didn't answer with a rule. Try again, or say it more simply."

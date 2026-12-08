@@ -126,7 +126,8 @@ def ai_course(topic, level="beginner", cfg=None, mode="course"):
         raise ai_core.AIError("Say what you want to learn.")
     text = ai_core.chat("You write courses. Reply with ONLY the JSON object asked for.",
                         build_prompt(topic, level, mode), cfg,
-                        timeout=max(cfg["timeout"], 400), max_tokens=8000)
+                        timeout=max(cfg["timeout"], 400), max_tokens=8000,
+                        tool="learn")
     try:
         return parse_plan(text)
     except ValueError as e:
@@ -204,7 +205,8 @@ def ai_expand(plan, units=1, lessons=3, cfg=None):
     cfg = cfg or ai_core.load()
     text = ai_core.chat("You write courses. Reply with ONLY the JSON object asked for.",
                         build_expand_prompt(plan, units, lessons), cfg,
-                        timeout=max(cfg["timeout"], 400), max_tokens=8000)
+                        timeout=max(cfg["timeout"], 400), max_tokens=8000,
+                        tool="learn")
     try:
         return merge_units(plan, text)
     except ValueError as e:
@@ -872,6 +874,31 @@ def _extract_json_any(text):
     return loads_tolerant(text)[0]
 
 
+GRADE_SYSTEM = ("You grade one answer from a learner. Be fair: accept a different wording, "
+                "a synonym, a small typo, or another correct way of writing the same thing "
+                "(for example 0.5 and 1/2). Reject an answer that is really different or "
+                "missing a key part. Reply with ONLY this JSON object: "
+                '{"correct": true or false, "feedback": "one short sentence for the learner"}')
+
+
+def ai_grade(item, given, cfg=None):
+    """Ask the AI whether a typed answer is acceptable although it did not match.
+    Returns (correct, feedback). Raises core.ai_core.AIError."""
+    from core import ai_core
+    cfg = cfg or ai_core.load()
+    text = (f"Question: {item['q']}\nExpected answer: {answer_text(item)}\n"
+            + (f"Explanation: {item['explain']}\n" if item.get("explain") else "")
+            + f"Learner's answer: {given_text(item, given)}")
+    out = ai_core.chat(GRADE_SYSTEM, text, cfg, max_tokens=300, tool="learn")
+    obj = ai_core.extract_json(out)
+    if not obj or "correct" not in obj:
+        raise ai_core.AIError("The AI's grading wasn't usable. Try again.")
+    ok = obj["correct"]
+    if isinstance(ok, str):
+        ok = ok.strip().lower() in ("true", "yes")
+    return bool(ok), str(obj.get("feedback") or "").strip()[:300]
+
+
 def ai_followups(plan, wrong, n=4, cfg=None):
     """Ask the configured AI for fresh questions on what the learner got wrong.
     Returns a list of items. Raises core.ai_core.AIError."""
@@ -881,7 +908,8 @@ def ai_followups(plan, wrong, n=4, cfg=None):
         raise ai_core.AIError("There is nothing wrong to practise.")
     text = ai_core.chat("You write practice questions. Reply with ONLY the JSON object asked for.",
                         build_followup_prompt(plan, wrong, n), cfg,
-                        timeout=max(cfg["timeout"], 200), max_tokens=3000)
+                        timeout=max(cfg["timeout"], 200), max_tokens=3000,
+                        tool="learn")
     try:
         return parse_items(text)[0]
     except ValueError as e:

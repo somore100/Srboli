@@ -49,10 +49,28 @@ class AISettings(BoxLayout):
         self.add_widget(self.body)
         b = self.body
 
+        b.add_widget(_label("Your AIs (each one is a service or model you can use):",
+                            12, (1, 1, 1, 1)))
+        self._pid = self._cfg["active"]
+        self.profile = Spinner(text="", font_size=sp(12), size_hint_y=None,
+                               height=dp(38))
+        b.add_widget(self.profile)
+        prow = BoxLayout(size_hint_y=None, height=dp(36), spacing=dp(6))
+        self.new_btn = Button(text="New AI", font_size=sp(12))
+        self.default_btn = Button(text="Make default", font_size=sp(12))
+        self.del_btn = Button(text="Delete", font_size=sp(12))
+        for w in (self.new_btn, self.default_btn, self.del_btn):
+            prow.add_widget(w)
+        b.add_widget(prow)
+        b.add_widget(_label("Name:", 11))
+        self.name = TextInput(multiline=False, font_size=sp(12),
+                              size_hint_y=None, height=dp(36))
+        b.add_widget(self.name)
+
         row = BoxLayout(size_hint_y=None, height=dp(38), spacing=dp(6))
         row.add_widget(_label("Provider:", 12, (1, 1, 1, 1), dp(38)))
         self.provider = Spinner(
-            text=ai_core.PROVIDER_LABELS[self._cfg["provider"]],
+            text=ai_core.PROVIDER_LABELS[ai_core.active_profile(self._cfg)["provider"]],
             values=[ai_core.PROVIDER_LABELS[p] for p in ai_core.PROVIDERS],
             font_size=sp(12), size_hint_x=0.7)
         row.add_widget(self.provider)
@@ -79,6 +97,7 @@ class AISettings(BoxLayout):
 
         b.add_widget(_label("Which tools may use the AI:", 12, (1, 1, 1, 1)))
         self.tool_boxes = {}
+        self.tool_profile = {}
         for key, text in ai_core.TOOLS.items():
             r = BoxLayout(size_hint_y=None, height=dp(34), spacing=dp(8))
             cb = CheckBox(active=self._cfg["tools"].get(key, False),
@@ -86,6 +105,10 @@ class AISettings(BoxLayout):
             self.tool_boxes[key] = cb
             r.add_widget(cb)
             r.add_widget(_label(text, 11, (0.9, 0.9, 0.9, 1), dp(34)))
+            sp_ = Spinner(text="Default AI", font_size=sp(10), size_hint_x=0.42)
+            self.tool_profile[key] = sp_
+            sp_.bind(text=lambda w, v, k=key: self._on_tool_profile(k, v))
+            r.add_widget(sp_)
             b.add_widget(r)
 
         self.privacy = _label("", 10, (1, 0.8, 0.5, 1), dp(60))
@@ -107,13 +130,43 @@ class AISettings(BoxLayout):
 
         self.master.bind(active=self._on_master)
         self.provider.bind(text=self._on_provider)
+        self.profile.bind(text=self._on_profile)
+        self.new_btn.bind(on_release=lambda *a: self._new())
+        self.default_btn.bind(on_release=lambda *a: self._make_default())
+        self.del_btn.bind(on_release=lambda *a: self._delete())
         self.test_btn.bind(on_release=self._test)
         self.save_btn.bind(on_release=lambda *a: self._save(True))
+        self._refresh_profiles()
         self._fill()
         self._loading = False
         self._apply_master()
 
     # ── form <-> config ──────────────────────────────────────────────────
+    def _prof(self):
+        return ai_core.get_profile(self._cfg, self._pid) or ai_core.active_profile(self._cfg)
+
+    def _labels(self):
+        """[(spinner text, profile id)] - the default one is marked."""
+        out = []
+        for pr in self._cfg["profiles"]:
+            t = ai_core.profile_label(pr)
+            if pr["id"] == self._cfg["active"]:
+                t += " - default"
+            out.append((t, pr["id"]))
+        return out
+
+    def _refresh_profiles(self):
+        was = self._loading
+        self._loading = True
+        labels = self._labels()
+        self.profile.values = [t for t, _ in labels]
+        self.profile.text = next((t for t, i in labels if i == self._pid), "")
+        for tool, spn in self.tool_profile.items():
+            spn.values = ["Default AI"] + [t for t, _ in labels]
+            pid = self._cfg["tool_profiles"].get(tool, "")
+            spn.text = next((t for t, i in labels if i == pid), "Default AI")
+        self._loading = was
+
     def _current_provider(self):
         for p, label in ai_core.PROVIDER_LABELS.items():
             if label == self.provider.text:
@@ -121,11 +174,16 @@ class AISettings(BoxLayout):
         return "ollama"
 
     def _fill(self):
-        p = self._current_provider()
-        self.url.text = self._cfg["urls"].get(p, "")
-        self.model.text = self._cfg["models"].get(p, "")
-        self.key.text = self._cfg["api_key"] if p != "ollama" else ""
-        local = p == "ollama"
+        pr = self._prof()
+        was = self._loading
+        self._loading = True
+        self.name.text = pr["name"]
+        self.provider.text = ai_core.PROVIDER_LABELS[pr["provider"]]
+        self.url.text = pr["url"]
+        self.model.text = pr["model"]
+        self.key.text = pr["api_key"] if pr["provider"] != "ollama" else ""
+        self._loading = was
+        local = pr["provider"] == "ollama"
         self.key_box.opacity = 0 if local else 1
         self.key_box.disabled = local
         self.key_box.height = 0 if local else dp(24 + 36 + 6)
@@ -136,33 +194,89 @@ class AISettings(BoxLayout):
             "Text you send is uploaded to this service and handled under its "
             "terms. It may cost money. Never put a key you can't revoke here.")
 
+    def _store(self):
+        """The form goes into the profile being edited."""
+        pr = self._prof()
+        p = self._current_provider()
+        pr["provider"] = p
+        pr["name"] = self.name.text.strip() or ai_core.PROVIDER_LABELS[p]
+        pr["url"] = self.url.text.strip()
+        pr["model"] = self.model.text.strip()
+        pr["api_key"] = self.key.text.strip() if p != "ollama" else ""
+
+    def _on_tool_profile(self, tool, text):
+        if self._loading:
+            return
+        pid = next((i for t, i in self._labels() if t == text), "")
+        if pid:
+            self._cfg["tool_profiles"][tool] = pid
+        else:
+            self._cfg["tool_profiles"].pop(tool, None)
+
     def _collect(self):
         """The form as a config dict (not saved)."""
-        cfg = ai_core.load()
-        cfg.update(self._cfg)
-        p = self._current_provider()
+        import json
+        self._store()
+        cfg = json.loads(json.dumps(self._cfg))
         cfg["enabled"] = self.master.active
-        cfg["provider"] = p
-        cfg["urls"] = dict(self._cfg["urls"])
-        cfg["models"] = dict(self._cfg["models"])
-        cfg["urls"][p] = self.url.text.strip()
-        cfg["models"][p] = self.model.text.strip()
-        if p != "ollama":
-            cfg["api_key"] = self.key.text.strip()
         cfg["tools"] = {k: cb.active for k, cb in self.tool_boxes.items()}
-        return cfg
+        return ai_core.set_view(cfg)
 
     def _on_provider(self, *a):
         if self._loading:
             return
-        # keep what was typed for the provider we are leaving
-        prev = self._cfg["provider"]
-        self._cfg["urls"][prev] = self.url.text.strip()
-        self._cfg["models"][prev] = self.model.text.strip()
-        if prev != "ollama":
-            self._cfg["api_key"] = self.key.text.strip()
-        self._cfg["provider"] = self._current_provider()
+        pr = self._prof()
+        new = self._current_provider()
+        if new == pr["provider"]:
+            return
+        pr["provider"] = new
+        if not self.url.text.strip() or self.url.text.strip() in ai_core.DEFAULT_URLS.values():
+            self.url.text = ai_core.DEFAULT_URLS[new]
+        pr["url"] = self.url.text.strip()
+        pr["model"] = self.model.text.strip()
+        pr["api_key"] = self.key.text.strip() if new != "ollama" else ""
         self._fill()
+
+    def _on_profile(self, *a):
+        if self._loading:
+            return
+        pick = next((i for t, i in self._labels() if t == self.profile.text), None)
+        if pick is None or pick == self._pid:
+            return
+        self._store()
+        self._pid = pick
+        self._refresh_profiles()
+        self._fill()
+
+    def _new(self):
+        self._store()
+        pr = ai_core.new_profile("ollama", "New AI")
+        self._cfg["profiles"].append(pr)
+        self._pid = pr["id"]
+        self._refresh_profiles()
+        self._fill()
+        self.status.text = "New AI added. Fill it in, then Save."
+
+    def _make_default(self):
+        self._store()
+        self._cfg["active"] = self._pid
+        self._refresh_profiles()
+        self.status.text = "This is now the default AI. Press Save."
+
+    def _delete(self):
+        if len(self._cfg["profiles"]) <= 1:
+            self.status.text = "Keep at least one AI."
+            return
+        gone = self._pid
+        self._cfg["profiles"] = [p for p in self._cfg["profiles"] if p["id"] != gone]
+        if self._cfg["active"] == gone:
+            self._cfg["active"] = self._cfg["profiles"][0]["id"]
+        self._cfg["tool_profiles"] = {t: i for t, i in self._cfg["tool_profiles"].items()
+                                      if i != gone}
+        self._pid = self._cfg["active"]
+        self._refresh_profiles()
+        self._fill()
+        self.status.text = "Deleted. Press Save to keep that."
 
     def _on_master(self, *a):
         self._apply_master()
@@ -179,6 +293,7 @@ class AISettings(BoxLayout):
         ok = ai_core.save(cfg)
         if ok:
             self._cfg = cfg
+            self._refresh_profiles()
         if say or not ok:
             why = ai_core.problem(cfg)
             self.status.text = (

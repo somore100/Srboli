@@ -35,13 +35,35 @@ cfg = ai_core.load()
 assert cfg["enabled"] and cfg["models"]["ollama"] == "llama3.2"
 assert ai_core.enabled("file_sorter") and not ai_core.enabled("text_editor")
 
-# provider switch keeps each provider's own fields, shows the key box
+# a second AI: its own provider, address, model and key; the first is untouched
+s._new()
+assert len(s._cfg["profiles"]) == 2 and s.model.text == ""
 s.provider.text = ai_core.PROVIDER_LABELS["openai"]
-assert s.key_box.height > 0 and s.model.text == ""
-s.model.text = "gpt-x"; s.key.text = "sk-1"
-s.provider.text = ai_core.PROVIDER_LABELS["ollama"]
-assert s.model.text == "llama3.2" and s.key_box.height == 0
-assert s._collect()["models"]["openai"] == "gpt-x"
+assert s.key_box.height > 0 and s.url.text == ai_core.DEFAULT_URLS["openai"]
+s.name.text = "Cloud"; s.model.text = "gpt-x"; s.key.text = "sk-1"
+c2 = s._collect()
+assert [p["model"] for p in c2["profiles"]] == ["llama3.2", "gpt-x"]
+assert c2["profiles"][1]["api_key"] == "sk-1" and c2["profiles"][0]["api_key"] == ""
+assert c2["provider"] == "ollama" and c2["models"]["ollama"] == "llama3.2"   # default unchanged
+s._make_default()
+c3 = s._collect()
+assert c3["provider"] == "openai" and c3["models"]["openai"] == "gpt-x" and c3["api_key"] == "sk-1"
+# the file sorter uses the local one, everything else the default (cloud)
+local_id = c3["profiles"][0]["id"]
+s._on_tool_profile("file_sorter", s._labels()[0][0])
+s._save(True)
+saved = ai_core.load()
+assert saved["tool_profiles"] == {"file_sorter": local_id}
+assert ai_core.for_tool("file_sorter", saved)["provider"] == "ollama"
+assert ai_core.for_tool("text_editor", saved)["provider"] == "openai"
+# back to the first AI as default; delete the second
+s._pid = local_id; s._refresh_profiles(); s._fill(); s._make_default()
+s._pid = c3["profiles"][1]["id"]; s._fill(); s._delete()
+assert len(s._cfg["profiles"]) == 1 and s.model.text == "llama3.2" and s.key_box.height == 0
+s._delete()
+assert len(s._cfg["profiles"]) == 1 and "at least one" in s.status.text
+s._save(False)
+cfg = ai_core.load()
 
 # now the buttons appear where ticked
 fs.on_pre_enter(); te.on_pre_enter()
@@ -96,4 +118,18 @@ from kivy.uix.popup import Popup
 from kivy.core.window import Window as W
 guide = [w for w in W.children if isinstance(w, Popup) and w.title == "Set up Ollama"]
 assert guide and any("Use " in t for t in texts(guide[0]))
+# Learn: a wrong typed answer offers "Ask AI", and an accepted answer is not asked again
+ls._plan = {"id": "p", "title": "T"}
+item = {"type": "type", "q": "Half as decimal?", "answer": ["0.5"], "_first": True}
+ls._les = {"ui": 0, "li": 0, "title": "L", "kind": "lesson", "pos": 0, "records": [],
+           "correct": 0, "total": 1, "steps": [item]}
+ls._show_step(); ls._input.text = "point five"; ls._check(item)
+assert ls._grade_btn is not None and len(ls._les["steps"]) == 2
+import screens.ai_ui as aiu
+aiu.work = lambda fn, done, title="": done(fn(), None)
+L = lsx.L
+L.ai_grade = lambda it, given, cfg=None: (True, "Same value.")
+ls._grade_btn.dispatch("on_release")
+assert ls._les["records"][-1]["ok"] and ls._les["correct"] == 1 and len(ls._les["steps"]) == 1
+assert "AI accepts" in ls._feedback.text and ls._grade_btn is None
 print("ai screens ok")

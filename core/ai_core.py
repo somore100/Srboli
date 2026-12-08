@@ -45,6 +45,12 @@ DEFAULTS = {
     "api_key": "",
     "tools": {k: False for k in TOOLS},
     "timeout": 120,
+    # Several AIs: each profile is one provider + address + model + key. The flat
+    # fields above (provider, urls, models, api_key) always mirror the DEFAULT
+    # profile ("active"), so everything that reads them keeps working.
+    "profiles": [],
+    "active": "",
+    "tool_profiles": {},          # tool -> profile id ("" = the default profile)
 }
 MAX_TEXT = 12000          # characters sent in one request
 
@@ -55,6 +61,76 @@ class AIError(Exception):
 
 def _path():
     return os.path.join(app_data.subdir("config"), "ai.json")
+
+
+def new_profile(provider="ollama", name="", url=None, model="", api_key="", pid=None):
+    import uuid
+    provider = provider if provider in PROVIDERS else "ollama"
+    return {"id": pid or uuid.uuid4().hex[:8],
+            "name": name or PROVIDER_LABELS[provider],
+            "provider": provider,
+            "url": DEFAULT_URLS[provider] if url is None else url,
+            "model": model, "api_key": api_key}
+
+
+def _clean_profile(raw):
+    if not isinstance(raw, dict) or raw.get("provider") not in PROVIDERS:
+        return None
+    g = lambda k: raw[k].strip() if isinstance(raw.get(k), str) else ""
+    return new_profile(raw["provider"], g("name"), g("url"), g("model"),
+                       g("api_key"), g("id") or None)
+
+
+def get_profile(cfg, pid):
+    for pr in cfg["profiles"]:
+        if pr["id"] == pid:
+            return pr
+    return None
+
+
+def active_profile(cfg):
+    return get_profile(cfg, cfg["active"]) or cfg["profiles"][0]
+
+
+def set_view(cfg):
+    """Copy the default profile into the flat provider/urls/models/api_key fields."""
+    pr = active_profile(cfg)
+    p = pr["provider"]
+    cfg["provider"] = p
+    cfg["urls"][p] = pr["url"]
+    cfg["models"][p] = pr["model"]
+    cfg["api_key"] = pr["api_key"]
+    return cfg
+
+
+def sync_active(cfg):
+    """The reverse: the flat fields were edited (older code), so they win."""
+    pr = active_profile(cfg)
+    pr["provider"] = cfg["provider"]
+    pr["url"] = cfg["urls"].get(cfg["provider"], "")
+    pr["model"] = cfg["models"].get(cfg["provider"], "")
+    pr["api_key"] = cfg["api_key"]
+    return cfg
+
+
+def view(cfg, pid):
+    """A copy of cfg that behaves as if profile `pid` were the default one."""
+    out = json.loads(json.dumps(cfg))
+    if get_profile(out, pid):
+        out["active"] = pid
+        set_view(out)
+    return out
+
+
+def for_tool(tool, cfg=None):
+    """The config a tool should use: its own profile when one is chosen."""
+    cfg = cfg or load()
+    pid = (cfg.get("tool_profiles") or {}).get(tool) if tool else ""
+    return view(cfg, pid) if pid and get_profile(cfg, pid) else cfg
+
+
+def profile_label(pr):
+    return f"{pr['name']} ({pr['model'] or 'no model'})"
 
 
 def load():
@@ -78,11 +154,36 @@ def load():
         cfg["timeout"] = max(10, min(600, int(raw.get("timeout", 120))))
     except (TypeError, ValueError):
         pass
-    return cfg
+    profiles = []
+    for pr in raw.get("profiles") if isinstance(raw.get("profiles"), list) else []:
+        pr = _clean_profile(pr)
+        if pr and all(pr["id"] != q["id"] for q in profiles):
+            profiles.append(pr)
+    if not profiles:
+        # an older config: the provider in use becomes the first profile, and any
+        # other provider that had a model filled in keeps its settings as well
+        p0 = cfg["provider"]
+        profiles.append(new_profile(p0, "", cfg["urls"][p0], cfg["models"][p0],
+                                    cfg["api_key"] if p0 != "ollama" else "", "main"))
+        for p in PROVIDERS:
+            if p != p0 and cfg["models"][p]:
+                profiles.append(new_profile(p, "", cfg["urls"][p], cfg["models"][p],
+                                            cfg["api_key"] if p != "ollama" else "",
+                                            "from-" + p))
+    cfg["profiles"] = profiles
+    cfg["active"] = raw.get("active") if isinstance(raw.get("active"), str) \
+        and any(raw["active"] == q["id"] for q in profiles) else profiles[0]["id"]
+    tp = raw.get("tool_profiles") if isinstance(raw.get("tool_profiles"), dict) else {}
+    cfg["tool_profiles"] = {t: tp[t] for t in TOOLS
+                            if isinstance(tp.get(t), str)
+                            and any(tp[t] == q["id"] for q in profiles)}
+    return set_view(cfg)
 
 
 def save(cfg):
     try:
+        if cfg.get("profiles"):
+            sync_active(cfg)
         write_json_atomic(_path(), cfg)
         try:
             os.chmod(_path(), 0o600)        # holds the key: owner only
@@ -117,7 +218,9 @@ def enabled(tool=None, cfg=None):
     """True when the AI may be offered: master switch on, the provider filled
     in, and (if a tool is named) that tool ticked."""
     cfg = cfg or load()
-    if not cfg["enabled"] or problem(cfg):
+    if not cfg["enabled"]:
+        return False
+    if problem(for_tool(tool, cfg) if tool else cfg):
         return False
     return True if tool is None else bool(cfg["tools"].get(tool))
 
@@ -171,9 +274,14 @@ def _join(base, tail):
     return base.rstrip("/") + "/" + tail.lstrip("/")
 
 
-def chat(system, user, cfg=None, timeout=None, max_tokens=2048):
-    """Ask the configured model; returns its text. Raises AIError."""
+def chat(system, user, cfg=None, timeout=None, max_tokens=2048, tool=None, profile=None):
+    """Ask the configured model; returns its text. Raises AIError. `tool` uses
+    that tool's chosen profile, `profile` names one explicitly."""
     cfg = cfg or load()
+    if profile:
+        cfg = view(cfg, profile)
+    elif tool:
+        cfg = for_tool(tool, cfg)
     why = problem(cfg)
     if why:
         raise AIError(why)
@@ -298,7 +406,7 @@ def edit_text(mode, text, instruction="", cfg=None):
     system = ("You edit text for the user. " + task + " Reply with ONLY the "
               "resulting text: no introduction, no explanation, no quotes "
               "around it, no code fence. Keep any Markdown or HTML markup as it is.")
-    out = chat(system, text, cfg)
+    out = chat(system, text, cfg, tool="text_editor")
     out = re.sub(r"^```[a-zA-Z]*\n|\n```$", "", out.strip())
     return out
 
