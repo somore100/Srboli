@@ -1,5 +1,5 @@
-# screens/text_workbench_screen.py - Text Workbench: one screen, five tabs
-# (Lines, Extract, Regex, Diff, Stats) over the same text. The logic lives in
+# screens/text_workbench_screen.py - Text Workbench: one screen, six tabs
+# (Lines, Extract, Regex, Diff, Stats, JSON) over the same text. The logic lives in
 # core/text_workbench_core.py; this file only lays it out.
 #
 # Input on top, result below. "Use result as input" chains the tools: sort,
@@ -23,7 +23,7 @@ from core import theme
 from screens.scaffold import ToolScreen
 
 TABS = [("lines", "Lines"), ("extract", "Extract"), ("regex", "Regex"),
-        ("diff", "Diff"), ("stats", "Stats")]
+        ("diff", "Diff"), ("stats", "Stats"), ("json", "JSON")]
 ON = (0.2, 0.45, 0.75, 1)
 OFF = (0.25, 0.25, 0.25, 1)
 
@@ -77,6 +77,7 @@ class TextWorkbenchScreen(ToolScreen):
         self._build_regex()
         self._build_diff()
         self._build_stats()
+        self._build_json()
         self.opt_holder = BoxLayout(orientation="vertical", size_hint_y=None,
                                     height=0, spacing=dp(4))
         root.add_widget(self.opt_holder)
@@ -280,6 +281,33 @@ class TextWorkbenchScreen(ToolScreen):
 
     def run_stats(self):
         self._guard(lambda: self.show_result(core.stats_report(self.input.text)))
+
+    # ── JSON ────────────────────────────────────────────────────────────
+    def _build_json(self):
+        r1 = _row()
+        for text, op in (("Format", "format"), ("Minify", "minify"),
+                         ("Validate", "validate"), ("Outline", "outline")):
+            b = Button(text=text, font_size=sp(12))
+            b.bind(on_release=lambda i, o=op: self.run_json(o))
+            r1.add_widget(b)
+        r2 = _row()
+        self.js_sort = _tick(r2, "sort keys")
+        self.js_path = TextInput(multiline=False, font_size=sp(12),
+                                 hint_text="path, e.g. users[0].name")
+        self.js_path.bind(on_text_validate=lambda *a: self.run_json("lookup"))
+        r2.add_widget(self.js_path)
+        go = Button(text="Look up", size_hint_x=None, width=dp(86), font_size=sp(12),
+                    background_color=(0.2, 0.55, 0.2, 1))
+        go.bind(on_release=lambda *a: self.run_json("lookup"))
+        r2.add_widget(go)
+        self.opts["json"] = [r1, r2]
+
+    def run_json(self, op):
+        def go():
+            text, note = core.json_op(op, self.input.text, self.js_sort.active,
+                                      self.js_path.text)
+            self.show_result(text, note)
+        self._guard(go)
 
     # ── bottom buttons ──────────────────────────────────────────────────
     def copy_result(self):

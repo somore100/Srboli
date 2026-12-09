@@ -93,3 +93,37 @@ z = c.stats("")
 assert z["words"] == 0 and z["avg_word_length"] == 0.0 and z["lines"] == 0
 assert "Words: 7" in c.stats_report("Hello world. Hello again!\n\nSecond paragraph here.")
 print("text workbench core: all ok")
+
+# ---- regex guards and JSON ----
+import time as _t
+from core import text_workbench_core as _c
+for bad in (r"(a+)+$", r"(a*)*b", r"(\w+\s?)*$", r"(x+x+)+y"):
+    try:
+        _c.regex_matches(bad, "a" * 40 + "!"); assert False, bad
+    except _c.TextError as e:
+        assert "repeating" in str(e), e
+assert _c.regex_matches(r"(ab)+", "ababab")[0][2] == "ababab"            # a harmless group repeat is fine
+assert _c.regex_matches(r"\(a+\)+", "(a)")                               # escaped parentheses too
+# one the heuristic cannot see is stopped by the timer (Unix, main thread)
+import signal as _s
+if hasattr(_s, "setitimer"):
+    _c.REGEX_SECONDS = 0.3
+    t0 = _t.time()
+    try:
+        _c._limited(lambda: __import__("re").match(r"(a|aa)+$", "a" * 60 + "!"), 0.3)
+        assert False, "should time out"
+    except _c.TextError as e:
+        assert "too long" in str(e)
+    assert _t.time() - t0 < 3
+j = '{"b": [1, {"c": null}], "a": "x"}'
+assert _c.json_op("minify", j)[0] == '{"b":[1,{"c":null}],"a":"x"}'
+assert _c.json_op("format", j, sort_keys=True)[0].index('"a"') < _c.json_op("format", j, sort_keys=True)[0].index('"b"')
+assert _c.json_op("validate", j)[1].startswith("Valid JSON (object)")
+assert "[b[1].c]" in _c.json_op("outline", j)[0]
+assert _c.json_op("lookup", j, path="b[1].c")[0] == "null"
+for op, kw in (("format", {}), ("lookup", {"path": ""}), ("lookup", {"path": "zzz"})):
+    try:
+        _c.json_op(op, '{"a": 1}' if kw.get("path") is not None else "{oops", **kw); assert False
+    except _c.TextError:
+        pass
+print("workbench regex guards and json ok")

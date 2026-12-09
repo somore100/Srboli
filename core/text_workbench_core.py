@@ -7,10 +7,13 @@
 #   regex     test a pattern (matches + groups) and replace with it
 #   diff      compare two texts line by line
 #   stats     counts, reading time, most used words
+#   json      format, minify, validate, outline and look up a path in JSON
 
 import difflib
 import random
 import re
+import signal
+import threading
 from collections import Counter
 
 MAX_CHARS = 400_000          # bigger than this and the screen refuses (keeps it responsive)
@@ -205,23 +208,68 @@ def _flags(ignore_case, multiline, dotall):
             | (re.S if dotall else 0))
 
 
+# A regex like (a+)+$ can take years on a short text, and Python's re module does not
+# let go of the interpreter while it works, so a thread would not help: the screen would
+# freeze. Two guards: patterns with a repeat inside a repeat are refused, and where the
+# system allows (everywhere but Windows, on the main thread) a timer stops a match that
+# runs too long.
+REGEX_SECONDS = 1.5
+_NESTED = re.compile(r"\((?:[^()\\]|\\.)*[+*](?:[^()\\]|\\.)*\)\s*(?:[+*]|\{\d*,\d*\})")
+
+
+def _check_pattern(pattern):
+    if _NESTED.search(pattern):
+        raise TextError("That pattern repeats something that is already repeating, like "
+                        "(a+)+. It can take forever on some texts, so it is refused. "
+                        "Simplify it.")
+
+
+def _limited(fn, seconds=REGEX_SECONDS):
+    """Run fn(); stop it with a TextError when it takes longer than `seconds`."""
+    can = (hasattr(signal, "setitimer") and
+           threading.current_thread() is threading.main_thread())
+    if not can:
+        return fn()
+
+    def boom(signum, frame):
+        raise TimeoutError
+
+    try:
+        old = signal.signal(signal.SIGALRM, boom)
+    except (ValueError, OSError):
+        return fn()
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        return fn()
+    except TimeoutError:
+        raise TextError("That pattern took too long (over %.1f seconds) and was stopped. "
+                        "Make it simpler or the text shorter." % seconds)
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, old)
+
+
 def regex_matches(pattern, text, ignore_case=False, multiline=False,
                   dotall=False, limit=500):
     """[(start, end, matched text, [groups], {named})] - at most `limit`."""
     check_size(text)
     if not pattern:
         raise TextError("Type a pattern first.")
+    _check_pattern(pattern)
     try:
         rx = re.compile(pattern, _flags(ignore_case, multiline, dotall))
     except re.error as e:
         raise TextError(f"That regular expression isn't valid: {e}")
-    out = []
-    for m in rx.finditer(text):
-        out.append((m.start(), m.end(), m.group(0), list(m.groups()),
-                    m.groupdict()))
-        if len(out) >= limit:
-            break
-    return out
+
+    def scan():
+        out = []
+        for m in rx.finditer(text):
+            out.append((m.start(), m.end(), m.group(0), list(m.groups()),
+                        m.groupdict()))
+            if len(out) >= limit:
+                break
+        return out
+    return _limited(scan)
 
 
 def regex_report(pattern, text, **flags):
@@ -246,9 +294,10 @@ def regex_replace(pattern, replacement, text, ignore_case=False,
     check_size(text)
     if not pattern:
         raise TextError("Type a pattern first.")
+    _check_pattern(pattern)
     try:
         rx = re.compile(pattern, _flags(ignore_case, multiline, dotall))
-        return rx.subn(replacement, text)
+        return _limited(lambda: rx.subn(replacement, text))
     except re.error as e:
         raise TextError(f"That didn't work: {e}")
 
@@ -347,3 +396,49 @@ def stats_report(text):
         out.append("Most used words (3+ letters):")
         out.extend(f"  {w}  x{c}" for w, c in s["common"])
     return "\n".join(out)
+
+
+# ---- JSON (was the separate "Regex & JSON" tool) ------------------------------
+def json_op(op, text, sort_keys=False, path=""):
+    """(result text, note). op: format | minify | validate | outline | lookup.
+    Raises TextError with the line and column when the JSON is broken."""
+    from core import regex_json_core as rj
+    check_size(text)
+    value, err = rj.parse(text)
+    if err:
+        raise TextError("Not valid JSON: " + err)
+    kind = rj.kind(value)
+    if op == "format":
+        return rj.pretty(value, sort_keys=sort_keys), f"Formatted ({kind})."
+    if op == "minify":
+        return rj.minify(value), f"Minified ({kind})."
+    if op == "validate":
+        return "", f"Valid JSON ({kind})."
+    if op == "outline":
+        lines, cut = [], False
+
+        def walk(v, label, p, depth):
+            nonlocal cut
+            if len(lines) >= rj.MAX_ROWS:
+                cut = True
+                return
+            lines.append("  " * depth + f"{label}: {rj.preview(v)}"
+                         + (f"    [{rj.path_text(p)}]" if p else ""))
+            k = rj.kind(v)
+            if k in ("object", "array"):
+                items = v.items() if k == "object" else enumerate(v)
+                for key, child in items:
+                    walk(child, str(key) if k == "object" else f"[{key}]", p + (key,), depth + 1)
+        walk(value, "$", (), 0)
+        return "\n".join(lines), (f"Outline of the first {rj.MAX_ROWS} rows." if cut
+                                  else f"Outline ({len(lines)} rows). Paths are in [brackets].")
+    if op == "lookup":
+        if not path.strip():
+            raise TextError("Type a path first, e.g. users[0].name")
+        found, err = rj.get_path(value, path)
+        if err:
+            raise TextError(err)
+        k = rj.kind(found)
+        return (rj.pretty(found) if k in ("object", "array") else rj.preview(found, 2000),
+                f"Found: {k}.")
+    raise TextError("Unknown JSON action.")
