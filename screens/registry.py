@@ -64,7 +64,6 @@ SCREENS = [
     ("pomodoro",       "screens.pomodoro_screen",         "PomodoroScreen"),
     ("cleanup",        "screens.cleanup_screen",          "CleanupScreen"),
     ("cursor_overlay", "screens.cursor_overlay_screen",   "CursorOverlayScreen"),
-    ("refresher",      "screens.refresher_screen",        "RefresherScreen"),
 ]
 
 LABELS = {
@@ -114,7 +113,6 @@ LABELS = {
     "pdf_tools":      "PDF Tools",
     "pomodoro":       "Pomodoro",
     "cleanup":        "Cleanup",
-    "refresher":      "Refresher",
     "cursor_overlay": "Cursor Overlay",
     "learn":          "Learn (AI courses)",
     "ai_chat":        "AI Chat",
@@ -134,8 +132,7 @@ ALIASES = {
     "script_mode":    ["prompter", "teleprompter", "script"],
     "disk_space":     ["disk", "space", "storage", "largest", "big files", "folder size", "treemap", "free space", "analyzer"],
     "cursor_overlay": ["cursor", "mouse", "pointer", "highlight", "presentation", "recording", "ring", "crosshair"],
-    "refresher":      ["refresh", "free memory", "ram", "cache", "speed up", "slow", "lag", "responsive", "unload", "boost"],
-    "cleanup":        ["clean","junk", "cache", "temp", "trash", "free space", "ram", "memory", "processes", "tidy"],
+    "cleanup":        ["clean","junk", "cache", "temp", "trash", "free space", "ram", "memory", "processes", "tidy", "refresh", "unload", "boost", "speed up", "lag"],
     "pomodoro":       ["focus", "timer", "break", "work", "study", "productivity", "tomato"],
     "pdf_tools":      ["pdf", "merge", "join", "combine", "split", "extract", "pages", "cut"],
     "precision_canvas": ["precision", "vector", "cad", "geometry", "draw", "svg", "shapes", "snap", "grid", "drafting", "maths", "math", "srbd", "design"],
@@ -203,7 +200,7 @@ GROUPS = [
      ["basic_tools", "math_steps", "plotter", "precision_canvas", "random_tools", "binary",
       "morse"]),
     ("system", "System",
-     ["system_stats", "refresher", "reminders", "loading_timer", "pomodoro", "quickswitcher", "cover",
+     ["system_stats", "reminders", "loading_timer", "pomodoro", "quickswitcher", "cover",
       "when_done", "startup", "clipboard", "cursor_overlay", "overlay_sandbox", "shortcut", "script_builder", "touch_test"]),
     ("fun", "Fun",
      ["minesweeper", "infinite_mines", "chess", "spin", "backrooms", "unhelpful_calc"]),

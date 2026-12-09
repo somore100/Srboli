@@ -1,4 +1,4 @@
-# screens/refresher_screen.py - Refresher: give back the memory Srboli itself is holding.
+# screens/refresher_panel.py - the "Srboli memory" tab of Cleanup: give back the memory Srboli itself is holding.
 # Unloads tools you opened earlier and aren't using, drops image/text caches, clears Srboli's own
 # cache files. It cannot close or clean OTHER apps (no program can do that on Android).
 # Logic: core/refresher_core.py.
@@ -14,7 +14,6 @@ from core import refresher_core as core
 from core import theme
 from core.file_inspect_core import human_size
 from screens.registry import LABELS, SCREENS
-from screens.scaffold import ToolScreen
 
 ACCENT = (0.2, 0.45, 0.75, 1)
 NOTE = ("Android (and a normal PC account) won't let any app close other apps or clear "
@@ -30,12 +29,14 @@ def _wrapped(text="", size=13, color=None, markup=False):
     return lbl
 
 
-class RefresherScreen(ToolScreen):
-    title = "Refresher"
+class RefresherPanel(BoxLayout):
+    """The unload-tools / clear-caches panel. `manager_fn` returns the ScreenManager
+    (the panel lives inside Cleanup, which knows it only once it is on screen)."""
 
-    def __init__(self, **kw):
-        super().__init__(**kw)
-        root = self.body
+    def __init__(self, manager_fn, **kw):
+        super().__init__(orientation="vertical", spacing=dp(6), **kw)
+        self._manager_fn = manager_fn
+        root = self
         self.info = _wrapped(size=14, markup=True)
         root.add_widget(self.info)
 
@@ -62,13 +63,17 @@ class RefresherScreen(ToolScreen):
         root.add_widget(sv)
 
     # ---- helpers ----
+    @property
+    def manager(self):
+        return self._manager_fn()
+
     def _routes(self):
         return [r for r, _m, _c in SCREENS]
 
     def _label(self, route):
         return LABELS.get(route, route)
 
-    def on_pre_enter(self, *a):
+    def on_show(self):
         self.show_numbers()
 
     def show_numbers(self):

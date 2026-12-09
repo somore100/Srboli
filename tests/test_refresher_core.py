@@ -18,15 +18,15 @@ class SM:
             if v is w: del self.s[k]
 
 # plan: background tools and busy screens are kept, work tools only by "everything"
-loaded = ["minesweeper", "music", "text_editor", "chess", "spin", "refresher"]
+loaded = ["minesweeper", "music", "text_editor", "chess", "spin", "cleanup"]
 scr = {"chess": Scr(_busy=True)}
 unload, kept = rc.plan(loaded, scr)
 assert unload == ["minesweeper", "spin"], unload
 reasons = dict(kept)
-assert reasons["music"] and reasons["refresher"] and reasons["text_editor"] and "busy" in reasons["chess"]
+assert reasons["music"] and reasons["cleanup"] and reasons["text_editor"] and "busy" in reasons["chess"]
 unload, kept = rc.plan(loaded, scr, everything=True)
 assert set(unload) == {"minesweeper", "text_editor", "chess", "spin"}
-assert {r for r, _ in kept} == {"music", "refresher"}      # background tools survive even then
+assert {r for r, _ in kept} == {"music", "cleanup"}      # background tools survive even then
 
 # unload: removes screens, lets them stop timers, never the open one
 sm = SM(["minesweeper", "spin", "chess"], current="spin")

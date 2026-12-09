@@ -29,7 +29,7 @@ ALWAYS_KEEP = {
     "quickswitcher": "listens for shortcuts",
     "clipboard": "records the clipboard",
     "reminders": "reminders",
-    "refresher": "this tool",
+    "cleanup": "this tool",
 }
 # Tools that hold a document or work in progress. Kept by "Refresh", dropped only
 # by "Free everything" (after a warning), because unsaved work in them is lost.

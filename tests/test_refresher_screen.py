@@ -5,24 +5,25 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from kivy.core.window import Window
 Window.size = (360, 740)
 from kivy.uix.screenmanager import ScreenManager, Screen
-from screens.refresher_screen import RefresherScreen
+from screens.cleanup_screen import CleanupScreen
 
 sm = ScreenManager()
 sm.add_widget(Screen(name="dashboard"))
 for r in ("minesweeper", "spin", "music", "text_editor"):
     sm.add_widget(Screen(name=r))
-sc = RefresherScreen(name="refresher"); sm.add_widget(sc)
-sm.current = "refresher"
-sc.on_pre_enter()
+cs = CleanupScreen(name="cleanup"); sm.add_widget(cs)
+sm.current = "cleanup"
+cs.set_tab("srboli")
+sc = cs.srboli_panel
 assert "Srboli" in sc.info.text and "tools loaded" in sc.info.text, sc.info.text
 
 sc.refresh(False)
 assert not sm.has_screen("minesweeper") and not sm.has_screen("spin")
-assert sm.has_screen("music") and sm.has_screen("text_editor") and sm.has_screen("refresher")
+assert sm.has_screen("music") and sm.has_screen("text_editor") and sm.has_screen("cleanup")
 assert "Unloaded 2" in sc.result.text and "music" in sc.result.text.lower()
 
 sc.refresh(True)                                    # editors go too; music and this tool stay
-assert not sm.has_screen("text_editor") and sm.has_screen("music") and sm.has_screen("refresher")
+assert not sm.has_screen("text_editor") and sm.has_screen("music") and sm.has_screen("cleanup")
 
 sc.clear_caches()
 assert "Cleared" in sc.result.text

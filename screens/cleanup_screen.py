@@ -1,6 +1,7 @@
 # screens/cleanup_screen.py - Cleanup: scan for junk files (caches, temp files, thumbnails,
 # optionally the Trash), look at exactly what would go, then remove it; and see which
-# programs use the most memory. Nothing is deleted without a scan, a preview option and a
+# programs use the most memory; and a tab to give back the memory Srboli itself holds
+# (unload tools you are not using, clear caches: screens/refresher_panel.py). Nothing is deleted without a scan, a preview option and a
 # confirmation. Logic and safety rules: core/cleanup_core.py.
 import threading
 
@@ -62,7 +63,8 @@ class CleanupScreen(ToolScreen):
 
         tabs = _row()
         self.tab_btns = {}
-        for key, label in (("junk", "Junk files"), ("memory", "Memory")):
+        for key, label in (("junk", "Junk files"), ("memory", "Memory"),
+                           ("srboli", "Srboli memory")):
             b = Button(text=label, font_size=sp(13))
             b.bind(on_release=lambda *a, k=key: self.set_tab(k))
             tabs.add_widget(b)
@@ -72,6 +74,8 @@ class CleanupScreen(ToolScreen):
         self.body.add_widget(self.holder)
         self._build_junk()
         self._build_memory()
+        from screens.refresher_panel import RefresherPanel
+        self.srboli_panel = RefresherPanel(lambda: self.manager)
         self.set_tab("junk")
 
     def set_tab(self, tab):
@@ -79,9 +83,12 @@ class CleanupScreen(ToolScreen):
         for k, b in self.tab_btns.items():
             b.background_color = theme.ACCENT if k == tab else OFF
         self.holder.clear_widgets()
-        self.holder.add_widget(self.junk_panel if tab == "junk" else self.mem_panel)
+        self.holder.add_widget({"junk": self.junk_panel, "memory": self.mem_panel,
+                                "srboli": self.srboli_panel}[tab])
         if tab == "memory":
             self.refresh_memory()
+        elif tab == "srboli":
+            self.srboli_panel.on_show()
 
     # =============== junk ===============
     def _build_junk(self):
