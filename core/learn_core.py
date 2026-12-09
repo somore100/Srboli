@@ -70,6 +70,8 @@ with at least 3 questions. Never write a wall of text: explain in short bullet
 lines, and alternate "info" items with questions so no more than 4 lines are
 shown before a question. Keep every option under about 60 characters. {size_rule}
 Questions must be answerable from the intro and earlier lessons.
+Every "explain" is 1-3 short lines: why the right answer is right AND why the most
+tempting wrong answer is wrong, so a learner who missed it understands the mistake.
 """
 
 MODES = ("lesson", "course", "general")
@@ -161,7 +163,8 @@ commentary):
 ]}}
 Rules: choice "answer" is the 0-based option index; multi a list of indexes; tf true/false;
 type a list of short accepted answers. Each lesson has 4-8 items with at least 3 questions.
-Never write a wall of text; keep every option under about 60 characters.
+Never write a wall of text; keep every option under about 60 characters. Every "explain"
+says why the right answer is right and why the tempting wrong answer is wrong.
 """
 
 
@@ -841,7 +844,8 @@ commentary):
   {{"type": "multi", "q": "...", "options": ["A", "B", "C"], "answer": [0, 2], "explain": "..."}}
 ]}}
 "answer" for choice is the 0-based option index; for multi a list of indexes; for tf
-true/false; for type a list of short accepted answers. Every "explain" says why.
+true/false; for type a list of short accepted answers. Every "explain" says why the
+right answer is right and why the tempting wrong answer is wrong.
 """
 
 
@@ -897,6 +901,25 @@ def ai_grade(item, given, cfg=None):
     if isinstance(ok, str):
         ok = ok.strip().lower() in ("true", "yes")
     return bool(ok), str(obj.get("feedback") or "").strip()[:300]
+
+
+WHY_SYSTEM = ("You are a patient tutor. A learner got a question wrong. In at most 4 short "
+              "bullet lines (each starting with '- '): say what their answer shows they may have "
+              "misunderstood, why the correct answer is right, and one tip to remember it. "
+              "Plain words, no long paragraphs, no greeting.")
+
+
+def ai_why(item, given, cfg=None):
+    """Ask the AI why the learner's answer is wrong. Returns short text.
+    Raises core.ai_core.AIError."""
+    from core import ai_core
+    cfg = cfg or ai_core.load()
+    text = (f"Question: {item['q']}\n"
+            + (("Options: " + "; ".join(item["options"]) + "\n") if item.get("options") else "")
+            + f"Correct answer: {answer_text(item)}\n"
+            + f"Learner's answer: {given_text(item, given) or '(they did not know)'}\n"
+            + (f"Existing explanation: {item['explain']}" if item.get("explain") else ""))
+    return ai_core.chat(WHY_SYSTEM, text, cfg, max_tokens=400, tool="learn")
 
 
 def ai_followups(plan, wrong, n=4, cfg=None):

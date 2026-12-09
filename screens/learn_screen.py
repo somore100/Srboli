@@ -802,6 +802,12 @@ class LearnScreen(Screen):
         self._feedback.text = "No problem. Answer: " + L.answer_text(item) + expl
         self._root.remove_widget(self._action)
         self._root.remove_widget(self._help_row)
+        self._why_btn = None
+        from screens import ai_ui
+        if ai_ui.is_on("learn"):
+            self._why_btn = _btn("Ask AI: explain this",
+                                 lambda: self._ai_why(item, ""), h=44)
+            self._root.add_widget(self._why_btn)
         self._action = _btn("Continue", self._next_step, h=50, color=BAD)
         self._root.add_widget(self._action)
 
@@ -892,15 +898,34 @@ class LearnScreen(Screen):
         if getattr(self, "_help_row", None) is not None and self._help_row.parent:
             self._root.remove_widget(self._help_row)
         self._grade_btn = None
-        if not ok and t == "type":
+        self._why_btn = None
+        if not ok:
             from screens import ai_ui
             if ai_ui.is_on("learn"):
-                self._grade_btn = _btn("Ask AI: is my answer right too?",
-                                       lambda: self._ai_grade(item, given), h=44)
-                self._root.add_widget(self._grade_btn)
+                if t == "type":
+                    self._grade_btn = _btn("Ask AI: is my answer right too?",
+                                           lambda: self._ai_grade(item, given), h=44)
+                    self._root.add_widget(self._grade_btn)
+                self._why_btn = _btn("Ask AI: why is this wrong?",
+                                     lambda: self._ai_why(item, given), h=44)
+                self._root.add_widget(self._why_btn)
         self._action = _btn("Continue", self._next_step, h=50,
                             color=GOOD if ok else BAD)
         self._root.add_widget(self._action)
+
+    def _ai_why(self, item, given):
+        """The AI explains the mistake; the text is added under the answer."""
+        from screens import ai_ui
+
+        def done(text, err):
+            if err:
+                return ai_ui.show_error(err)
+            if self._why_btn is not None and self._why_btn.parent:
+                self._root.remove_widget(self._why_btn)
+            self._why_btn = None
+            self._feedback.text += "\n\n" + text
+
+        ai_ui.work(lambda: L.ai_why(item, given), done, title="Thinking...")
 
     def _ai_grade(self, item, given):
         """The typed answer did not match; let the AI judge it. If it says the answer

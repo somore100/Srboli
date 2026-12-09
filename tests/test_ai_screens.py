@@ -132,6 +132,17 @@ L.ai_grade = lambda it, given, cfg=None: (True, "Same value.")
 ls._grade_btn.dispatch("on_release")
 assert ls._les["records"][-1]["ok"] and ls._les["correct"] == 1 and len(ls._les["steps"]) == 1
 assert "AI accepts" in ls._feedback.text and ls._grade_btn is None
+# Learn: "why is this wrong?" adds the AI's explanation under the answer
+item2 = {"type": "choice", "q": "Pick", "options": ["a", "b"], "answer": 1, "_first": True}
+ls._les = {"ui": 0, "li": 0, "title": "L", "kind": "lesson", "pos": 0, "records": [],
+           "correct": 0, "total": 1, "steps": [item2]}
+ls._show_step(); ls._pick(item2, 0); ls._check(item2)
+assert ls._why_btn is not None
+L.ai_why = lambda it, given, cfg=None: "- b is right because reasons."
+ls._why_btn.dispatch("on_release")
+assert "reasons" in ls._feedback.text and ls._why_btn is None
+ls._locked = False; ls._show_step(); ls._skip(item2)
+assert ls._why_btn is not None
 print("ai screens ok")
 
 # AI Chat screen: picker lists only usable AIs, sending shows both sides, keep toggles

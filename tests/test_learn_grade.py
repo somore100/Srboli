@@ -29,5 +29,11 @@ try:
     L.ai_grade(item, "x", cfg={"timeout": 60}); check("unusable answer raises", False)
 except ai_core.AIError:
     check("unusable answer raises", True)
+reply["t"] = "- You may have mixed up halves and quarters.\n- 1/2 is 0.5."
+why = L.ai_why(item, "0.25", cfg={"timeout": 60})
+check("why returns the tutor text, with question, correct and given answer sent",
+      "mixed up" in why and "0.25" in seen[-1][1] and "0.5" in seen[-1][1] and seen[-1][2] == "learn")
+check("a skipped question says so", (L.ai_why(item, "", cfg={"timeout": 60}), "(nothing)" in seen[-1][1])[1])
+check("prompts ask why the wrong answer is wrong", "tempting wrong answer" in L.build_prompt("x", "beginner", "lesson"))
 print("ALL OK" if not FAILS else f"FAILED: {FAILS}")
 sys.exit(1 if FAILS else 0)
