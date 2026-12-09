@@ -40,3 +40,15 @@ s.show_tab("preview"); assert "files" in s.output.text.lower()
 q = os.path.join(d, "q.txt"); open(q, "w").write("hello\n")
 s.inspect(q); s.show_tab("info"); assert "Plain text" in s.output.text and "1 lines" in s.output.text
 print("file inspector screen: all ok")
+
+# Media tab (the old Metadata Inspector lives here now)
+from PIL import Image as _PI
+img = os.path.join(d, "photo.jpg"); _PI.new("RGB", (8, 6), "red").save(img)
+s.inspect(img); s.show_tab("media")
+assert s.media.opacity == 1 and s.output.opacity == 0 and s.output.height == 0
+assert pump(lambda: s.media._verdict_lbl.text not in ("", "Analysing...")), s.media._verdict_lbl.text
+assert s.media._path == img and len(s.media._meta_grid.children) > 0
+s.inspect(q); s.show_tab("media")
+assert "Not an image" in s.media._verdict_lbl.text
+s.show_tab("info"); assert s.media.opacity == 0 and s.output.opacity == 1 and "Permissions" in s.output.text
+print("media tab ok")

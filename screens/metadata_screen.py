@@ -1,10 +1,9 @@
 # screens/metadata_screen.py
-# Media Metadata Inspector + AI-generation indicator
-# Shows EXIF/video metadata and flags suspicious patterns
+# Media metadata + AI-generation indicator, as a panel: the "Media" tab of File Inspector.
+# Shows EXIF/video metadata and flags suspicious patterns; edits or strips EXIF.
 
 import os, json, re, subprocess, threading, datetime
 
-from kivy.uix.screenmanager import Screen
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.gridlayout import GridLayout
 from kivy.uix.scrollview import ScrollView
@@ -309,29 +308,21 @@ LEVEL_COLORS = {
 }
 
 
-class MetadataScreen(Screen):
+class MetadataPanel(BoxLayout):
     def __init__(self, **kw):
-        super().__init__(**kw)
+        super().__init__(orientation="vertical", padding=6, spacing=5, **kw)
         self._meta     = {}
         self._findings = []
         self._path     = None
 
-        root = BoxLayout(orientation="vertical", padding=6, spacing=5)
+        root = self
 
-        root.add_widget(Label(
-            text="Media Metadata Inspector",
-            size_hint_y=None, height=dp(30), font_size=sp(17), bold=True))
-
-        # ── pick file ──────────────────────────────────────────────────────
-        pick_row = BoxLayout(size_hint_y=None, height=dp(42), spacing=6)
-        pick_btn = Button(text="Open Image / Video", font_size=sp(14))
-        pick_btn.bind(on_release=self._pick_file)
+        # ── which file ─────────────────────────────────────────────────────
         self._file_lbl = Label(text="No file selected", font_size=sp(11),
-                               halign="left", color=(0.6, 0.8, 1, 1))
+                               halign="left", color=(0.6, 0.8, 1, 1),
+                               size_hint_y=None, height=dp(22))
         self._file_lbl.bind(size=self._file_lbl.setter("text_size"))
-        pick_row.add_widget(pick_btn)
-        pick_row.add_widget(self._file_lbl)
-        root.add_widget(pick_row)
+        root.add_widget(self._file_lbl)
 
         # ── preview ────────────────────────────────────────────────────────
         self._preview_img = KivyImage(
@@ -379,33 +370,22 @@ class MetadataScreen(Screen):
         sv_meta.add_widget(self._meta_grid)
         root.add_widget(sv_meta)
 
-        back = Button(text="Back", size_hint_y=None, height=dp(42))
-        back.bind(on_release=lambda *a: setattr(
-            self.manager, "current", "dashboard"))
-        root.add_widget(back)
-
-        self.add_widget(root)
-
-    # ── file picker ───────────────────────────────────────────────────────
-    def _pick_file(self, *a):
-        chooser = FileChooserIconView(
-            path=_start_dir(), multiselect=False)
-        btn = Button(text="Inspect this file", size_hint_y=None, height=dp(44))
-        layout = BoxLayout(orientation="vertical")
-        layout.add_widget(chooser); layout.add_widget(btn)
-        popup = Popup(title="Select image or video", content=layout,
-                      size_hint=(0.92, 0.92))
-
-        def _sel(*a):
-            if chooser.selection:
-                path = chooser.selection[0]
-                popup.dismiss()
+    def load(self, path):
+        """Show the metadata of `path` (an image or video); a message for anything else."""
+        ext = os.path.splitext(path or "")[1].lower()
+        if ext in IMAGE_EXTS or ext in VIDEO_EXTS:
+            if path != self._path:
                 self._analyse(path)
-            else:
-                popup.dismiss()
-
-        btn.bind(on_release=_sel)
-        popup.open()
+            return True
+        self._path = None
+        self._file_lbl.text = os.path.basename(path or "") or "No file selected"
+        self._verdict_lbl.text = "Not an image or video"
+        self._verdict_lbl.color = (0.7, 0.7, 0.7, 1)
+        self._find_grid.clear_widgets()
+        self._meta_grid.clear_widgets()
+        self._preview_img.source = ""
+        self._edit_btn.disabled = True
+        return False
 
     # ── analysis ──────────────────────────────────────────────────────────
     def _analyse(self, path):

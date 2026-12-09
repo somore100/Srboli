@@ -1,8 +1,9 @@
 # screens/file_inspector_screen.py - File Inspector.
 # Choose (or paste the path of) a file; three tabs: Info (real type from the
 # contents, size, dates, permissions), Checksums (MD5/SHA-1/SHA-256/SHA-512 and
-# "does it match the one I was given?") and Preview (text or hex). Read-only:
-# nothing here changes a file. Logic is in core/file_inspect_core.py.
+# "does it match the one I was given?"), Preview (text or hex) and Media (image / video
+# metadata, AI-generation signs, EXIF editing: screens/metadata_screen.py). Everything but
+# the EXIF edit buttons in Media is read-only. Logic is in core/file_inspect_core.py.
 
 import os
 import threading
@@ -22,7 +23,7 @@ from core import file_inspect_core as core
 from core import theme
 from screens.scaffold import ToolScreen
 
-TABS = [("info", "Info"), ("hash", "Checksums"), ("preview", "Preview")]
+TABS = [("info", "Info"), ("hash", "Checksums"), ("preview", "Preview"), ("media", "Media")]
 ON = (0.2, 0.45, 0.75, 1)
 OFF = (0.25, 0.25, 0.25, 1)
 GREEN = (0.2, 0.55, 0.2, 1)
@@ -100,6 +101,10 @@ class FileInspectorScreen(ToolScreen):
                                 hint_text="Choose a file to inspect it",
                                 font_name="RobotoMono-Regular")
         root.add_widget(self.output)
+        from screens.metadata_screen import MetadataPanel
+        self.media = MetadataPanel()
+        self._hide(self.media)
+        root.add_widget(self.media)
 
         self.status = Label(text="", font_size=sp(11), color=theme.MUTED,
                             size_hint_y=None, height=dp(34), halign="left",
@@ -159,17 +164,38 @@ class FileInspectorScreen(ToolScreen):
         self.show_tab(self.tab)
 
     # ── tabs ────────────────────────────────────────────────────────────
+    @staticmethod
+    def _hide(w):
+        w.size_hint_y, w.height, w.opacity, w.disabled = None, 0, 0, True
+
+    @staticmethod
+    def _show(w):
+        w.size_hint_y, w.opacity, w.disabled = 1, 1, False
+
     def show_tab(self, key):
         self.tab = key
+        if key == "media":
+            self._hide(self.output)
+            self._show(self.media)
+        else:
+            self._hide(self.media)
+            self._show(self.output)
         for k, b in self.tab_btns.items():
             b.background_color = ON if k == key else OFF
         holder = self.opt_holder
         holder.clear_widgets()
         rows = {"info": [], "hash": [self.hash_row, self.bar, self.verify_row],
-                "preview": [self.prev_row]}[key]
+                "preview": [self.prev_row], "media": []}[key]
         for r in rows:
             holder.add_widget(r)
         holder.height = sum(r.height for r in rows) + dp(4) * max(0, len(rows) - 1)
+        if key == "media":
+            if self.info and self.info.get("kind") == "File":
+                self.media.load(self.path)
+            else:
+                self.media.load("")
+                self.media._verdict_lbl.text = "Choose an image or video file"
+            return
         if not self.info:
             self.output.text = ""
             return

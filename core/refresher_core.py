@@ -36,7 +36,7 @@ ALWAYS_KEEP = {
 HOLDS_WORK = {
     "text_editor", "full_editor", "script_mode", "text_workbench", "drawing",
     "precision_canvas", "learn", "image_tools", "pdf_tools", "converter",
-    "shape_gen", "gallery", "metadata", "file_sorter", "math_steps",
+    "shape_gen", "gallery", "file_sorter", "math_steps",
     "plotter",
 }
 BUSY_FLAGS = ("_busy", "_dirty", "_running", "_playing", "_scanning")
