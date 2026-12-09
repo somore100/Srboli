@@ -35,6 +35,7 @@ TOOLS = {
     "file_sorter": "File Sorter - write a rule from a plain-words description",
     "text_editor": "Text Editor - fix, shorten or rewrite text",
     "learn": "Learn - write a whole course from a topic",
+    "script_builder": "Script Builder - draft the steps from plain words",
 }
 
 DEFAULTS = {

@@ -160,3 +160,39 @@ assert _C.load_state()["messages"][1]["content"] == "pong"
 cs.new_chat()
 assert cs.chat.messages == [] and _C.load_state()["messages"] == []
 print("ai chat screen ok")
+
+# Script Builder: steps, edits remember presets, AI steps arrive, script follows
+from screens.script_builder_screen import ScriptBuilderScreen
+from core import script_builder_core as SB
+sb = ScriptBuilderScreen(name="sb")
+assert "no steps" in sb.preview.text
+sb.add_step("zip"); sb.add_step("list")
+assert [s["action"] for s in sb.steps] == ["zip", "list"] and len(sb.grid.children) == 2
+sb.set_value(0, "out", "photos.zip")
+assert "photos.zip" in sb.preview.text and sb.presets["zip.out"][0] == "photos.zip"
+sb.move(0, 1)
+assert [s["action"] for s in sb.steps] == ["list", "zip"]
+sb.target_spin.text = "Python"
+assert "zipfile" in sb.preview.text and sb.target == "Python"
+sb.edit_popup(1, SB.ACTIONS["zip"]["fields"][3])           # opens without error
+sb.steps.append(SB.new_step("copy")); sb.edit_popup(2, SB.ACTIONS["copy"]["fields"][3])   # a choice popup
+sb.remove(2)
+sb.remove(0)
+assert len(sb.steps) == 1
+# it comes back after a restart
+sb2 = ScriptBuilderScreen(name="sb2")
+assert len(sb2.steps) == 1 and sb2.target == "Python" and "photos.zip" in sb2.preview.text
+# AI button only when ticked
+cfg = ai_core.load(); cfg["enabled"] = True; cfg["tools"]["script_builder"] = False; ai_core.save(cfg)
+sb2.on_pre_enter(); assert sb2.ai_btn.height == 0
+cfg["tools"]["script_builder"] = True; ai_core.save(cfg)
+sb2.on_pre_enter(); assert sb2.ai_btn.height > 0
+ai_core.chat = lambda *a, **k: '{"steps": [{"action": "delete_old", "values": {"days": 3}}]}'
+aiu.work = lambda fn, done, title="": done(fn(), None)
+orig_ask = aiu.ask; aiu.ask = lambda title, hint, cb, button="Ask", initial="": cb("delete old tmp")
+sb2.ask_ai()
+assert sb2.steps[-1]["action"] == "delete_old" and sb2.steps[-1]["values"]["days"] == "3"
+assert "Show only" in SB.describe(sb2.steps[-1]) or "Show" in SB.describe(sb2.steps[-1])
+sb2.save_script()
+assert "Saved:" in sb2.status.text and os.path.exists(sb2.status.text.split("Saved: ")[1])
+print("script builder screen ok")
