@@ -30,7 +30,6 @@ import base64
 import io
 import threading
 
-from kivy.uix.screenmanager import Screen
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.tabbedpanel import TabbedPanel, TabbedPanelItem
 from kivy.uix.button import Button
@@ -64,27 +63,20 @@ def _home():
         return os.path.expanduser("~")
 
 
-class ImageTextScreen(Screen):
+class Base64Panel(BoxLayout):
+    """File <-> Base64 (the Base64 tab of File Converter)."""
     def __init__(self, **kwargs):
-        super().__init__(**kwargs)
+        super().__init__(orientation="vertical", spacing=8, **kwargs)
         self._reconstructed_bytes = None
         self._temp_preview_path = None
         self._last_b64 = ""          # full result, kept out of the widget
         self._loaded_b64 = ""        # base64 loaded from a .txt file (tab 2)
         self._busy = False
 
-        root = BoxLayout(orientation="vertical", padding=8, spacing=8)
-
         self.tabs = TabbedPanel(do_default_tab=False, tab_height=dp(46))
         self.tabs.add_widget(self._build_file_to_b64_tab())
         self.tabs.add_widget(self._build_b64_to_file_tab())
-        root.add_widget(self.tabs)
-
-        back = Button(text="< Back", size_hint_y=None, height=dp(46))
-        back.bind(on_release=self._go_back)
-        root.add_widget(back)
-
-        self.add_widget(root)
+        self.add_widget(self.tabs)
 
     # ── Tab 1: File -> Base64 ────────────────────────────────────────────
     def _build_file_to_b64_tab(self):
@@ -586,11 +578,10 @@ class ImageTextScreen(Screen):
         Popup(title=title, content=Label(text=msg),
               size_hint=(0.75, 0.40)).open()
 
-    def _go_back(self, *a):
+    def cleanup(self):
+        """Remove the temporary preview file (called when the converter screen is left)."""
         if self._temp_preview_path and os.path.exists(self._temp_preview_path):
             try:
                 os.remove(self._temp_preview_path)
             except Exception:
                 pass
-        if self.manager:
-            self.manager.current = "dashboard"

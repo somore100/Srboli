@@ -1,4 +1,4 @@
-# screens/pdf_tools_screen.py - PDF Tools: merge PDFs into one, or split one apart (every
+# screens/pdf_tools_screen.py - the PDF tab of File Converter: merge PDFs into one, or split one apart (every
 # page, N pages per file, or pick pages into a new file). Originals are never changed:
 # results go to a "srboli_pdf" folder next to the first file. Logic: core/pdf_tools_core.py.
 import os
@@ -18,7 +18,6 @@ from kivy.uix.textinput import TextInput
 
 from core import pdf_tools_core as core
 from core import theme
-from screens.scaffold import ToolScreen
 
 OFF = (0.25, 0.25, 0.25, 1)
 SPLIT_MODES = {"One file per page": "each", "N pages per file": "chunks",
@@ -29,11 +28,10 @@ def _row(h=40):
     return BoxLayout(size_hint_y=None, height=dp(h), spacing=dp(4))
 
 
-class PDFToolsScreen(ToolScreen):
-    title = "PDF Tools"
-
+class PDFToolsPanel(BoxLayout):
     def __init__(self, **kw):
-        super().__init__(**kw)
+        super().__init__(orientation="vertical", spacing=dp(4), **kw)
+        self.body = self
         self.mode = "merge"
         self.paths = []
         self.pages = {}              # path -> page count (or None if unreadable)

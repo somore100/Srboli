@@ -1,6 +1,7 @@
 # screens/file_converter_screen.py
 #
-# File Converter UI. The conversions themselves live in core/converter_core.py
+# File Converter UI, three tabs: Convert (below), PDF (merge / split, screens/pdf_tools_screen.py)
+# and Base64 (screens/image_text_screen.py). The conversions themselves live in core/converter_core.py
 # (Kivy-free and unit-tested); this file is only the screen.
 #
 #   images   : png jpg webp bmp gif tiff ico pdf          (works everywhere)
@@ -149,13 +150,44 @@ class FileConverterScreen(Screen):
         rsv.add_widget(self._results)
         root.add_widget(rsv)
 
+        # -- tabs: Convert | PDF | Base64 (the last two are built when first opened)
+        self._convert_panel = root
+        self._panels = {"convert": root}
+        outer = BoxLayout(orientation="vertical", padding=dp(6), spacing=dp(5))
+        tabs = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(4))
+        self._tab_btns = {}
+        for key, label in (("convert", "Convert"), ("pdf", "PDF merge / split"),
+                           ("base64", "Base64")):
+            b = Button(text=label, font_size=sp(13), background_normal="")
+            b.bind(on_release=lambda i, k=key: self.show_tab(k))
+            tabs.add_widget(b)
+            self._tab_btns[key] = b
+        outer.add_widget(tabs)
+        self._holder = BoxLayout()
+        outer.add_widget(self._holder)
         back = Button(text="< Back", size_hint_y=None, height=dp(44))
         back.bind(on_release=lambda *a: setattr(
             self.manager, "current", "dashboard"))
-        root.add_widget(back)
-        self.add_widget(root)
+        outer.add_widget(back)
+        self.add_widget(outer)
 
         self._refresh()
+        self.show_tab("convert")
+
+    def show_tab(self, key):
+        """Convert, PDF or Base64. The PDF and Base64 panels are created on first use."""
+        if key not in self._panels:
+            if key == "pdf":
+                from screens.pdf_tools_screen import PDFToolsPanel
+                self._panels[key] = PDFToolsPanel()
+            else:
+                from screens.image_text_screen import Base64Panel
+                self._panels[key] = Base64Panel()
+        self.tab = key
+        for k, b in self._tab_btns.items():
+            b.background_color = (0.2, 0.45, 0.75, 1) if k == key else (0.25, 0.25, 0.25, 1)
+        self._holder.clear_widgets()
+        self._holder.add_widget(self._panels[key])
 
     @staticmethod
     def _fit_text(inst, size):
@@ -481,4 +513,6 @@ class FileConverterScreen(Screen):
     def on_leave(self, *a):
         # leaving mid-conversion lets it finish in the background; nothing to
         # unbind (no Window/Clock handlers are left registered).
-        pass
+        b64 = self._panels.get("base64")
+        if b64 is not None:
+            b64.cleanup()

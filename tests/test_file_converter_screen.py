@@ -87,3 +87,17 @@ s._pick_files(); s._pick_folder(); s._pick_out_dir(); pump(0.5)
 from kivy.uix.popup import Popup
 print("popups open:", len([w for w in Window.children if isinstance(w, Popup)]))
 print("file converter screen test passed")
+
+# PDF and Base64 are tabs of the converter now
+from screens.file_converter_screen import FileConverterScreen as _FCS
+_c = _FCS(name="c")
+assert _c.tab == "convert" and set(_c._panels) == {"convert"}
+_c.show_tab("pdf")
+from screens.pdf_tools_screen import PDFToolsPanel
+assert isinstance(_c._holder.children[0], PDFToolsPanel) and _c._panels["pdf"].mode == "merge"
+_c.show_tab("base64")
+from screens.image_text_screen import Base64Panel
+assert isinstance(_c._holder.children[0], Base64Panel)
+_c.show_tab("convert"); assert _c._holder.children[0] is _c._convert_panel
+_c.on_leave()
+print("converter tabs ok")

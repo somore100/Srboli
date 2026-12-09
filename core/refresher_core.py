@@ -35,7 +35,7 @@ ALWAYS_KEEP = {
 # by "Free everything" (after a warning), because unsaved work in them is lost.
 HOLDS_WORK = {
     "text_editor", "full_editor", "script_mode", "text_workbench", "drawing",
-    "precision_canvas", "learn", "image_tools", "pdf_tools", "converter",
+    "precision_canvas", "learn", "image_tools", "converter",
     "shape_gen", "gallery", "file_sorter", "math_steps",
     "plotter",
 }

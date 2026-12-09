@@ -2,7 +2,7 @@
 import os, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from kivy.clock import Clock
-from screens.pdf_tools_screen import PDFToolsScreen
+from screens.pdf_tools_screen import PDFToolsPanel
 from core import pdf_tools_core as core
 
 def wait(sc):
@@ -13,7 +13,7 @@ def wait(sc):
         time.sleep(0.05)
     raise SystemExit("timeout")
 
-sc = PDFToolsScreen()
+sc = PDFToolsPanel()
 sc.run(); assert "Add a PDF" in sc.status.text
 try:
     import pypdf
