@@ -130,6 +130,7 @@ class UtilityToolsScreen(Screen):
         self.tabs.add_widget(self._build_password_tab())
         self.tabs.add_widget(self._build_list_tab())
         self.tabs.add_widget(self._build_dice_tab())
+        self.tabs.add_widget(self._build_wheel_tab())
         self.tabs.add_widget(self._build_history_tab())
         root.add_widget(self.tabs)
 
@@ -150,6 +151,33 @@ class UtilityToolsScreen(Screen):
     def _popup(self, title, msg):
         Popup(title=title, content=Label(text=msg),
               size_hint=(0.75, 0.38)).open()
+
+    # ── Wheel tab (Wheel of Names, built on first open) ───────────────────────
+    def _build_wheel_tab(self):
+        tab = TabbedPanelItem(text=" Wheel")
+        self.wheel_tab = tab
+        self.wheel_panel = None
+        holder = BoxLayout()
+        tab.add_widget(holder)
+
+        def _open(t, state):
+            if state == "down" and self.wheel_panel is None:
+                from screens.spin_screen import WheelPanel
+                self.wheel_panel = WheelPanel()
+                holder.add_widget(self.wheel_panel)
+        tab.bind(state=_open)
+        return tab
+
+    def show_tab(self, key):
+        """Open a tab by name: number, password, list, dice, wheel, history."""
+        names = {"number": "Number", "password": "Password", "list": "Copy List",
+                 "dice": "Dice", "wheel": "Wheel", "history": "History"}
+        want = names.get(key, key)
+        for t in self.tabs.tab_list:
+            if t.text.strip() == want:
+                self.tabs.switch_to(t)
+                return True
+        return False
 
     # ── Number tab ────────────────────────────────────────────────────────────
     def _build_number_tab(self):

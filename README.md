@@ -1,6 +1,6 @@
 # Srboli
 
-Pocket swiss-army-knife desktop app — **50 tools in one window**, built with
+Pocket swiss-army-knife desktop app — **49 tools in one window**, built with
 Python + Kivy. Even if you don't see a use for every feature at first, odds
 are at least one will be useful — and you might even end up using several.
 
@@ -30,12 +30,11 @@ tool, with global shortcuts to jump between them.
 | **System Stats** | CPU / RAM / Disk / GPU + live FPS & ping graphs, plus an always-on-top overlay window. On Android, where the system hides total CPU load, it shows Srboli's own CPU use, and network totals come from Android's traffic counters |
 | **Gallery Sorter** | Sort images and videos into folders, in-app video player. Remembers your sources, destinations and the picture you were on; next visit asks "Continue where you left off?" |
 | **Music Player** | Playlist manager with pygame playback, tap-or-drag seek bar and volume control |
-| **Randomizer Tools** | Number / password / dice / list / coin picker |
+| **Randomizer Tools** | Number / password / dice / list / coin picker, Wheel of Names (weighted, numbers mode) |
 | **Morse Converter** | Text ⇄ Morse code, with a tap-to-type keypad |
 | **Binary / Hex Converter** | Text ⇄ Binary / Hex / Decimal |
 | **Function Plotter** | GeoGebra-style: one input bar (`f(x)=sin(x)`, `a=2`, `A=(1,2)`, `Tangent(x^2,1)`), sliders you can use in any expression (an unknown letter makes its slider, Play animates it), draggable points (free or glued to a curve), tangents with slope, special points (roots, maxima/minima, y-intercepts, intersections) with an Analyze list, a visibility dot per row, and an algebra-left / graph-right layout on wide windows. Also y=f(x), parametric, polar; pencil-to-spline; fill + integral; PNG export |
 | **Backrooms** | JSON-driven Backrooms level guide |
-| **Wheel of Names** | Weighted spinner with numbers mode |
 | **Unhelpful Calc** | A calculator that never gives you the right answer |
 | **Shape Generator** | Procedural logo / pattern generator (PNG + SVG export) |
 | **File Sorter** | Rule-based file organizer (extension / name / size / date / image metadata → move / copy / rename / delete). Leaves files alone that are still being written, empty, open in another program or locked by an editor; moves are verified before the original is deleted |

@@ -1,5 +1,5 @@
 # screens/spin_screen.py
-# Wheel of Names — fixed rendering, proper segment highlighting,
+# Wheel of Names (the Wheel tab of Randomizer Tools) — fixed rendering, proper segment highlighting,
 # numbers wheel mode, weight display
 
 import os
@@ -7,7 +7,6 @@ import random
 import math
 import collections
 
-from kivy.uix.screenmanager import Screen
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.gridlayout import GridLayout
 from kivy.uix.scrollview import ScrollView
@@ -172,13 +171,18 @@ class WheelWidget(Widget):
 
 
 # ── Screen ────────────────────────────────────────────────────────────────────
-class SpinScreen(Screen):
+class WheelPanel(BoxLayout):
+    """Wheel of Names as a panel: the Wheel tab of Randomizer Tools."""
+
     def __init__(self, **kw):
+        kw.setdefault("orientation", "vertical")
+        kw.setdefault("padding", 6)
+        kw.setdefault("spacing", 5)
         super().__init__(**kw)
         self._history = collections.deque(maxlen=30)
         self._spinning = False
 
-        root = BoxLayout(orientation="vertical", padding=6, spacing=5)
+        root = self
 
         # ── mode toggle ──
         mode_row = BoxLayout(size_hint_y=None, height=dp(36), spacing=8)
@@ -258,12 +262,6 @@ class SpinScreen(Screen):
         bottom.add_widget(self._result_label)
         root.add_widget(bottom)
 
-        back = Button(text="< Back", size_hint_y=None, height=dp(44))
-        back.bind(on_release=lambda *a: setattr(self.manager, "current",
-                                                 "dashboard"))
-        root.add_widget(back)
-
-        self.add_widget(root)
         self._current_mode = "names"
 
     # ── mode switching ───────────────────────────────────────────────────────
@@ -273,14 +271,14 @@ class SpinScreen(Screen):
             if self._add_row.parent:
                 self._add_row.parent.remove_widget(self._add_row)
             # insert num_row after mode_row
-            idx = self.children[0].children.index(self.wheel)
-            self.children[0].add_widget(self._num_row,
+            idx = self.children.index(self.wheel)
+            self.add_widget(self._num_row,
                                          index=idx + 1)
         else:
             if self._num_row.parent:
                 self._num_row.parent.remove_widget(self._num_row)
-            idx = self.children[0].children.index(self.wheel)
-            self.children[0].add_widget(self._add_row,
+            idx = self.children.index(self.wheel)
+            self.add_widget(self._add_row,
                                          index=idx + 1)
 
     def _fill_numbers(self, *a):

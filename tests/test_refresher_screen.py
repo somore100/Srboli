@@ -9,7 +9,7 @@ from screens.cleanup_screen import CleanupScreen
 
 sm = ScreenManager()
 sm.add_widget(Screen(name="dashboard"))
-for r in ("minesweeper", "spin", "music", "text_editor"):
+for r in ("minesweeper", "backrooms", "music", "text_editor"):
     sm.add_widget(Screen(name=r))
 cs = CleanupScreen(name="cleanup"); sm.add_widget(cs)
 sm.current = "cleanup"
@@ -18,7 +18,7 @@ sc = cs.srboli_panel
 assert "Srboli" in sc.info.text and "tools loaded" in sc.info.text, sc.info.text
 
 sc.refresh(False)
-assert not sm.has_screen("minesweeper") and not sm.has_screen("spin")
+assert not sm.has_screen("minesweeper") and not sm.has_screen("backrooms")
 assert sm.has_screen("music") and sm.has_screen("text_editor") and sm.has_screen("cleanup")
 assert "Unloaded 2" in sc.result.text and "music" in sc.result.text.lower()
 

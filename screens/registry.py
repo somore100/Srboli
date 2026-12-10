@@ -26,7 +26,6 @@ SCREENS = [
     ("plotter",        "screens.function_plotter_screen", "FunctionPlotterScreen"),
     ("cover",          "screens.cover_screen",            "CoverScreen"),
     ("backrooms",      "screens.backrooms_screen",        "BackroomsScreen"),
-    ("spin",           "screens.spin_screen",             "SpinScreen"),
     ("unhelpful_calc", "screens.unhelpful_calc_screen",   "UnhelpfulCalcScreen"),
     ("shape_gen",      "screens.shape_generator_screen",  "ShapeGeneratorScreen"),
     ("file_sorter",    "screens.file_sorter_screen",      "FileSorterScreen"),
@@ -79,7 +78,6 @@ LABELS = {
     "plotter":        "Function Plotter",
     "cover":          "Cover / Privacy Boxes",
     "backrooms":      "Backrooms",
-    "spin":           "Wheel of Names",
     "unhelpful_calc": "Unhelpful Calc",
     "shape_gen":      "Shape Generator",
     "file_sorter":    "File Sorter",
@@ -155,7 +153,7 @@ ALIASES = {
     "shape_gen":      ["draw", "geometry", "svg"],
     "basic_tools":    ["calculator", "calc", "unit", "convert"],
     "plotter":        ["graph", "function", "math", "chart"],
-    "random_tools":   ["dice", "random", "coin", "pick"],
+    "random_tools":   ["dice", "random", "coin", "pick", "wheel", "spin", "wheel of names", "names", "password"],
     "binary":         ["hex", "bits", "base"],
     "math_steps":     ["algebra", "equation", "solve", "homework", "steps", "maths"],
     "morse":          ["code", "dots"],
@@ -169,7 +167,6 @@ ALIASES = {
     "minesweeper":    ["game", "mines"],
     "infinite_mines": ["game", "mines", "minesweeper", "endless", "sapper"],
     "chess":          ["game", "board"],
-    "spin":           ["wheel", "random", "names", "game"],
     "backrooms":      ["levels", "wiki", "game"],
     "unhelpful_calc": ["joke", "calculator", "fun"],
 }
@@ -194,7 +191,7 @@ GROUPS = [
      ["system_stats", "reminders", "loading_timer", "pomodoro", "quickswitcher", "cover",
       "when_done", "startup", "clipboard", "cursor_overlay", "overlay_sandbox", "shortcut", "script_builder", "touch_test"]),
     ("fun", "Fun",
-     ["minesweeper", "infinite_mines", "chess", "spin", "backrooms", "unhelpful_calc"]),
+     ["minesweeper", "infinite_mines", "chess", "backrooms", "unhelpful_calc"]),
 ]
 
 

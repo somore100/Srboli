@@ -41,7 +41,7 @@ d.manager = MagicMock()
 assert Window.width >= 700   # tests assume a desktop-sized window
 heads = [w.text for w in reversed(d._grid.children) if isinstance(w, Button) and w.text.startswith("[")]
 assert heads[0].startswith("[-]  Writing  (6)") and len(heads) == 6, heads
-L = [t for t in tool_labels(d) if not t[:2] in ("R:", "P:")]; assert len(L) == 50, len(L)
+L = [t for t in tool_labels(d) if not t[:2] in ("R:", "P:")]; assert len(L) == 49, len(L)
 
 
 # using a tool puts it in Recent after coming back
@@ -64,7 +64,7 @@ print("recent switch OK")
 # collapse a section: its tools disappear, header flips, state survives a new Dashboard
 d._toggle_section("fun")
 heads = [w.text for w in reversed(d._grid.children) if isinstance(w, Button) and w.text.startswith("[")]
-assert [h for h in heads if "Fun" in h] == ["[+]  Fun  (6)"], heads
+assert [h for h in heads if "Fun" in h] == ["[+]  Fun  (5)"], heads
 assert "Minesweeper" not in tool_labels(d)
 d2 = Dashboard(name="d2"); d2.manager = MagicMock()
 assert "Minesweeper" not in tool_labels(d2) and "R:Chess" in tool_labels(d2)
@@ -91,10 +91,10 @@ assert not any("Chess" in t for t in tool_labels(d2)), tool_labels(d2)[:5]
 
 # the Settings screen can't wipe the Dashboard's state with a stale copy
 stale = st.load_settings()
-st.update_dashboard_state(recent=["spin"], collapsed=["media"])
+st.update_dashboard_state(recent=["chess"], collapsed=["media"])
 stale["hidden"] = []; st.save_settings(stale)                      # an old copy saved later
 now = st.load_settings()
-assert now["recent"] == ["spin"] and now["collapsed"] == ["media"] and now["hidden"] == [], now
+assert now["recent"] == ["chess"] and now["collapsed"] == ["media"] and now["hidden"] == [], now
 print("stale Settings copy can't overwrite recents/collapsed OK")
 
 # Settings moves only within a section
@@ -145,18 +145,18 @@ assert tiles and all(t.font_size in (sp(14), sp(12)) for t in tiles), {t.font_si
 print("tile font OK")
 
 # ---- moving tools between categories, folded start ---------------------------------------
-m3 = [(r, LABELS[r]) for r in ("chess", "text_editor", "music", "spin")]
+m3 = [(r, LABELS[r]) for r in ("chess", "text_editor", "music", "backrooms")]
 base = {k: [r for r, _l in ms] for k, _t, ms in dash.group_menu(m3, GROUPS)}
-assert base["fun"] == ["chess", "spin"] and base["media"] == ["music"], base
+assert base["fun"] == ["chess", "backrooms"] and base["media"] == ["music"], base
 moved = {k: [r for r, _l in ms] for k, _t, ms in dash.group_menu(m3, GROUPS, {"chess": "media"})}
-assert moved["fun"] == ["spin"] and moved["media"] == ["chess", "music"] or moved["media"] == ["music", "chess"], moved
+assert moved["fun"] == ["backrooms"] and moved["media"] == ["chess", "music"] or moved["media"] == ["music", "chess"], moved
 assert sorted(moved["media"]) == ["chess", "music"]
 toother = {k: [r for r, _l in ms] for k, _t, ms in dash.group_menu(m3, GROUPS, {"music": "other"})}
 assert toother["other"] == ["music"] and "media" not in toother, toother
 junk = {k: [r for r, _l in ms] for k, _t, ms in dash.group_menu(m3, GROUPS, {"chess": "nowhere"})}
-assert junk["fun"] == ["chess", "spin"]
+assert junk["fun"] == ["chess", "backrooms"]
 assert sum(len(v) for v in moved.values()) == 4          # nothing lost or doubled
-assert dash.clean_overrides({"chess": "files", "nope": "files", "spin": "zzz", 5: "x"}, ["chess", "spin"],
+assert dash.clean_overrides({"chess": "files", "nope": "files", "backrooms": "zzz", 5: "x"}, ["chess", "backrooms"],
                             dash.all_group_keys(GROUPS)) == {"chess": "files"}
 assert dash.clean_overrides(None, ["chess"], ["files"]) == {} and dash.all_group_keys(GROUPS)[-1] == "other"
 
@@ -167,7 +167,7 @@ cfg_ = st.load_settings(); cfg_["collapsed"] = []; st.save_settings(cfg_)
 st.update_dashboard_state(collapsed=[])
 d4 = Dashboard(name="d4"); d4.manager = MagicMock()
 heads = [w.text for w in reversed(d4._grid.children) if isinstance(w, Button) and w.text.startswith("[")]
-assert any("Writing  (7)" in h for h in heads) and any("Fun  (5)" in h for h in heads), heads
+assert any("Writing  (7)" in h for h in heads) and any("Fun  (4)" in h for h in heads), heads
 cfg_ = st.load_settings(); cfg_["group_overrides"] = {}; cfg_["start_collapsed"] = True; st.save_settings(cfg_)
 d5 = Dashboard(name="d5"); d5.manager = MagicMock()
 heads = [w.text for w in reversed(d5._grid.children) if isinstance(w, Button) and w.text.startswith("[")]
