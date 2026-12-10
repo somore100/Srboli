@@ -1,86 +1,88 @@
-# core/android_media.py
-# Android-only helpers for video thumbnails / info / opening files in the
-# phone's own apps. OpenCV and ffpyplayer don't exist in this APK, but Android
-# itself can decode video frames (MediaMetadataRetriever) and play videos
-# (any installed player, via an ACTION_VIEW intent).
-#
-# Every function returns None / False on any failure instead of raising, so
-# callers can fall back gracefully. Safe to import anywhere: jnius is only
-# imported inside the functions.
-import mimetypes
+# core/android_media.py - the Android media notification of the Music Player (shade and
+# lock-screen controls). Talks to java/org/somore100/srboli/MediaBridge.java through
+# pyjnius. Everything here is a quiet no-op off Android, and any Android failure is
+# swallowed: the music must keep playing even if the notification cannot be shown.
+import os
+
+from core import media_notify_core as mn
+
+_ON_ANDROID = "ANDROID_ARGUMENT" in os.environ
+
+try:
+    if not _ON_ANDROID:
+        raise ImportError
+    from jnius import PythonJavaClass, autoclass, java_method
+
+    class _Listener(PythonJavaClass):
+        __javainterfaces__ = ["org/somore100/srboli/MediaBridge$Listener"]
+        __javacontext__ = "app"
+
+        def __init__(self, callback):
+            super().__init__()
+            self.callback = callback
+
+        @java_method("(Ljava/lang/String;)V")
+        def onAction(self, action):
+            try:
+                self.callback(str(action))
+            except Exception as e:
+                print(f"Srboli media action failed: {e}")
+except Exception:
+    _Listener = None
 
 
-def _retriever(path):
-    from jnius import autoclass
-    MMR = autoclass("android.media.MediaMetadataRetriever")
-    r = MMR()
-    r.setDataSource(path)
-    return r, MMR
+class MediaControls:
+    """on_action(action) is called (from Android's UI thread) for button presses."""
 
+    def __init__(self, on_action, android=None):
+        self.on_action = on_action
+        self.android = _ON_ANDROID if android is None else android
+        self._bridge = None
+        self._listener = None
+        self._ok = None
+        self.last = None              # the last snapshot posted
 
-def video_meta(path):
-    """(duration_seconds, width, height) or None."""
-    try:
-        r, MMR = _retriever(path)
+    def _start(self):
+        if self._ok is not None:
+            return self._ok
+        self._ok = False
+        if not self.android or _Listener is None:
+            return False
         try:
-            dur = int(r.extractMetadata(MMR.METADATA_KEY_DURATION) or 0) / 1000.0
-            w = int(r.extractMetadata(MMR.METADATA_KEY_VIDEO_WIDTH) or 0)
-            h = int(r.extractMetadata(MMR.METADATA_KEY_VIDEO_HEIGHT) or 0)
-            rot = int(r.extractMetadata(MMR.METADATA_KEY_VIDEO_ROTATION) or 0)
-        finally:
-            r.release()
-        if rot in (90, 270):
-            w, h = h, w
-        return dur, w, h
-    except Exception as e:
-        print(f"video_meta failed: {e}")
-        return None
+            self._bridge = autoclass("org.somore100.srboli.MediaBridge")
+            ctx = autoclass("org.kivy.android.PythonActivity").mActivity
+            self._listener = _Listener(self.on_action)     # keep a reference
+            self._bridge.start(ctx, self._listener)
+            self._ok = True
+        except Exception as e:
+            print(f"Srboli media notification unavailable: {e}")
+        return self._ok
 
-
-def video_frame_jpeg(path, out_path, pct=0.05, quality=80):
-    """Save the frame at `pct` (0..1) of the video to out_path as JPEG."""
-    try:
-        from jnius import autoclass
-        r, MMR = _retriever(path)
+    def show(self, snap, elapsed=0.0):
+        """Post (or refresh) the notification for this snapshot when it changed."""
+        if not mn.needs_update(self.last, snap, elapsed):
+            if snap["state"] == mn.STOPPED and self.last is not None:
+                self.clear()
+            return False
+        if snap["state"] == mn.STOPPED:
+            self.clear()
+            return False
+        self.last = dict(snap)
+        if not self._start():
+            return False
         try:
-            dur_ms = int(r.extractMetadata(MMR.METADATA_KEY_DURATION) or 0)
-            bmp = r.getFrameAtTime(int(dur_ms * 1000 * max(0.0, min(pct, 1.0))),
-                                   MMR.OPTION_CLOSEST_SYNC)
-            if bmp is None:
-                return False
-            fos = autoclass("java.io.FileOutputStream")(out_path)
-            fmt = autoclass("android.graphics.Bitmap$CompressFormat").JPEG
-            bmp.compress(fmt, quality, fos)
-            fos.flush()
-            fos.close()
-            bmp.recycle()
+            self._bridge.update(snap["title"], snap["state"] == mn.PLAYING,
+                                snap["pos_ms"], snap["dur_ms"])
             return True
-        finally:
-            r.release()
-    except Exception as e:
-        print(f"video_frame_jpeg failed: {e}")
-        return False
+        except Exception as e:
+            print(f"Srboli media notification update failed: {e}")
+            return False
 
-
-def view_file(path, mime=None):
-    """Open a file in whatever app the phone offers (video player, etc.)."""
-    try:
-        from jnius import autoclass
-        Intent = autoclass("android.content.Intent")
-        Uri = autoclass("android.net.Uri")
-        File = autoclass("java.io.File")
-        StrictMode = autoclass("android.os.StrictMode")
-        VmPolicy = autoclass("android.os.StrictMode$VmPolicy$Builder")
-        # Android refuses file:// URIs handed to other apps unless this
-        # check is relaxed (public API; avoids needing a FileProvider).
-        StrictMode.setVmPolicy(VmPolicy().build())
-        mime = mime or mimetypes.guess_type(path)[0] or "*/*"
-        intent = Intent(Intent.ACTION_VIEW)
-        intent.setDataAndType(Uri.fromFile(File(path)), mime)
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                        | Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        autoclass("org.kivy.android.PythonActivity").mActivity.startActivity(intent)
-        return True
-    except Exception as e:
-        print(f"view_file failed: {e}")
-        return False
+    def clear(self):
+        self.last = None
+        if self._ok and self._bridge is not None:
+            try:
+                self._bridge.stop()
+            except Exception:
+                pass
+            self._ok = None              # start() again next time

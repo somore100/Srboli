@@ -7,14 +7,15 @@
 # like "no files" in the Music Player.
 STORAGE_ROUTES = {"gallery", "file_sorter", "fast_transfer", "music",
                   "converter", "file_inspector", "backup", "sync"}
-NOTIFY_ROUTES = {"reminders"}
+NOTIFY_ROUTES = {"reminders", "music"}   # music: the media controls notification
 
 REASONS = {
     "storage": ("This tool works on files outside Srboli's own folder, which "
                 "Android only allows with the \"all files access\" permission. "
                 "Srboli only touches the folders you pick."),
-    "notify": ("Reminders show a notification when they are due. Android needs "
-               "your permission for notifications."),
+    "notify": ("Reminders show a notification when they are due, and the Music Player "
+               "puts its play / pause controls in one. Android needs your permission "
+               "for notifications."),
 }
 
 
@@ -33,9 +34,9 @@ def needed(route, on_android, has_storage, has_notify, asked):
 # What Settings > Permissions shows. Nothing is required: without a permission
 # only the tools that need it ask again (or stay limited).
 TOOLS = {
-    "storage": "Gallery Sorter, Music, Backup, Sync, File Converter, Metadata, "
-               "Fast Transfer, Image Text, File Sorter",
-    "notify": "Reminders",
+    "storage": "Gallery Sorter, Music, Backup, Sync, File Converter, File Inspector, "
+               "Fast Transfer, File Sorter",
+    "notify": "Reminders, Music (play / pause controls in the notification)",
 }
 TITLES = {"storage": "Files on the phone (all files access)",
           "notify": "Notifications"}

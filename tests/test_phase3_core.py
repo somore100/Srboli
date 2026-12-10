@@ -11,7 +11,8 @@ assert P.needed("gallery", True, False, False, asked) == "storage"
 assert P.needed("gallery", True, True, False, asked) is None              # already granted
 assert P.needed("reminders", True, True, False, asked) == "notify"
 assert P.needed("music", True, False, False, asked) == "storage"          # Music folder reads empty without it
-assert P.needed("music", True, True, False, asked) is None
+assert P.needed("music", True, True, False, asked) == "notify"            # media controls in the notification
+assert P.needed("music", True, True, True, asked) is None
 assert P.needed("morse", True, False, False, asked) is None               # needs nothing
 assert P.needed("gallery", True, False, False, {"storage"}) is None       # never twice
 
