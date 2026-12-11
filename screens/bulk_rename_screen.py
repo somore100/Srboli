@@ -1,4 +1,4 @@
-# screens/bulk_rename_screen.py - Bulk Renamer.
+# screens/bulk_rename_screen.py - Bulk Renamer (the Rename tab of File Sorter).
 # Pick a folder, stack rules (replace, case, numbers, dates, ...), look at the
 # live preview (old -> new, problems in red), press Rename. Undo puts the names
 # back. The logic is in core/bulk_rename_core.py.
@@ -20,7 +20,6 @@ from kivy.uix.textinput import TextInput
 from core import bulk_rename_core as core
 from core import theme
 from screens.backup_screen import pick_folder
-from screens.scaffold import ToolScreen
 
 SHOW_MAX = 200                    # preview rows drawn (the rename itself does all)
 GREEN = (0.2, 0.55, 0.2, 1)
@@ -77,15 +76,17 @@ class RuleRow(BoxLayout):
         return {"op": self.op, "a": self.a.text, "b": self.b.text}
 
 
-class BulkRenameScreen(ToolScreen):
-    title = "Bulk Renamer"
+class BulkRenamePanel(BoxLayout):
+    """Rename many files with rules, preview and undo: File Sorter's Rename tab."""
 
     def __init__(self, **kw):
+        kw.setdefault("orientation", "vertical")
+        kw.setdefault("spacing", theme.PAD["s"])
         super().__init__(**kw)
         self.folder = ""
         self.plan = []
         self._ev = None
-        root = self.body
+        root = self
 
         r = _row()
         self.folder_lbl = Label(text="No folder chosen", font_size=sp(11),

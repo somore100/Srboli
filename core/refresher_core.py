@@ -21,7 +21,7 @@ ALWAYS_KEEP = {
     "fast_transfer": "may be copying",
     "backup": "may be running",
     "sync": "may be running",
-    "bulk_rename": "may be mid-rename",
+    "file_sorter": "may be mid-rename / sorting",
     "cover": "screen cover",
     "cursor_overlay": "overlay",
     "overlay_sandbox": "overlay",

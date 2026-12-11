@@ -6,7 +6,7 @@ from kivy.base import EventLoop
 EventLoop.ensure_window()
 import app_data
 app_data.set_data_dir(tempfile.mkdtemp(), move_old=False)
-from screens.bulk_rename_screen import BulkRenameScreen
+from screens.bulk_rename_screen import BulkRenamePanel as BulkRenameScreen
 
 w = tempfile.mkdtemp()
 for n in ("a 1.txt", "a 2.txt", "b.md"):
@@ -32,4 +32,17 @@ s.pattern.text = ""; s.rules_box.clear_widgets(); s.add_rule("template")
 s.rules_box.children[0].a.text = "same"; s.refresh()
 assert s.go.disabled and "problem" in s.status.text and "same" in s.preview.text
 s.remove_rule(s.rules_box.children[0]); s.refresh(); assert "0 will be renamed" in s.status.text
+# File Sorter: Rename is its second tab, built on first use, starting in the sorter's folder
+from screens.file_sorter_screen import FileSorterScreen
+from screens import registry
+fs = FileSorterScreen(name="file_sorter")
+assert fs.tab == "sort" and fs.rename_panel is None and fs._sort_root.parent is fs._holder
+fs._source_folder = w
+fs.show_tab("rename")
+assert fs.rename_panel is not None and fs.rename_panel.parent is fs._holder and fs._sort_root.parent is None
+assert fs.rename_panel.folder == w
+fs.show_tab("sort"); assert fs._sort_root.parent is fs._holder
+assert "bulk_rename" not in [r for r, _m, _c in registry.SCREENS] and "rename" in registry.ALIASES["file_sorter"]
+print("file sorter rename tab OK")
+
 print("bulk rename screen: all ok")

@@ -491,10 +491,24 @@ class FileSorterScreen(Screen):
         self._busy = False
         self._stop_requested = False
 
-        root = BoxLayout(orientation="vertical", padding=8, spacing=6)
-        root.add_widget(Label(text="[b]File Sorter[/b] (rule-based)",
-                              markup=True, font_size=sp(18), size_hint_y=None,
-                              height=dp(30)))
+        outer = BoxLayout(orientation="vertical", padding=8, spacing=6)
+        outer.add_widget(Label(text="[b]File Sorter[/b]", markup=True, font_size=sp(18),
+                               size_hint_y=None, height=dp(30)))
+        tabs = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(4))
+        self._tab_btns = {}
+        for key, text in (("sort", "Sort (rules)"), ("rename", "Rename")):
+            b = Button(text=text, font_size=sp(13), background_normal="")
+            b.bind(on_release=lambda inst, k=key: self.show_tab(k))
+            tabs.add_widget(b)
+            self._tab_btns[key] = b
+        outer.add_widget(tabs)
+        self._holder = BoxLayout()
+        outer.add_widget(self._holder)
+        self.rename_panel = None
+        self.tab = None
+
+        root = BoxLayout(orientation="vertical", spacing=6)
+        self._sort_root = root
 
         # rules list
         root.add_widget(Label(text="Rules (evaluated top to bottom):",
@@ -633,10 +647,27 @@ class FileSorterScreen(Screen):
 
         back = Button(text="< Back", size_hint_y=None, height=dp(40))
         back.bind(on_release=self._go_back)
-        root.add_widget(back)
+        outer.add_widget(back)
 
-        self.add_widget(root)
+        self.add_widget(outer)
         self._load_last_used()
+        self.show_tab("sort")
+
+    def show_tab(self, key):
+        """'sort' (rules) or 'rename' (Bulk Renamer, built on first use)."""
+        if key == "rename":
+            if self.rename_panel is None:
+                from screens.bulk_rename_screen import BulkRenamePanel
+                self.rename_panel = BulkRenamePanel()
+            p = self.rename_panel
+            if not p.folder and self._source_folder and os.path.isdir(self._source_folder):
+                p.set_folder(self._source_folder)       # start in the sorter's folder
+            p._sync_undo()
+        self.tab = key
+        for k, b in self._tab_btns.items():
+            b.background_color = (0.2, 0.45, 0.75, 1) if k == key else (0.25, 0.25, 0.25, 1)
+        self._holder.clear_widgets()
+        self._holder.add_widget(self.rename_panel if key == "rename" else self._sort_root)
 
     @staticmethod
     def _left_label(text):
@@ -647,6 +678,8 @@ class FileSorterScreen(Screen):
     def on_pre_enter(self, *a):
         from screens import ai_ui
         ai_ui.sync_button(self._ai_btn, "file_sorter", dp(38))
+        if self.rename_panel is not None:
+            self.rename_panel._sync_undo()
 
     def _ai_rule(self):
         from screens import ai_ui
