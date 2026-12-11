@@ -27,6 +27,7 @@ SCREENS = [
     ("plotter",        "screens.function_plotter_screen", "FunctionPlotterScreen"),
     ("cover",          "screens.cover_screen",            "CoverScreen"),
     ("backrooms",      "screens.backrooms_screen",        "BackroomsScreen"),
+    ("draw_guess",     "screens.draw_guess_screen",       "DrawGuessScreen"),
     ("unhelpful_calc", "screens.unhelpful_calc_screen",   "UnhelpfulCalcScreen"),
     ("shape_gen",      "screens.shape_generator_screen",  "ShapeGeneratorScreen"),
     ("file_sorter",    "screens.file_sorter_screen",      "FileSorterScreen"),
@@ -75,6 +76,7 @@ LABELS = {
     "plotter":        "Function Plotter",
     "cover":          "Privacy Cover",
     "backrooms":      "Backrooms Guide",
+    "draw_guess":     "Draw & Guess",
     "unhelpful_calc": "Unhelpful Calculator",
     "shape_gen":      "Logo & Pattern Maker",
     "file_sorter":    "File Rules",
@@ -125,6 +127,7 @@ DESCRIPTIONS = {
     "plotter":        "Graph functions, zoom, trace",
     "cover":          "Hide parts of the screen",
     "backrooms":      "Level guide",
+    "draw_guess":     "Multiplayer drawing game (LAN)",
     "unhelpful_calc": "Never the right answer",
     "shape_gen":      "Make logos and patterns",
     "file_sorter":    "Sort and rename files by rules",
@@ -206,6 +209,7 @@ ALIASES = {
     "minesweeper":    ["game", "mines", "infinite", "infinite mines", "endless", "sapper"],
     "chess":          ["game", "board"],
     "backrooms":      ["levels", "wiki", "game", "backrooms"],
+    "draw_guess":     ["draw", "guess", "pictionary", "multiplayer", "skribbl", "lan", "party"],
     "unhelpful_calc": ["joke", "calculator", "fun", "unhelpful calc"],
 }
 
@@ -231,7 +235,7 @@ GROUPS = [
      ["system_stats", "cleanup", "disk_space", "startup", "quickswitcher", "cover",
       "cursor_overlay", "shortcut", "script_builder"]),
     ("fun", "Fun",
-     ["minesweeper", "chess", "random_tools", "backrooms", "unhelpful_calc"]),
+     ["minesweeper", "chess", "random_tools", "backrooms", "unhelpful_calc", "draw_guess"]),
 ]
 
 
