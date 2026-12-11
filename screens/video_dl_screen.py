@@ -1,0 +1,198 @@
+# screens/video_dl_screen.py - Video Downloader: paste a link, pick a quality and a
+# folder, download with yt-dlp (core/video_dl_core.py). yt-dlp isn't bundled; the
+# screen explains how to get it. Downloads run in a thread and can be cancelled.
+import os
+import threading
+
+from kivy.clock import Clock
+from kivy.core.clipboard import Clipboard
+from kivy.metrics import dp, sp
+from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.button import Button
+from kivy.uix.label import Label
+from kivy.uix.progressbar import ProgressBar
+from kivy.uix.spinner import Spinner
+from kivy.uix.textinput import TextInput
+
+import app_data
+from core import theme
+from core import video_dl_core as core
+from core.jsonio import read_json, write_json_atomic
+from screens.scaffold import ToolScreen
+
+ON_ANDROID = "ANDROID_ARGUMENT" in os.environ
+
+
+def _settings_path():
+    return os.path.join(app_data.get_data_dir(), "video_dl", "settings.json")
+
+
+def _default_folder():
+    try:
+        from core.export_core import export_dir
+        return export_dir()
+    except Exception:
+        return os.path.expanduser("~")
+
+
+def _wrap(text, size=12, color=(0.85, 0.87, 0.92, 1), markup=False):
+    lab = Label(text=text, font_size=sp(size), color=color, markup=markup,
+                halign="left", valign="top", size_hint_y=None)
+    lab.bind(width=lambda w, v: setattr(w, "text_size", (v, None)),
+             texture_size=lambda w, v: setattr(w, "height", v[1] + dp(4)))
+    return lab
+
+
+class VideoDlScreen(ToolScreen):
+    title = "Video Downloader"
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self._cancel = threading.Event()
+        self._busy = False
+        st = read_json(_settings_path(), {}) or {}
+        self.folder = st.get("folder") or _default_folder()
+        fmt = st.get("format") if st.get("format") in core.FORMATS else core.DEFAULT_FORMAT
+        root = self.body
+
+        root.add_widget(_wrap("[b]Note:[/b] " + core.TERMS_NOTE, 11,
+                              (0.95, 0.80, 0.40, 1), markup=True))
+
+        urow = BoxLayout(size_hint_y=None, height=dp(44), spacing=theme.PAD["s"])
+        self.url_in = TextInput(hint_text="Paste a video link (https://...)", multiline=False,
+                                font_size=sp(14))
+        self.url_in.bind(on_text_validate=lambda *a: self.start())
+        paste = Button(text="Paste", size_hint_x=None, width=dp(72), font_size=sp(12))
+        paste.bind(on_release=lambda *a: self.paste())
+        urow.add_widget(self.url_in)
+        urow.add_widget(paste)
+        root.add_widget(urow)
+
+        orow = BoxLayout(size_hint_y=None, height=dp(42), spacing=theme.PAD["s"])
+        self.fmt = Spinner(text=fmt, values=list(core.FORMATS), font_size=sp(12))
+        self.fmt.bind(text=lambda *a: self._save())
+        orow.add_widget(self.fmt)
+        pick = Button(text="Folder...", size_hint_x=None, width=dp(96), font_size=sp(12))
+        pick.bind(on_release=lambda *a: self.choose_folder())
+        orow.add_widget(pick)
+        root.add_widget(orow)
+        self.folder_lbl = _wrap("", 11, (0.62, 0.66, 0.75, 1))
+        root.add_widget(self.folder_lbl)
+
+        brow = BoxLayout(size_hint_y=None, height=dp(46), spacing=theme.PAD["s"])
+        self.go_btn = Button(text="Download", font_size=sp(14), background_color=theme.ACCENT)
+        self.go_btn.bind(on_release=lambda *a: self.start())
+        self.cancel_btn = Button(text="Cancel", font_size=sp(13), size_hint_x=0.4,
+                                 disabled=True)
+        self.cancel_btn.bind(on_release=lambda *a: self.cancel())
+        brow.add_widget(self.go_btn)
+        brow.add_widget(self.cancel_btn)
+        root.add_widget(brow)
+
+        self.bar = ProgressBar(max=100, value=0, size_hint_y=None, height=dp(14))
+        root.add_widget(self.bar)
+        self.status = _wrap("", 12)
+        root.add_widget(self.status)
+        self.last_file = ""
+        root.add_widget(BoxLayout())              # spare room at the bottom
+        self._show_folder()
+        self.refresh_backend()
+
+    # ── state
+    def refresh_backend(self):
+        kind, where = core.backend()
+        self.available = bool(kind)
+        if not kind:
+            self.go_btn.disabled = True
+            self._say(core.install_hint(ON_ANDROID), (1, 0.6, 0.55, 1))
+            return
+        self.go_btn.disabled = self._busy
+        how = f"yt-dlp {where}" if kind == "module" else f"yt-dlp program ({where})"
+        extra = "" if core.has_ffmpeg() else \
+            "  No ffmpeg: HD picks fall back to single files (often 720p or lower)."
+        self._say(f"Ready - using {how}.{extra}", (0.62, 0.66, 0.75, 1))
+
+    def _say(self, text, color=(0.85, 0.87, 0.92, 1)):
+        self.status.text = text
+        self.status.color = color
+
+    def _show_folder(self):
+        self.folder_lbl.text = "Saves to: " + self.folder
+
+    def _save(self):
+        try:
+            write_json_atomic(_settings_path(), {"folder": self.folder, "format": self.fmt.text})
+        except OSError:
+            pass
+
+    def paste(self):
+        url = core.clean_url(Clipboard.paste() or "")
+        if url:
+            self.url_in.text = url
+        else:
+            self._say("The clipboard has no link in it.", (1, 0.6, 0.55, 1))
+
+    def choose_folder(self):
+        from screens.backup_screen import pick_folder
+        pick_folder("Save videos to", self.folder, self.set_folder)
+
+    def set_folder(self, folder):
+        if folder and os.path.isdir(folder):
+            self.folder = folder
+            self._show_folder()
+            self._save()
+
+    # ── downloading
+    def start(self, *a):
+        if self._busy or not self.available:
+            return
+        url = core.clean_url(self.url_in.text)
+        if not url:
+            self._say("Paste a link that starts with https:// first.", (1, 0.6, 0.55, 1))
+            return
+        self._busy = True
+        self._cancel.clear()
+        self.go_btn.disabled = True
+        self.cancel_btn.disabled = False
+        self.bar.value = 0
+        self._say("Starting... (looking up the video)")
+        threading.Thread(target=self._worker, args=(url, self.folder, self.fmt.text),
+                         daemon=True).start()
+
+    def cancel(self):
+        if self._busy:
+            self._cancel.set()
+            self._say("Cancelling...")
+
+    def _worker(self, url, folder, label):
+        def prog(p):
+            Clock.schedule_once(lambda dt: self._on_progress(p), 0)
+
+        def line(t):
+            Clock.schedule_once(lambda dt: self._say(t), 0)
+        try:
+            path = core.download(url, folder, label, on_progress=prog, cancel=self._cancel,
+                                 on_line=line)
+            Clock.schedule_once(lambda dt: self._done(path, None), 0)
+        except core.Cancelled:
+            Clock.schedule_once(lambda dt: self._done("", "Cancelled."), 0)
+        except Exception as e:
+            msg = str(e) or type(e).__name__
+            Clock.schedule_once(lambda dt: self._done("", msg), 0)
+
+    def _on_progress(self, p):
+        self.bar.value = p.get("percent", 0)
+        self._say("Downloading  " + core.progress_text(p))
+
+    def _done(self, path, error):
+        self._busy = False
+        self.cancel_btn.disabled = True
+        self.go_btn.disabled = not self.available
+        if error:
+            self._say(error, (1, 0.6, 0.55, 1))
+            return
+        self.bar.value = 100
+        self.last_file = path
+        name = os.path.basename(path) if path else "the video"
+        self._say(f"Saved {name}\nin {os.path.dirname(path) or self.folder}", (0.5, 0.86, 0.58, 1))
+        self.url_in.text = ""

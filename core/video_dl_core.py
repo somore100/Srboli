@@ -1,0 +1,248 @@
+# core/video_dl_core.py - Video Downloader engine (Kivy-free). Uses yt-dlp, which
+# is NOT bundled: the Python module (pip install yt-dlp) or the yt-dlp program on
+# PATH. Desktop first; on Android it only works if the module is in the build.
+#
+# Only for videos you may download: your own uploads, free-licensed or public-domain
+# media, or sites whose terms allow it. Many sites (YouTube among them) forbid
+# downloading in their terms of service.
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+TERMS_NOTE = ("Only download videos you have the right to: your own, free-licensed "
+              "or public-domain ones, or where the site's terms allow it. Many sites, "
+              "YouTube among them, forbid downloading in their terms.")
+
+# label -> (yt-dlp format selector, extra postprocessing: "audio" or "")
+FORMATS = {
+    "Best (video + sound)": ("bv*+ba/b", ""),
+    "Up to 1080p": ("bv*[height<=1080]+ba/b[height<=1080]/b", ""),
+    "Up to 720p": ("bv*[height<=720]+ba/b[height<=720]/b", ""),
+    "Up to 480p (small)": ("bv*[height<=480]+ba/b[height<=480]/b", ""),
+    "Sound only": ("ba/b", "audio"),
+}
+DEFAULT_FORMAT = "Up to 1080p"
+OUT_TEMPLATE = "%(title).120B [%(id)s].%(ext)s"
+
+_URL = re.compile(r"^https?://[^\s/$.?#][^\s]*$", re.I)
+
+
+def clean_url(text):
+    """The first http(s) link in pasted text, or ''."""
+    for word in (text or "").split():
+        word = word.strip("<>\"'()[]")
+        if _URL.match(word):
+            return word
+    return ""
+
+
+def module_version():
+    try:
+        import yt_dlp                      # noqa: F401
+        from yt_dlp.version import __version__
+        return __version__
+    except Exception:
+        return ""
+
+
+def program_path():
+    return shutil.which("yt-dlp") or shutil.which("yt-dlp.exe") or ""
+
+
+def backend():
+    """('module', version) | ('program', path) | ('', '') when yt-dlp is missing."""
+    v = module_version()
+    if v:
+        return ("module", v)
+    p = program_path()
+    if p:
+        return ("program", p)
+    return ("", "")
+
+
+def has_ffmpeg():
+    return bool(shutil.which("ffmpeg"))
+
+
+def install_hint(android=False):
+    if android:
+        return ("The video downloader needs yt-dlp, which isn't in the phone build. "
+                "Use the computer version of Srboli for now.")
+    return ("yt-dlp isn't installed. Install it with:\n  pip install yt-dlp\n"
+            "(or put the yt-dlp program on your PATH), then reopen this tool. "
+            "ffmpeg is also needed to join HD video and sound.")
+
+
+def format_for(label, ffmpeg=True):
+    """(format selector, mode). Without ffmpeg separate streams can't be joined,
+    so only ready-made single files are asked for."""
+    sel, mode = FORMATS.get(label, FORMATS[DEFAULT_FORMAT])
+    if not ffmpeg and mode != "audio":
+        h = re.search(r"height<=(\d+)", sel)
+        sel = f"b[height<={h.group(1)}]/b" if h else "b"
+    return sel, mode
+
+
+def module_options(out_dir, label, hook, ffmpeg=True, playlist=False):
+    sel, mode = format_for(label, ffmpeg)
+    opts = {
+        "format": sel,
+        "outtmpl": os.path.join(out_dir, OUT_TEMPLATE),
+        "noplaylist": not playlist,
+        "progress_hooks": [hook],
+        "quiet": True,
+        "no_warnings": True,
+        "noprogress": True,
+        "restrictfilenames": False,
+        "windowsfilenames": sys.platform.startswith("win"),
+        "continuedl": True,
+    }
+    if mode == "audio" and ffmpeg:
+        opts["postprocessors"] = [{"key": "FFmpegExtractAudio", "preferredcodec": "m4a"}]
+    elif ffmpeg:
+        opts["merge_output_format"] = "mp4"
+    return opts
+
+
+def program_args(path, url, out_dir, label, ffmpeg=True, playlist=False):
+    sel, mode = format_for(label, ffmpeg)
+    args = [path, "--newline", "--no-warnings", "-f", sel,
+            "-o", os.path.join(out_dir, OUT_TEMPLATE),
+            "--print", "after_move:SRBOLI_FILE %(filepath)s",
+            "--no-playlist" if not playlist else "--yes-playlist"]
+    if mode == "audio" and ffmpeg:
+        args += ["-x", "--audio-format", "m4a"]
+    elif ffmpeg:
+        args += ["--merge-output-format", "mp4"]
+    return args + ["--", url]
+
+
+_PROG = re.compile(r"\[download\]\s+([\d.]+)%(?:\s+of\s+~?\s*([\d.]+\s*\w+))?"
+                   r"(?:\s+at\s+([\d.]+\s*\w+/s))?(?:\s+ETA\s+([\d:]+))?")
+
+
+def parse_progress(line):
+    """A yt-dlp '--newline' progress line -> {'percent', 'size', 'speed', 'eta'} or None."""
+    m = _PROG.search(line or "")
+    if not m:
+        return None
+    return {"percent": float(m.group(1)), "size": (m.group(2) or "").replace(" ", ""),
+            "speed": (m.group(3) or "").replace(" ", ""), "eta": m.group(4) or ""}
+
+
+def _human(n):
+    if not n:
+        return ""
+    for unit in ("B", "KiB", "MiB", "GiB"):
+        if n < 1024 or unit == "GiB":
+            return f"{n:.1f}{unit}" if unit != "B" else f"{int(n)}B"
+        n /= 1024
+
+
+def hook_progress(d):
+    """A yt-dlp module progress-hook dict -> the same shape as parse_progress."""
+    total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
+    done = d.get("downloaded_bytes") or 0
+    pct = 100.0 * done / total if total else 0.0
+    eta = d.get("eta")
+    eta = f"{int(eta) // 60:02d}:{int(eta) % 60:02d}" if isinstance(eta, (int, float)) else ""
+    spd = d.get("speed")
+    return {"percent": min(pct, 100.0), "size": _human(total),
+            "speed": (_human(spd) + "/s") if spd else "", "eta": eta}
+
+
+def progress_text(p):
+    bits = [f"{p['percent']:.0f}%"]
+    if p.get("size"):
+        bits.append("of " + p["size"])
+    if p.get("speed"):
+        bits.append(p["speed"])
+    if p.get("eta"):
+        bits.append("ETA " + p["eta"])
+    return "  ".join(bits)
+
+
+class Cancelled(Exception):
+    pass
+
+
+def download(url, out_dir, label=DEFAULT_FORMAT, on_progress=None, cancel=None,
+             on_line=None, playlist=False):
+    """Download one link into out_dir. Blocking: run it in a thread.
+    on_progress(dict) gets progress (see parse_progress), on_line(text) status lines,
+    cancel is a threading.Event. Returns the saved file path ('' if unknown).
+    Raises Cancelled, RuntimeError (with yt-dlp's message) or OSError."""
+    url = clean_url(url)
+    if not url:
+        raise ValueError("That doesn't look like a link (it should start with https://).")
+    os.makedirs(out_dir, exist_ok=True)
+    kind, where = backend()
+    ff = has_ffmpeg()
+    say = on_line or (lambda t: None)
+    if kind == "module":
+        import yt_dlp
+        saved = []
+
+        def hook(d):
+            if cancel is not None and cancel.is_set():
+                raise Cancelled()
+            if d.get("status") == "downloading" and on_progress:
+                on_progress(hook_progress(d))
+            elif d.get("status") == "finished":
+                saved.append(d.get("filename") or "")
+                say("Download finished, tidying up...")
+
+        try:
+            with yt_dlp.YoutubeDL(module_options(out_dir, label, hook, ff, playlist)) as y:
+                info = y.extract_info(url, download=True)
+                path = ""
+                if info:
+                    req = info.get("requested_downloads") or []
+                    path = (req[-1].get("filepath") if req else "") or y.prepare_filename(info)
+                return path or (saved[-1] if saved else "")
+        except Cancelled:
+            raise
+        except Exception as e:
+            if isinstance(getattr(e, "exc_info", [None, None])[1], Cancelled) or \
+                    "Cancelled" in type(e).__name__:
+                raise Cancelled()
+            raise RuntimeError(_short_error(str(e)))
+    if kind == "program":
+        proc = subprocess.Popen(program_args(where, url, out_dir, label, ff, playlist),
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                text=True, bufsize=1)
+        path, last_err = "", ""
+        for line in proc.stdout:
+            if cancel is not None and cancel.is_set():
+                proc.kill()
+                proc.wait()
+                raise Cancelled()
+            line = line.rstrip()
+            if line.startswith("SRBOLI_FILE "):
+                path = line[len("SRBOLI_FILE "):]
+                continue
+            p = parse_progress(line)
+            if p and on_progress:
+                on_progress(p)
+            elif line.startswith("ERROR"):
+                last_err = line
+            elif line and not p:
+                say(line[:160])
+        if proc.wait() != 0:
+            raise RuntimeError(_short_error(last_err or "yt-dlp stopped with an error."))
+        return path
+    raise RuntimeError(install_hint())
+
+
+def _short_error(msg):
+    msg = re.sub(r"\x1b\[[0-9;]*m", "", msg or "").strip()
+    msg = re.sub(r"^ERROR:\s*", "", msg)
+    if "Unsupported URL" in msg:
+        return "That site isn't supported by yt-dlp."
+    if "Private video" in msg or "Sign in" in msg:
+        return "That video needs a login or is private - it can't be downloaded here."
+    if "HTTP Error 403" in msg:
+        return "The site refused the download (HTTP 403). Updating yt-dlp often fixes this."
+    return msg[:300] or "The download failed."
