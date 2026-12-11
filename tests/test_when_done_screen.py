@@ -7,7 +7,7 @@ EventLoop.ensure_window()
 import app_data
 app_data.set_data_dir(tempfile.mkdtemp(), move_old=False)
 from unittest.mock import patch
-from screens.when_done_screen import WhenDoneScreen
+from screens.when_done_screen import WhenDonePanel as WhenDoneScreen
 from core import when_done_core as core
 
 class Ps:

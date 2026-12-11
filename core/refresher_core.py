@@ -17,8 +17,7 @@ import sys
 ALWAYS_KEEP = {
     "music": "may be playing",
     "pomodoro": "timer",
-    "loading_timer": "timer",
-    "when_done": "waiting for a program",
+    "loading_timer": "timer / waiting for a task",
     "fast_transfer": "may be copying",
     "backup": "may be running",
     "sync": "may be running",

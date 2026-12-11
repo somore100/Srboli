@@ -1,6 +1,6 @@
 # Srboli
 
-Pocket swiss-army-knife desktop app — **48 tools in one window**, built with
+Pocket swiss-army-knife desktop app — **47 tools in one window**, built with
 Python + Kivy. Even if you don't see a use for every feature at first, odds
 are at least one will be useful — and you might even end up using several.
 
@@ -21,7 +21,7 @@ tool, with global shortcuts to jump between them.
 | **Themes** | Settings -> Theme: Dark (default), Blue, Yellow & white, or Custom colours (type five #rrggbb colours - background, panels, buttons, text, accent - with live swatches and a warning when the text would be hard to read), plus a Rounded switch that now rounds buttons, text boxes and popups; applied at the next start |
 | **Mini player** | Opening a sound from another app ("Open with Srboli") shows a small player at the bottom: seek bar, play/pause, loop, volume (shared with the Music Player), an optional "play the next track" when the folder has more sounds, a minimise arrow, and "Open in Srboli" for the full tools |
 | **Dashboard** | Quick-access tile hub: search (with aliases, Enter opens the first hit), pinned and Recent rows (long-press or right-click to pin), and collapsible sections (Writing, Files, Media, Math and data, System, Fun). Settings can start every section folded, and "Move to category..." puts any tool in a different section |
-| **Loading / Timer** | Countdown timer with shutdown / suspend / notify actions. For "shut down when the upload is done" use Power Off When Done |
+| **Countdown & Task Timer** | Countdown tab: a timer with shutdown / suspend / notify actions. "When a task ends" tab: Power Off When Done, below |
 | **Text Editor** | Plain-text editor with Raw ⇄ Styled Markdown view, colour wheel, autosave; exports .txt / .html / .md / checked-and-indented .json |
 | **Script / Teleprompter** | Paste full text, auto-copy chunks one at a time; auto-advance on paste |
 | **Srboli Studio** | One infinite workspace (replaces the old Full Editor): pan/zoom canvas of independent objects - text (light Markdown: headings, lists, quotes, bold/italic), rectangles, rounded boxes, ellipses, lines and arrows - plus optional frames (page / slide / custom areas that carry their contents), groups, layers (show/hide, lock, order), coloured tables (formulas like `=SUM(B2:B4)`, sort, filter, paste / CSV import and export), bar / line / pie charts that follow a table or hold their own data, pictures (PNG / JPEG / GIF stored inside the file), presentation mode (every frame is a slide; keyboard, tap or wheel to move) and slide export to PNG files or one PDF, align / distribute, grid and object snapping, undo/redo, and `.srbcanvas` files (ZIP with manifest, canvas data, thumbnail; backup copy, crash-recovery autosave, versioned format) |
@@ -49,7 +49,7 @@ tool, with global shortcuts to jump between them.
 | **Chess** | Full-rules chess (castling, en passant, promotion, check/mate/stalemate) vs. a built-in AI at 3 levels or two-player pass-and-play, with undo |
 | **Disk Space** | Where did the space go? Scan a folder or drive once, then drill into the biggest folders (tap to go inside), see the 100 largest files and a breakdown by kind (pictures, video, archives...). Shows free space, can be stopped, copies a text report. Read-only: it never deletes anything |
 | **Folder Colors** | Linux and Windows: give a folder a colour or one of your pictures as its icon, shown by the file manager (GNOME Files, Nemo, Dolphin, Thunar, Explorer). Optionally all subfolders too. "Reset to normal" removes exactly what it added; files inside are never touched |
-| **Power Off When Done** | Computer only. Shut down, sleep or just notify when a task ends. It watches a program you pick (it exited), network traffic (the cloud upload stopped), CPU or disk activity (a render or file copy finished) staying quiet for a few minutes. It only counts once it has seen the task working, then shows a 60 second countdown you can cancel |
+| ↳ **When a task ends** (Power Off When Done) | Computer only. Shut down, sleep or just notify when a task ends. It watches a program you pick (it exited), network traffic (the cloud upload stopped), CPU or disk activity (a render or file copy finished) staying quiet for a few minutes. It only counts once it has seen the task working, then shows a 60 second countdown you can cancel |
 | **Startup Manager** | Computer only. Lists the apps that start when you log in (Linux autostart files, Windows Run keys and Startup folder) and lets you switch each one off or back on. Nothing is deleted. Android does not allow this, so the screen explains that |
 | **Clipboard History** | What you copied lately: tap an entry to copy it again, pin the ones to keep, search, delete. Watches the clipboard while Srboli is open (can be paused). Kept in memory only unless you turn on "Keep after closing", because a clipboard often holds passwords |
 | **QR Code** | Make a QR code from text, a link or a Wi-Fi login (live preview, two repair levels, up to 271 bytes), save it as a PNG, or read one from a picture (computer builds). Uses its own small encoder, no extra library |
@@ -237,7 +237,7 @@ srboli/
 │   ├── cursor_core.py           # Cursor Overlay: settings, shape drawing instructions, process start/stop
 │   ├── cursor_app.py            # the overlay process (tkinter, Windows): click-through window following the pointer
 │   ├── startup_core.py          # Startup Manager: list/switch login-start entries (Linux .desktop, Windows Run + StartupApproved)
-│   ├── when_done_core.py        # Power Off When Done: quiet-detection state machine, process/network/CPU/disk sampler, power commands
+│   ├── when_done_core.py        # Power Off When Done (Countdown & Task Timer tab): quiet-detection state machine, process/network/CPU/disk sampler, power commands
 │   ├── json_repair.py           # reads AI-written JSON: fixes code fences, curly quotes, trailing commas; errors name line and column
 │   ├── safe_write.py            # never-clobber helpers: unique names, no-overwrite rename, atomic text and image saves (Gallery, Text Editor, Metadata)
 │   ├── text_handles.py          # removes selection handles left floating after a popup closes or the screen changes

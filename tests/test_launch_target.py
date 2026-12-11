@@ -28,7 +28,7 @@ check("tool argv", lt.tool_argv(["py", "m.py"], "drawing") == ["py", "m.py", "--
 check("file argv", lt.open_file_argv("/a b") == ["xdg-open", "/a b"])
 ch = lt.tool_choices(S, L)
 check("choices", ch[0] == ("Drawing", "drawing") and len(ch) == 5)
-check("choices real", len(lt.tool_choices()) >= 48)
+check("choices real", len(lt.tool_choices()) >= 47)
 d = tempfile.mkdtemp()
 check("no request", lt.take_request(d) is None)
 check("write", lt.write_request(d, "paint"))

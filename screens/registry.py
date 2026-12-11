@@ -48,7 +48,6 @@ SCREENS = [
     ("file_inspector", "screens.file_inspector_screen",   "FileInspectorScreen"),
     ("disk_space",     "screens.disk_space_screen",       "DiskSpaceScreen"),
     ("folder_colors",  "screens.folder_colors_screen",    "FolderColorsScreen"),
-    ("when_done",      "screens.when_done_screen",        "WhenDoneScreen"),
     ("startup",        "screens.startup_screen",          "StartupScreen"),
     ("clipboard",      "screens.clipboard_history_screen", "ClipboardHistoryScreen"),
     ("qr",             "screens.qr_screen",               "QRScreen"),
@@ -62,7 +61,7 @@ SCREENS = [
 ]
 
 LABELS = {
-    "loading_timer":  "Loading / Timer",
+    "loading_timer":  "Countdown & Task Timer",
     "text_editor":    "Text Editor",
     "script_mode":    "Script / Teleprompter",
     "full_editor":    "Srboli Studio",
@@ -93,7 +92,6 @@ LABELS = {
     "file_inspector": "File Inspector",
     "disk_space":     "Disk Space",
     "folder_colors":  "Folder Colors",
-    "when_done":      "Power Off When Done",
     "startup":        "Startup Manager",
     "clipboard":      "Clipboard History",
     "qr":             "QR Code",
@@ -130,7 +128,6 @@ ALIASES = {
     "qr":             ["barcode", "scan", "wifi", "link", "code", "generator", "reader"],
     "clipboard":      ["copy", "paste", "history", "pinned", "snippets"],
     "startup":        ["autostart", "boot", "login", "launch", "programs", "disable", "slow start"],
-    "when_done":      ["shutdown", "shut down", "power off", "sleep", "finish", "done", "upload", "drive", "turn off", "task"],
     "folder_colors":  ["folder", "colour", "color", "icon", "picture", "folderico"],
     "file_inspector": ["inspect", "hash", "checksum", "sha256", "md5", "hex", "mime", "type", "permissions", "file info", "exif", "metadata", "image info", "video info", "ai detector", "properties"],
     "overlay_sandbox": ["bubble", "floating", "calculator", "macro", "auto clicker", "autoclicker", "automation", "click", "drag", "recorder", "screen record", "overlay"],
@@ -157,7 +154,7 @@ ALIASES = {
     "morse":          ["code", "dots"],
     "system_stats":   ["cpu", "ram", "memory", "monitor", "overlay"],
     "reminders":      ["todo", "alarm", "notification", "timer"],
-    "loading_timer":  ["stopwatch", "countdown", "timer"],
+    "loading_timer":  ["stopwatch", "countdown", "timer", "loading", "shutdown", "shut down", "power off", "when done", "sleep", "finish", "done", "upload", "drive", "turn off", "task"],
     "quickswitcher":  ["hotkey", "shortcut", "keybind"],
     "cover":          ["privacy", "blackout", "hide screen"],
     "shortcut":       ["desktop", "launcher", "icon", ".desktop", "linux"],
@@ -186,7 +183,7 @@ GROUPS = [
       "morse"]),
     ("system", "System",
      ["system_stats", "reminders", "loading_timer", "pomodoro", "quickswitcher", "cover",
-      "when_done", "startup", "clipboard", "cursor_overlay", "overlay_sandbox", "shortcut", "script_builder", "touch_test"]),
+      "startup", "clipboard", "cursor_overlay", "overlay_sandbox", "shortcut", "script_builder", "touch_test"]),
     ("fun", "Fun",
      ["minesweeper", "chess", "backrooms", "unhelpful_calc"]),
 ]

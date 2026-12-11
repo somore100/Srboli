@@ -1,4 +1,5 @@
-# screens/when_done_screen.py - Power Off When Done.
+# screens/when_done_screen.py - Power Off When Done (the "When a task ends" tab of
+# Countdown & Task Timer).
 # Watch something that goes quiet when a task ends (a program, uploads, CPU, disk) and
 # then shut down / sleep / just notify, after a 60 second countdown you can cancel.
 # Desktop only (a phone app can't power the phone off). Logic: core/when_done_core.py.
@@ -18,7 +19,7 @@ from kivy.utils import platform as _platform
 
 from core import theme
 from core import when_done_core as core
-from screens.scaffold import ToolScreen
+from kivy.uix.boxlayout import BoxLayout as _Box
 
 ON = (0.2, 0.45, 0.75, 1)
 OFF = (0.25, 0.25, 0.25, 1)
@@ -37,10 +38,12 @@ HELP = {
 }
 
 
-class WhenDoneScreen(ToolScreen):
-    title = "Power Off When Done"
+class WhenDonePanel(_Box):
+    """Watch a task and shut down / sleep / notify when it ends (desktop only)."""
 
     def __init__(self, **kw):
+        kw.setdefault("orientation", "vertical")
+        kw.setdefault("spacing", theme.PAD["s"])
         super().__init__(**kw)
         self.kind = "network"
         self.monitor = None
@@ -49,7 +52,7 @@ class WhenDoneScreen(ToolScreen):
         self._count_ev = None
         self._pop = None
         self._ps_error = ""
-        root = self.body
+        root = self
 
         self.help = Label(text="", font_size=sp(12), color=theme.MUTED, size_hint_y=None,
                           height=dp(52), halign="left", valign="middle")

@@ -1,5 +1,6 @@
-# screens/loading_timer_screen.py
-# Countdown timer with an action on completion.
+# screens/loading_timer_screen.py - Countdown & Task Timer.
+# Tab "Countdown": a countdown timer with an action on completion.
+# Tab "When a task ends": Power Off When Done (screens/when_done_screen.py), built on first use.
 #  * Desktop: Nothing / Shutdown / Suspend / Notify only.
 #  * Android: apps cannot power the phone off or suspend it, so only
 #    Nothing / Notify only are offered (Notify posts a real notification).
@@ -33,12 +34,24 @@ class LoadingTimerScreen(Screen):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
 
-        layout = BoxLayout(orientation="vertical", padding=dp(14),
-                           spacing=dp(10))
+        outer = BoxLayout(orientation="vertical", padding=dp(14), spacing=dp(10))
+        outer.add_widget(Label(text="[b]Countdown & Task Timer[/b]", markup=True,
+                               size_hint_y=None, height=dp(40), font_size=sp(18)))
+        tabs = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(4))
+        self._tab_btns = {}
+        for key, text in (("countdown", "Countdown"), ("task", "When a task ends")):
+            b = Button(text=text, font_size=sp(13), background_normal="")
+            b.bind(on_release=lambda inst, k=key: self.show_tab(k))
+            tabs.add_widget(b)
+            self._tab_btns[key] = b
+        outer.add_widget(tabs)
+        self._holder = BoxLayout()
+        outer.add_widget(self._holder)
+        self.task_panel = None
+        self.tab = None
 
-        layout.add_widget(Label(text="[b]Loading / Timer[/b]", markup=True,
-                                size_hint_y=None, height=dp(40),
-                                font_size=sp(18)))
+        layout = BoxLayout(orientation="vertical", spacing=dp(10))
+        self._countdown = layout
 
         # ── time inputs ──
         time_layout = BoxLayout(orientation="horizontal", spacing=dp(8),
@@ -113,9 +126,10 @@ class LoadingTimerScreen(Screen):
                       font_size=sp(15))
         back.bind(on_release=lambda *a: setattr(self.manager, "current",
                                                 "dashboard"))
-        layout.add_widget(back)
+        outer.add_widget(back)
 
-        self.add_widget(layout)
+        self.add_widget(outer)
+        self.show_tab("countdown")
 
         # internal state
         self._progress = 0.0
@@ -126,6 +140,18 @@ class LoadingTimerScreen(Screen):
         self._paused = False
         self._running = False
         Clock.schedule_once(self._draw_progress, 0)
+
+    # ── tabs ─────────────────────────────────────────────────────────────────
+    def show_tab(self, key):
+        """'countdown' or 'task' (Power Off When Done). Both keep running when hidden."""
+        if key == "task" and self.task_panel is None:
+            from screens.when_done_screen import WhenDonePanel
+            self.task_panel = WhenDonePanel()
+        self.tab = key
+        for k, b in self._tab_btns.items():
+            b.background_color = (0.2, 0.45, 0.75, 1) if k == key else (0.25, 0.25, 0.25, 1)
+        self._holder.clear_widgets()
+        self._holder.add_widget(self.task_panel if key == "task" else self._countdown)
 
     # ── helpers ──────────────────────────────────────────────────────────────
     def _now(self):

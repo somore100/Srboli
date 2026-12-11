@@ -57,4 +57,17 @@ check("notify fired", calls, ["notify"])
 # android values
 check("desktop has shutdown", "Shutdown" in lt.ACTIONS_DESKTOP, True)
 check("android has no shutdown", "Shutdown" in lt.ACTIONS_ANDROID, False)
+
+# tabs: Power Off When Done is the "When a task ends" tab, built on first use
+from screens import registry
+t = lt.LoadingTimerScreen()
+assert t.tab == "countdown" and t.task_panel is None and t._countdown.parent is t._holder
+t.show_tab("task")
+assert t.task_panel is not None and t.task_panel.parent is t._holder and t._countdown.parent is None
+t.show_tab("countdown"); assert t._countdown.parent is t._holder
+assert "when_done" not in [r for r, _m, _c in registry.SCREENS]
+assert registry.LABELS["loading_timer"] == "Countdown & Task Timer"
+assert "power off" in registry.ALIASES["loading_timer"]
+print("timer tabs OK")
+
 print("\nFAILED" if fails else "\nall passed"); sys.exit(1 if fails else 0)
