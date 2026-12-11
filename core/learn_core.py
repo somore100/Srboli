@@ -45,8 +45,12 @@ commentary) in exactly this shape:
           "intro": "The idea in 3-5 SHORT bullet lines. Each line starts with '- ' and is one sentence.",
           "items": [
             {{"type": "info", "text": "- One more small point or a worked example.\\n- Max 4 short bullet lines."}},
+            {{"type": "info", "text": "- What the picture shows.",
+              "diagram": {{"kind": "flow", "nodes": ["Idea", "Step", "Result"]}}}},
             {{"type": "choice", "q": "Question?", "options": ["A", "B", "C"],
-              "answer": 1, "explain": "Why B is right."}},
+              "answer": 1, "explain": "Why B is right.",
+              "if_wrong": [{{"type": "info", "text": "- The idea again, another way."}},
+                           {{"type": "tf", "q": "An easier check.", "answer": true}}]}},
             {{"type": "multi", "q": "Pick all that apply", "options": ["A", "B", "C"],
               "answer": [0, 2], "explain": "..."}},
             {{"type": "tf", "q": "A statement.", "answer": true, "explain": "..."}},
@@ -73,6 +77,13 @@ with at least 3 questions. Never write a wall of text: explain in short bullet
 lines, and alternate "info" items with questions so no more than 4 lines are
 shown before a question. Keep every option under about 60 characters. {size_rule}
 Questions must be answerable from the intro and earlier lessons.
+Any item may have a "diagram" when a picture helps: {{"kind": "flow", "nodes": [...]}} (2-6
+boxes joined by arrows: steps, cause and effect), {{"kind": "bars", "labels": [...], "values":
+[...]}} (compare amounts), {{"kind": "table", "rows": [["head", "head"], ["a", "b"]]}} (2-6 rows,
+2-4 columns) or {{"kind": "numberline", "min": 0, "max": 10, "marks": [3, 7]}}. Keep labels short.
+For the 1-3 trickiest questions of a lesson add "if_wrong": 1-3 small items (an "info"
+that explains it another way, then an easier question) shown ONLY to a learner who got
+it wrong, before the lesson goes on. Other questions leave "if_wrong" out.
 Every "explain" is 1-3 short lines: why the right answer is right AND why the most
 tempting wrong answer is wrong, so a learner who missed it understands the mistake.
 """
@@ -295,6 +306,73 @@ def match_rights(item, rng=None):
     return out
 
 
+MAX_BRANCH = 3
+DIAGRAM_KINDS = ("flow", "bars", "table", "numberline")
+
+
+def _num(v):
+    if isinstance(v, bool):
+        return None
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if f == f and abs(f) != float("inf") else None
+
+
+def norm_diagram(d):
+    """A checked, size-limited diagram for an item, or None (a broken diagram is just left out)."""
+    if not isinstance(d, dict):
+        return None
+    kind = _s(d.get("kind") or d.get("type")).lower()
+    cut = lambda v: str(v).strip()[:24]
+    if kind == "flow":
+        nodes = [cut(n) for n in (d.get("nodes") or [])
+                 if isinstance(n, (str, int, float)) and str(n).strip()]
+        return {"kind": "flow", "nodes": nodes[:6]} if len(nodes) >= 2 else None
+    if kind == "bars":
+        labels, values = d.get("labels") or [], d.get("values") or []
+        pairs = [(cut(l), _num(v)) for l, v in zip(labels, values)]
+        pairs = [(l, v) for l, v in pairs if l and v is not None][:8]
+        if len(pairs) < 2:
+            return None
+        return {"kind": "bars", "labels": [l for l, _v in pairs], "values": [v for _l, v in pairs]}
+    if kind == "table":
+        rows = [[cut(c) for c in r[:4]] for r in (d.get("rows") or [])
+                if isinstance(r, list) and len(r) >= 2][:6]
+        if len(rows) < 2:
+            return None
+        width = max(len(r) for r in rows)
+        return {"kind": "table", "rows": [r + [""] * (width - len(r)) for r in rows]}
+    if kind == "numberline":
+        lo, hi = _num(d.get("min")), _num(d.get("max"))
+        if lo is None or hi is None or hi <= lo:
+            return None
+        marks = [m for m in (_num(x) for x in (d.get("marks") or [])) if m is not None and lo <= m <= hi]
+        return {"kind": "numberline", "min": lo, "max": hi, "marks": marks[:8]}
+    return None
+
+
+def _norm_branch(raw, where, errors):
+    """The extra-help path of a question ('if_wrong'): a few info / question items,
+    without their own branches."""
+    out = []
+    for i, sub in enumerate(raw if isinstance(raw, list) else [], 1):
+        if isinstance(sub, dict):
+            sub = {k: v for k, v in sub.items() if k != "if_wrong"}
+        n = _norm_item(sub, f"{where} if_wrong {i}", errors)
+        if n:
+            out.append(n)
+        if len(out) >= MAX_BRANCH:
+            break
+    return out
+
+
+def branch_steps(item):
+    """The steps to insert after a wrong answer (marked as extra help, not scored)."""
+    return [dict(b, _first=False, _branch=True) for b in item.get("if_wrong") or []]
+
+
 def _norm_item(it, where, errors):
     if not isinstance(it, dict):
         errors.append(f"{where}: item is not an object")
@@ -310,12 +388,22 @@ def _norm_item(it, where, errors):
         if not text:
             errors.append(f"{where}: info item has no text")
             return None
-        return {"type": "info", "text": text}
+        out = {"type": "info", "text": text}
+        dg = norm_diagram(it.get("diagram"))
+        if dg:
+            out["diagram"] = dg
+        return out
     q = _s(it.get("q")) or _s(it.get("question"))
     if not q:
         errors.append(f"{where}: question text missing")
         return None
     out = {"type": t, "q": q, "explain": _s(it.get("explain"))}
+    branch = _norm_branch(it.get("if_wrong"), where, errors)
+    if branch:
+        out["if_wrong"] = branch
+    dg = norm_diagram(it.get("diagram"))
+    if dg:
+        out["diagram"] = dg
     if t in ("choice", "multi"):
         opts = it.get("options")
         if not (isinstance(opts, list) and 2 <= len(opts) <= 8

@@ -791,14 +791,21 @@ class LearnScreen(Screen):
         self._root.add_widget(title)
         col = self._scroll()
         if item["type"] == "info":
+            if item.get("_branch"):
+                col.add_widget(_wrap_label("[b]Extra help[/b]  -  another way to see it", 12,
+                                           markup=True, color=(0.95, 0.80, 0.40, 1)))
             card = _wrap_label(item["text"], 16, padding=(dp(12), dp(10)))
-            _tinted(card, lambda: (0.25, 0.45, 0.80, 0.12))()
+            tint = (0.80, 0.60, 0.15, 0.14) if item.get("_branch") else (0.25, 0.45, 0.80, 0.12)
+            _tinted(card, lambda: tint)()
             col.add_widget(card)
+            self._add_diagram(col, item)
             self._root.add_widget(_btn("Continue", self._next_step, h=50,
                                        color=ACCENT))
             return
         chip_text, chip_col = TYPE_CHIP.get(item["type"], ("Question", ACCENT))
-        if not item.get("_first"):
+        if item.get("_branch"):
+            chip_text, chip_col = "Extra help  -  " + chip_text, (0.80, 0.60, 0.15, 1)
+        elif not item.get("_first"):
             chip_text += "  -  again"
         chip_row = BoxLayout(size_hint_y=None, height=dp(24))
         chip = Label(text=chip_text, font_size=sp(11), bold=True, size_hint_x=None,
@@ -809,6 +816,7 @@ class LearnScreen(Screen):
         chip_row.add_widget(Widget())
         col.add_widget(chip_row)
         col.add_widget(_wrap_label(item["q"], 17))
+        self._add_diagram(col, item)
         self._picked = set()
         self._opt_btns = []
         self._input = None
@@ -874,6 +882,7 @@ class LearnScreen(Screen):
         s["records"].append(L.make_record(item, "", False, bool(item.get("_first"))))
         if item.get("_first"):
             s["steps"].append(dict(item, _first=False))
+            self._insert_branch(item)
         self._locked = True
         expl = ("\n" + item["explain"]) if item.get("explain") else ""
         self._feedback.color = (1, 0.75, 0.4, 1)
@@ -1034,8 +1043,10 @@ class LearnScreen(Screen):
         if ok and item.get("_first"):
             s["correct"] += 1
         if not ok and item.get("_first"):
-            # wrong first time: ask it again at the end of the lesson
+            # wrong first time: ask it again at the end of the lesson, and take the
+            # extra-help path (if the course has one) right now
             s["steps"].append(dict(item, _first=False))
+            self._insert_branch(item)
         self._locked = True
         expl = ("\n" + item["explain"]) if item.get("explain") else ""
         if ok:
@@ -1063,6 +1074,21 @@ class LearnScreen(Screen):
         self._action = _btn("Continue", self._next_step, h=50,
                             color=GOOD if ok else BAD)
         self._root.add_widget(self._action)
+
+    def _add_diagram(self, col, item):
+        if item.get("diagram"):
+            from screens.learn_diagram import DiagramView
+            try:
+                col.add_widget(DiagramView(item["diagram"]))
+            except Exception as e:          # a diagram must never break the lesson
+                print(f"Learn diagram skipped: {e}")
+
+    def _insert_branch(self, item):
+        """Branching: the question's 'if_wrong' steps come next, before the lesson goes on."""
+        extra = L.branch_steps(item)
+        if extra:
+            s = self._les
+            s["steps"][s["pos"] + 1:s["pos"] + 1] = extra
 
     def _ai_why(self, item, given):
         """The AI explains the mistake; the text is added under the answer."""
