@@ -201,4 +201,30 @@ for lv in m.LEVELS:
         t = m.generate(lv, random.Random(i))
         assert m.can_solve(m.parse_line(t)), (lv, t)
 P("x²-4"); P("½x+1"); P("2x²-8")
+# complex numbers: i is the imaginary unit
+C = m.Session("x^2 + 2x + 5 = 0", complex_answers=True)
+assert C.canon[0] == "-1 ± 2i", C.canon
+steps = [t for t, _ in C.solution_from_here()]
+assert steps[-1] == "x = -1 ± 2i", steps
+assert [t for t, _ in m.Session("x^2 + 2x + 5 = 0").solution_from_here()] == ["no real solutions"]
+for ok in ("x = -1 + 2i or x = -1 - 2i", "x = 2i - 1 or x = -1-2i", "no real solutions",
+           "x = (-2 ± sqrt(-16))/2"):
+    r = m.Session("x^2 + 2x + 5 = 0").submit(ok)
+    assert r.kind == "ok", (ok, r.message)
+assert m.Session("x^2 + 2x + 5 = 0").submit("x = -1 + 2i or x = -1 - 2i").done
+assert m.Session("x^2 + 2x + 5 = 0").submit("x = -1 ± 3i").kind == "wrong"
+assert m.Session("x^2 - 4 = 0").submit("x = 2i or x = -2i").kind == "wrong"
+assert m.Session("x^2 = -4", complex_answers=True).hint(3) == "x = ±2i"
+assert m.Session("x^2 + x + 1 = 0", complex_answers=True).canon[0] == "(-1 ± sqrt(3)i)/2"
+for prob in ("x^2 = -9", "x^2 + x + 1 = 0", "2x^2 + 3 = 0", "x^2 - 2x + 3 = 0", "3x^2+2x+1=0"):
+    S = m.Session(prob, complex_answers=True)
+    for _ in range(8):
+        h = S.hint(3)
+        if h.startswith("You're done"):
+            break
+        r = S.submit(h)
+        assert r.kind == "ok", (prob, h, r.message)
+    assert S.status(), prob
+assert abs(m.eval_complex(m.parse_expr("(1 + 2i)(1 - 2i)")) - 5) < 1e-12
+assert m.Session("x^2 - 5x + 6 = 0").submit("x = 2 or x = 3").done   # real ones unchanged
 print("math steps core OK")

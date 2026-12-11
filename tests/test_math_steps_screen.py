@@ -50,4 +50,11 @@ s.show_solution(); tick(); assert "\u00b1" in s.log.children[0].text and "sqrt(5
 # the keypad types into the active box
 s.problem_in.text = "2"; s._active = s.problem_in; s.problem_in.cursor = (1, 0)
 s._type("x"); assert s.problem_in.text == "2x", s.problem_in.text
+# complex answers toggle
+s.set_complex(True); assert s.complex_btn.text == "Complex (i)"
+s.problem_in.text = "x^2 = -4"; s.start()
+assert s.session.complex
+s.hint(); s.hint(); s.hint()
+assert "2i" in s.feedback.text, s.feedback.text
+s.set_complex(False); assert not s.session.complex
 print("math steps screen OK")

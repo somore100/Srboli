@@ -26,6 +26,9 @@ from fractions import Fraction
 MAX_POWER = 12
 
 
+NEG_SQRT = "The square root of a negative number isn't real."
+
+
 class MathError(ValueError):
     """The text can't be read as maths."""
 
@@ -274,7 +277,7 @@ def to_poly(node):
                                "aren't supported.")
         v = arg.value()
         if v < 0:
-            raise MathError("The square root of a negative number isn't real.")
+            raise MathError(NEG_SQRT)
         n, d = math.isqrt(v.numerator), math.isqrt(v.denominator)
         if n * n == v.numerator and d * d == v.denominator:
             return Poly.const(Fraction(n, d))
@@ -322,6 +325,114 @@ def eval_num(node):
         except (ZeroDivisionError, OverflowError):
             raise MathError("Can't work that out.")
     raise MathError("Can't read that.")
+
+
+IMAG = "i"
+
+
+def eval_complex(node, imag=IMAG):
+    """Value of maths whose only letter is the imaginary unit i (complex number).
+    sqrt of a negative number gives an imaginary result here."""
+    k = node[0]
+    if k == "num":
+        return complex(float(node[1]))
+    if k == "var":
+        if node[1] == imag:
+            return 1j
+        raise MathError("A variable can't be here.")
+    if k == "neg":
+        return -eval_complex(node[1], imag)
+    a = eval_complex(node[1], imag)
+    if k == "sqrt":
+        if abs(a.imag) > 1e-12:
+            raise NotSupported("Square roots of complex numbers aren't supported.")
+        return complex(math.sqrt(a.real)) if a.real >= 0 else 1j * math.sqrt(-a.real)
+    b = eval_complex(node[2], imag)
+    if k == "add":
+        return a + b
+    if k == "sub":
+        return a - b
+    if k == "mul":
+        return a * b
+    if k == "div":
+        if b == 0:
+            raise MathError("Division by zero.")
+        return a / b
+    if k == "pow":
+        if abs(b.imag) > 1e-12 or b.real != int(b.real) or abs(b.real) > 50:
+            raise NotSupported("Only whole-number powers work with i.")
+        return a ** int(b.real)
+    raise MathError("Can't read that.")
+
+
+def poly_croots(p):
+    """All roots (complex, sorted) of a one-variable polynomial of degree <= 2."""
+    if p.is_zero():
+        return ALL
+    vs = p.variables()
+    if len(vs) > 1:
+        raise NotSupported("Solving for several variables isn't supported.")
+    deg = p.degree()
+    if deg == 0:
+        return []
+    if deg > 2:
+        raise NotSupported("Solving is supported up to degree 2 (quadratics).")
+    v = vs[0]
+    c, b, a = (float(p.coef(()))), float(p.coef(((v, 1),))), float(p.coef(((v, 2),)))
+    if deg == 1:
+        return [complex(-c / b)]
+    import cmath
+    r = cmath.sqrt(b * b - 4 * a * c)
+    return sort_croots([(-b - r) / (2 * a), (-b + r) / (2 * a)])
+
+
+def sort_croots(roots):
+    out = []
+    for z in sorted(roots, key=lambda z: (round(z.real, 9), round(z.imag, 9))):
+        if not out or abs(z - out[-1]) > 1e-9 * max(1.0, abs(z)):
+            out.append(z)
+    return out
+
+
+def same_croots(r1, r2):
+    if r1 == ALL or r2 == ALL:
+        return r1 == r2
+    return len(r1) == len(r2) and all(
+        abs(x - y) <= 1e-9 * max(1.0, abs(x)) for x, y in zip(r1, r2))
+
+
+def is_nonreal(roots):
+    return roots != ALL and any(abs(z.imag) > 1e-12 for z in roots)
+
+
+def complex_roots_exact(a, b, c):
+    """For ax^2+bx+c with a negative discriminant: (P, S, m, Dn) meaning
+    x = (P +/- S*sqrt(m)*i) / Dn with whole numbers, m square-free, Dn > 0."""
+    lcm = 1
+    for f in (a, b, c):
+        lcm = lcm * f.denominator // math.gcd(lcm, f.denominator)
+    A, B, C = int(a * lcm), int(b * lcm), int(c * lcm)
+    if A < 0:
+        A, B, C = -A, -B, -C
+    E = 4 * A * C - B * B
+    if E <= 0:
+        raise ValueError("the roots are real")
+    sq, m = _squarefree(E)
+    P, S, Dn = -B, sq, 2 * A
+    g = math.gcd(math.gcd(abs(P), S), Dn)
+    return P // g, S // g, m, Dn // g
+
+
+def complex_texts(P, S, m, Dn):
+    """('combined', 'plus', 'minus') spellings of (P +/- S sqrt(m) i) / Dn."""
+    root = "" if m == 1 else f"sqrt({m})"
+    t = ("" if S == 1 else str(S)) + root + "i"
+    den = "" if Dn == 1 else f"/{Dn}"
+    if P == 0:
+        return f"\u00b1{t}{den}", f"{t}{den}", f"-{t}{den}"
+    wrap = (lambda x: x) if Dn == 1 else (lambda x: f"({x})")
+    return (wrap(f"{P} \u00b1 {t}") + den, wrap(f"{P} + {t}") + den,
+            wrap(f"{P} - {t}") + den)
 
 
 # ── writing maths back out ────────────────────────────────────────────────
@@ -597,6 +708,7 @@ class Sol:
         self.text = " ".join(text.split())
         self.nosol = bool(_NOSOL.match(self.text))
         self.clauses, self.vars, self.roots = [], set(), []
+        self.croots = []
         self.P = None
         if self.nosol:
             return
@@ -615,11 +727,14 @@ class Sol:
                     raise NotSupported("A clause that is always true can't be "
                                        "compared yet.")
                 roots += info["roots"]
+                self.croots += info.get("croots") or [complex(r) for r in info["roots"]]
         if len(self.vars) != 1:
             raise MathError("A solution line should use exactly one variable.")
         self.roots = sorted(roots)
         self.roots = [r for i, r in enumerate(self.roots)
                       if i == 0 or abs(r - self.roots[i - 1]) > 1e-9]
+        self.croots = sort_croots(self.croots)
+        self.has_complex = is_nonreal(self.croots)
 
     @staticmethod
     def _clause(variant):
@@ -632,6 +747,9 @@ class Sol:
         vs = ast_vars(al) | ast_vars(ar)
         if not vs:
             raise MathError("A solution needs the variable, like x = 2.")
+        cx = Sol._complex_clause(variant, left, right, al, ar, vs)
+        if cx:
+            return cx
         info = {"text": variant, "vars": vs, "iso": False, "simple": False,
                 "rhs": "", "roots": []}
         try:
@@ -646,19 +764,51 @@ class Sol:
                 info["iso"] = True
                 info["simple"] = is_simplified(other)
                 info["rhs"] = (right if other is ar else left).replace(" ", "").lstrip("+")
-        except NotSupported as e:
-            if str(e) != "SURD":
+        except MathError as e:            # NotSupported is a MathError too
+            if str(e) not in ("SURD", NEG_SQRT):
                 raise
             if al[0] == "var" and not ast_vars(ar):
-                info.update(roots=[eval_num(ar)], iso=True,
-                            rhs=right.replace(" ", "").lstrip("+"))
+                info.update(iso=True, rhs=right.replace(" ", "").lstrip("+"),
+                            **Sol._surd_value(ar))
             elif ar[0] == "var" and not ast_vars(al):
-                info.update(roots=[eval_num(al)], iso=True,
-                            rhs=left.replace(" ", "").lstrip("+"))
+                info.update(iso=True, rhs=left.replace(" ", "").lstrip("+"),
+                            **Sol._surd_value(al))
             else:
                 raise NotSupported("With square roots, write the answer as "
                                    "x = ...")
         return info
+
+    @staticmethod
+    def _surd_value(node):
+        """roots / croots of a number with square roots (sqrt of a negative -> complex)."""
+        z = eval_complex(node)
+        if abs(z.imag) <= 1e-12:
+            return {"roots": [eval_num(node)], "croots": [complex(eval_num(node))]}
+        return {"roots": [], "croots": [z]}
+
+    @staticmethod
+    def _complex_clause(variant, left, right, al, ar, vs):
+        """'x = 2 + 3i', 'x = -i', 'x = (1 ± sqrt(3)i)/2': i is the imaginary unit
+        when it sits beside one other variable, alone on its side."""
+        if IMAG not in vs or len(vs) != 2:
+            return None
+        if al[0] == "var" and al[1] != IMAG and IMAG not in ast_vars(al) and \
+                ast_vars(ar) == {IMAG}:
+            v, other, text = al[1], ar, right
+        elif ar[0] == "var" and ar[1] != IMAG and ast_vars(al) == {IMAG}:
+            v, other, text = ar[1], al, left
+        else:
+            raise MathError("With i, write each solution as x = a + bi.")
+        z = eval_complex(other)
+        simple = False
+        try:                                  # a + bi with plain numbers is simplest
+            pi = to_poly(other)
+            simple = pi.degree() <= 1 and is_simplified(other)
+        except NotSupported:
+            pass
+        return {"text": variant, "vars": {v}, "iso": True, "simple": simple,
+                "rhs": text.replace(" ", "").lstrip("+"), "roots":
+                [z.real] if abs(z.imag) <= 1e-12 else [], "croots": [z]}
 
     def variables(self):
         return sorted(self.vars)
@@ -668,7 +818,7 @@ class Sol:
         if self.nosol:
             return "no real solutions"
         want = {c.replace(" ", "") for c in canon}
-        if len(self.clauses) != len(self.roots):
+        if len(self.clauses) != len(self.croots):
             return ""
         for c in self.clauses:
             if not c["iso"] or not (c["simple"] or c["rhs"] in want):
@@ -693,6 +843,18 @@ def line_roots(line):
     return poly_roots(line.P)
 
 
+def line_croots(line):
+    if line.kind == "solset":
+        if line.nosol:
+            raise NotSupported("Start from the equation to find complex solutions.")
+        return line.croots
+    vs = line.variables()
+    if len(vs) != 1:
+        raise NotSupported("I can only compare solutions of one-variable "
+                           "equations.")
+    return poly_croots(line.P)
+
+
 def canon_for(line):
     """How the final answer must be spelled when it has a square root
     ((combined, plus, minus) texts), else ()."""
@@ -700,7 +862,10 @@ def canon_for(line):
         return ()
     v = line.variables()[0]
     P = line.P
-    info = quad_roots_exact(P.coef(((v, 2),)), P.coef(((v, 1),)), P.coef(()))
+    a, b, c = P.coef(((v, 2),)), P.coef(((v, 1),)), P.coef(())
+    info = quad_roots_exact(a, b, c)
+    if info[0] == "none":                     # only used when complex answers are on
+        return complex_texts(*complex_roots_exact(a, b, c))
     return surd_texts(*info[1:]) if info[0] == "surd" else ()
 
 
@@ -878,7 +1043,14 @@ def _zero_product(line):
                       "of its factors is 0.")
 
 
-def _square_root_move(v, k):
+def _square_root_move(v, k, cplx=False):
+    if k < 0 and cplx:
+        P, S, m, Dn = complex_roots_exact(Fraction(1), Fraction(0), -k)
+        return Move("square root", "A negative number has imaginary square roots.",
+                    f"sqrt(-n) = i*sqrt(n), and there are still two signs.",
+                    f"{v} = {complex_texts(P, S, m, Dn)[0]}",
+                    "Took the square root of both sides: sqrt of a negative number "
+                    "is i times the square root of its size.")
     if k < 0:
         return Move("no real", "Can a square ever be negative?",
                     "No - so there is no real solution.", "no real solutions",
@@ -908,7 +1080,7 @@ def _par(n):
     return str(int(n)) if n.denominator == 1 and n >= 0 else f"({fmt_num(n)})"
 
 
-def _quad_move(line, canon):
+def _quad_move(line, canon, cplx=False):
     v = line.variables()[0]
     x1, x2 = ((v, 1),), ((v, 2),)
     zp = _zero_product(line)
@@ -921,7 +1093,7 @@ def _quad_move(line, canon):
                     f"{fmt(L)} = {fmt(R)}",
                     "Expanded the brackets and combined like terms.")
     if L == Poly({x2: Fraction(1)}) and R.is_const():
-        return _square_root_move(v, R.value())
+        return _square_root_move(v, R.value(), cplx)
     if not R.is_zero():
         return Move("standard form",
                     "Bring everything to one side so the other side is 0.",
@@ -943,6 +1115,14 @@ def _quad_move(line, canon):
                     f"Move the number to the other side{by}.",
                     f"{v}^2 = {fmt_num(k)}", f"Got {v}^2 on its own.")
     info = quad_roots_exact(a, b, c)
+    if info[0] == "none" and cplx:
+        text = (f"{v} = (-{_par(b)} ± sqrt({_par(b)}^2 - 4*{_par(a)}*{_par(c)}))"
+                f" / (2*{_par(a)})")
+        return Move("quadratic formula",
+                    f"Use the quadratic formula {v} = (-b ± sqrt(b^2 - 4ac)) / 2a.",
+                    f"Here a = {fmt_num(a)}, b = {fmt_num(b)}, c = {fmt_num(c)}; the "
+                    "discriminant is negative, so the roots use i.",
+                    text, "Substituted a, b and c into the quadratic formula.")
     if info[0] == "none":
         d = fmt_num(b * b - 4 * a * c)
         return Move("discriminant", "Check the discriminant b^2 - 4ac.",
@@ -996,9 +1176,10 @@ def _solset_move(line, canon):
                 "Solved each equation.")
 
 
-def next_move(line, canon=()):
+def next_move(line, canon=(), cplx=False):
     """The solver's next step from `line`, or None when finished / not
-    supported (check `solved(line)` and `can_solve(line)`)."""
+    supported (check `solved(line)` and `can_solve(line)`). cplx: give complex
+    answers instead of 'no real solutions'."""
     if line.kind == "solset":
         return _solset_move(line, canon)
     if solved(line, canon) or not can_solve(line):
@@ -1008,7 +1189,7 @@ def next_move(line, canon=()):
                     "Expand the brackets and combine like terms.",
                     fmt(line.P), "Expanded the brackets and combined like terms.")
     if line.P.degree() >= 2:
-        return _quad_move(line, canon)
+        return _quad_move(line, canon, cplx)
     L, R = line.L, line.R
     v = line.variables()[0]
     x = ((v, 1),)
@@ -1063,10 +1244,10 @@ def can_solve(line):
     return line.P.degree() <= 2
 
 
-def _walk(line, canon):
+def _walk(line, canon, cplx=False):
     steps = []
     for _ in range(30):
-        mv = next_move(line, canon)
+        mv = next_move(line, canon, cplx)
         if mv is None:
             break
         steps.append((mv.new_text, mv.why))
@@ -1116,6 +1297,8 @@ def name_any(a, b):
         return name_step(a, b)
     if b.nosol:
         return "concluded there are no real solutions"
+    if getattr(b, "has_complex", False) and a.kind == "solset":
+        return "simplified the complex solutions"
     if a.kind == "equation":
         if "±" in b.text or "sqrt" in b.text.lower():
             return ("took the square root of both sides" if _is_square_eq(a)
@@ -1164,7 +1347,8 @@ class Session:
     """One problem and the student's lines. Wrong lines are not kept: the
     student retries from the last good line."""
 
-    def __init__(self, problem):
+    def __init__(self, problem, complex_answers=False):
+        self.complex = bool(complex_answers)   # hints/solution give a + bi, not 'no real'
         self.first = parse_line(problem)
         if self.first.kind == "solset":
             raise MathError("Start with an equation or an expression.")
@@ -1219,6 +1403,14 @@ class Session:
         else:
             try:
                 cr, nr = line_roots(cur), line_roots(new)
+                if (getattr(new, "has_complex", False) or getattr(cur, "has_complex", False)) \
+                        and not getattr(new, "nosol", False):
+                    if not same_croots(line_croots(cur), line_croots(new)):
+                        self.wrong += 1
+                        return StepResult("wrong", "These complex solutions don't match "
+                                          "the line above - check the signs and the "
+                                          "number under the square root.")
+                    cr = nr                 # same solutions, real ones included
             except MathError as e:
                 return StepResult("info", str(e))
             same = same_roots(cr, nr)
@@ -1239,7 +1431,7 @@ class Session:
 
     def hint(self, level):
         """level 1: the idea, 2: the action, 3: the next line."""
-        mv = next_move(self.current, self.canon)
+        mv = next_move(self.current, self.canon, self.complex)
         if mv is None:
             out = solved(self.current, self.canon)
             if out:
@@ -1255,7 +1447,7 @@ class Session:
         return mv.new_text
 
     def solution_from_here(self):
-        out, _end = _walk(self.current, self.canon)
+        out, _end = _walk(self.current, self.canon, self.complex)
         self.revealed += 1 if out else 0
         return out
 

@@ -18,7 +18,7 @@ from core.keyboard_inset import KeyboardLift
 from screens.scaffold import ToolScreen
 
 GOOD, BAD, NOTE = "7fdc94", "ff8a80", "9fb0c8"
-KEYS = ("x", "^", "/", "(", ")", "=", "+", "-", "\u00b1", "sqrt", "or")
+KEYS = ("x", "^", "/", "(", ")", "=", "+", "-", "\u00b1", "sqrt", "i", "or")
 
 
 class MathStepsScreen(ToolScreen):
@@ -48,8 +48,12 @@ class MathStepsScreen(ToolScreen):
                              font_size=sp(12), size_hint_x=0.4)
         new_ex = Button(text="Give me an example to solve", font_size=sp(12))
         new_ex.bind(on_release=lambda *a: self.practice())
+        self.complex_btn = Button(text="Real only", font_size=sp(11), size_hint_x=0.32)
+        self.complex_btn.bind(on_release=lambda *a: self.set_complex(not self.complex))
+        self.complex = False                   # answers like x = -1 ± 2i
         prac.add_widget(self.level)
         prac.add_widget(new_ex)
+        prac.add_widget(self.complex_btn)
         root.add_widget(prac)
         self._prac = prac
 
@@ -256,6 +260,18 @@ class MathStepsScreen(ToolScreen):
             Clock.schedule_once(lambda dt: setattr(self.step_in, "focus", True), 0.1)
 
     # ── actions ───────────────────────────────────────────────────────────
+    def set_complex(self, on):
+        """Complex answers: hints and the solution give x = a ± bi where real-only
+        says 'no real solutions'. Both answers are always accepted when you write them."""
+        self.complex = bool(on)
+        self.complex_btn.text = "Complex (i)" if on else "Real only"
+        self.complex_btn.background_color = theme.ACCENT if on else (1, 1, 1, 1)
+        if self.session:
+            self.session.complex = self.complex
+        self._say("Complex answers on: i is the square root of -1, e.g. x = -1 ± 2i."
+                  if on else "Real answers only: a negative discriminant means "
+                  "'no real solutions'.", NOTE)
+
     def practice(self, *a):
         """A made-up problem at the chosen level: you solve it line by line."""
         self.problem_in.text = ms.generate(self.level.text)
@@ -264,7 +280,7 @@ class MathStepsScreen(ToolScreen):
     def start(self, *a):
         text = self.problem_in.text.strip()
         try:
-            self.session = ms.Session(text)
+            self.session = ms.Session(text, complex_answers=self.complex)
         except ms.NotSupported as e:
             self._say(str(e), BAD)
             return
