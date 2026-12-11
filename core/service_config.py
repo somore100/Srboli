@@ -18,7 +18,7 @@ FEATURES = {
     "folder_watch": ("File Rules folder watcher",
                      "Apply your saved File Rules sorting rules to the watched "
                      "folder automatically."),
-    "cover": ("Cover / Privacy Boxes",
+    "cover": ("Privacy Cover",
               "Keep the privacy boxes and hotkeys running (also needs "
               "'run with the service' ticked inside Cover)."),
 }

@@ -319,7 +319,7 @@ class QuickSwitcherScreen(Screen):
         # ── header ────────────────────────────────────────────────────────
         hdr = BoxLayout(size_hint_y=None, height=dp(38), spacing=dp(8))
         hdr.add_widget(Label(
-            text="Quick Switcher", font_size=sp(17), bold=True,
+            text="Global Hotkeys", font_size=sp(17), bold=True,
             size_hint_x=0.5))
         self._enable_btn = ToggleButton(
             text="Enabled" if self._enabled else "Disabled",

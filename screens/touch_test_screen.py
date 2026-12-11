@@ -114,7 +114,7 @@ class TouchTestScreen(Screen):
 
         back = Button(text="< Back", size_hint_y=None, height=dp(44))
         back.bind(on_release=lambda *a: setattr(
-            self.manager, "current", "dashboard"))
+            self.manager, "current", getattr(self, "back_to", "dashboard")))
         root.add_widget(back)
         self.add_widget(root)
 

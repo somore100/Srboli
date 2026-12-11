@@ -20,13 +20,13 @@ from core import dashboard_core as dash
 from core import theme
 from core import tap_slop
 from core.toast import toast
-from screens.registry import ALIASES, GROUPS, LABELS
+from screens.registry import ALIASES, DESCRIPTIONS, GROUPS, LABELS
 from screens.settings_screen import (effective_menu_order, load_settings,
                                      update_dashboard_state)
 
 LONG_PRESS = 0.6
 SLOP = dp(10)
-TILE_H = dp(52)
+TILE_H = dp(58)
 GAP = dp(5)
 
 
@@ -81,6 +81,7 @@ class Dashboard(Screen):
         super().__init__(**kw)
         self._open_route = open_route
         self._version = version
+        self._show_desc = load_settings().get("tile_descriptions", True)
         if load_settings().get("start_collapsed"):
             update_dashboard_state(collapsed=dash.all_group_keys(GROUPS))
         self._build()
@@ -153,7 +154,25 @@ class Dashboard(Screen):
         btn = ToolButton(route, self._goto, self._toggle_pin, text=text,
                          size_hint_y=None, height=TILE_H, font_size=sp(font_size),
                          shorten=True, shorten_from="right")
-        btn.bind(size=lambda w, v: setattr(w, "text_size", (v[0] - dp(8), None)))
+        desc = DESCRIPTIONS.get(route, "") if self._show_desc else ""
+        if not desc:
+            btn.bind(size=lambda w, v: setattr(w, "text_size", (v[0] - dp(8), None)))
+            return btn
+        # name in the upper part, a short "what is it for" line under it
+        btn.halign, btn.valign = "center", "top"
+        btn.bind(size=lambda w, v: setattr(w, "text_size", (v[0] - dp(8), v[1] - dp(10))))
+        sub = Label(text=desc, font_size=sp(10), color=theme.MUTED, halign="center",
+                    valign="middle", shorten=True, shorten_from="right",
+                    size_hint=(None, None))
+        btn.desc_label = sub
+
+        def place(*a):
+            sub.size = (btn.width - dp(8), dp(18))
+            sub.text_size = sub.size
+            sub.pos = (btn.x + dp(4), btn.y + dp(5))
+        btn.bind(pos=place, size=place)
+        btn.add_widget(sub)
+        place()
         return btn
 
     def _tiles(self, items, cols, font_size=14, pinned=()):
@@ -245,7 +264,8 @@ class Dashboard(Screen):
         self._open_route(route)
 
     def _signature(self):
-        return (tuple(effective_menu_order()), app_data.get_data_dir())
+        self._show_desc = load_settings().get("tile_descriptions", True)
+        return (tuple(effective_menu_order()), app_data.get_data_dir(), self._show_desc)
 
     def on_pre_enter(self, *a):
         # (pre_enter: refresh BEFORE the first frame, otherwise Back shows the

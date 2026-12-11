@@ -1146,4 +1146,4 @@ class OverlaySandboxScreen(Screen):
 
     def _leave(self):
         if self.manager:
-            self.manager.current = "dashboard"
+            self.manager.current = getattr(self, "back_to", "dashboard")

@@ -35,7 +35,7 @@ class ScriptModeScreen(Screen):
         root = BoxLayout(orientation="vertical", padding=8, spacing=5)
 
         root.add_widget(Label(
-            text="Script / Teleprompter Mode",
+            text="Teleprompter & Chunk Copy",
             size_hint_y=None, height=dp(30), font_size=sp(17), bold=True))
         root.add_widget(Label(
             text="Paste your full text, split it into chunks.\n"

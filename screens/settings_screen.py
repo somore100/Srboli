@@ -13,6 +13,7 @@
 #     "rounded": bool,                     # rounded buttons (default True)
 #     "theme": "dark" | "blue" | "light",   # colour preset, applied at startup
 #     "show_recent": bool,                 # show the Dashboard "Recent" row (default True)
+#     "tile_descriptions": bool,           # a short line under each Dashboard tile (default True)
 #     "start_collapsed": bool,             # every Dashboard section starts folded (default False)
 #     "group_overrides": {route: section key},  # tools moved to another Dashboard section
 #     "recent":     [route, ...],          # last used tools (Dashboard "Recent" row)
@@ -102,6 +103,7 @@ def load_settings():
     data["advanced_logging"] = bool(data.get("advanced_logging", False))
     data["show_recent"] = bool(data.get("show_recent", True))
     data["start_collapsed"] = bool(data.get("start_collapsed", False))
+    data["tile_descriptions"] = bool(data.get("tile_descriptions", True))
     data["group_overrides"] = dash.clean_overrides(
         data.get("group_overrides"), known, dash.all_group_keys(GROUPS))
     data["recent"], data["collapsed"] = dash.clean_state(
@@ -338,6 +340,9 @@ class SettingsScreen(Screen):
         self._fold_cb = check("Start with every category folded (tap one to open it)",
                               self._cfg.get("start_collapsed", False),
                               self._toggle_start_collapsed)
+        self._desc_cb = check("Show a short description under each tool",
+                              self._cfg.get("tile_descriptions", True),
+                              self._toggle_descriptions)
         content.add_widget(wrapped(
             "Tap a tool to select it, then move it up or down inside its "
             "section. Hidden tools stay reachable through Quick Switcher.",
@@ -439,6 +444,8 @@ class SettingsScreen(Screen):
         action("Leave feedback", open_feedback, 42)
         action("Touch Test (are my taps arriving twice?)",
                self._open_touch_test, 42)
+        action("Overlay Sandbox (experimental floating tools)",
+               self._open_overlay_sandbox, 42)
         self._adv_cb = check(
             "Advanced logging: write what the app receives (touches, clicks, "
             "keys; typed letters are not recorded) and what it does to a log "
@@ -530,6 +537,12 @@ class SettingsScreen(Screen):
         save_settings(self._cfg)
         self._refresh_list()
         self._status.text = f"Moved: {LABELS.get(self._selected, self._selected)}"
+
+    def _toggle_descriptions(self, inst, active):
+        self._cfg["tile_descriptions"] = active
+        save_settings(self._cfg)
+        self._status.text = ("Tools show a short description." if active
+                             else "Tools show their name only.")
 
     def _toggle_start_collapsed(self, inst, active):
         self._cfg["start_collapsed"] = active
@@ -797,10 +810,20 @@ class SettingsScreen(Screen):
         threading.Thread(target=worker, daemon=True).start()
 
     def _open_touch_test(self, *a):
-        if not self.manager.has_screen("touch_test"):
-            from screens.touch_test_screen import TouchTestScreen
-            self.manager.add_widget(TouchTestScreen(name="touch_test"))
-        self.manager.current = "touch_test"
+        self._open_extra("touch_test", "screens.touch_test_screen", "TouchTestScreen")
+
+    def _open_overlay_sandbox(self, *a):
+        self._open_extra("overlay_sandbox", "screens.overlay_sandbox_screen",
+                         "OverlaySandboxScreen")
+
+    def _open_extra(self, route, module, cls):
+        """Diagnostics / experiments that live in Settings, not on the Dashboard."""
+        if not self.manager.has_screen(route):
+            import importlib
+            scr = getattr(importlib.import_module(module), cls)(name=route)
+            scr.back_to = "settings"
+            self.manager.add_widget(scr)
+        self.manager.current = route
 
     def _open_service_features(self, *a):
         import core.service_config as svc_cfg

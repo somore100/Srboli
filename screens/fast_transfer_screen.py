@@ -77,7 +77,7 @@ class FastTransferScreen(Screen):
         self._error_lines = []
 
         root = BoxLayout(orientation="vertical", padding=dp(8), spacing=dp(6))
-        root.add_widget(Label(text="[b]Fast File Transfer[/b] (parallel/batched)",
+        root.add_widget(Label(text="[b]Fast Copy[/b] (parallel/batched)",
                               markup=True, font_size=sp(18), size_hint_y=None,
                               height=dp(30)))
 

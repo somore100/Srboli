@@ -40,8 +40,8 @@ d = Dashboard(name="dashboard")
 d.manager = MagicMock()
 assert Window.width >= 700   # tests assume a desktop-sized window
 heads = [w.text for w in reversed(d._grid.children) if isinstance(w, Button) and w.text.startswith("[")]
-assert heads[0].startswith("[-]  Writing  (6)") and len(heads) == 6, heads
-L = [t for t in tool_labels(d) if not t[:2] in ("R:", "P:")]; assert len(L) == 46, len(L)
+assert heads[0].startswith("[-]  Writing and AI  (6)") and len(heads) == 7, heads
+L = [t for t in tool_labels(d) if not t[:2] in ("R:", "P:")]; assert len(L) == 44, len(L)
 
 
 # using a tool puts it in Recent after coming back
@@ -64,7 +64,7 @@ print("recent switch OK")
 # collapse a section: its tools disappear, header flips, state survives a new Dashboard
 d._toggle_section("fun")
 heads = [w.text for w in reversed(d._grid.children) if isinstance(w, Button) and w.text.startswith("[")]
-assert [h for h in heads if "Fun" in h] == ["[+]  Fun  (4)"], heads
+assert [h for h in heads if "Fun" in h] == ["[+]  Fun  (5)"], heads
 assert "Minesweeper" not in tool_labels(d)
 d2 = Dashboard(name="d2"); d2.manager = MagicMock()
 assert "Minesweeper" not in tool_labels(d2) and "R:Chess" in tool_labels(d2)
@@ -115,9 +115,9 @@ print("settings move within section OK")
 # pins: toggled, remembered, shown first, survive a stale Settings save
 d3 = Dashboard(name="d3"); d3.manager = MagicMock()
 d3._toggle_pin("minesweeper"); d3._toggle_pin("learn")
-assert tool_labels(d3)[:2] == ["P:Minesweeper", "P:Learn (AI courses)"], tool_labels(d3)[:3]
+assert tool_labels(d3)[:2] == ["P:Minesweeper", "P:Learn"], tool_labels(d3)[:3]
 d3._toggle_pin("minesweeper")
-assert tool_labels(d3)[0] == "P:Learn (AI courses)" and st.load_settings()["pinned"] == ["learn"]
+assert tool_labels(d3)[0] == "P:Learn" and st.load_settings()["pinned"] == ["learn"]
 stale = st.load_settings(); stale["pinned"] = []; st.save_settings(stale)
 assert st.load_settings()["pinned"] == ["learn"]
 print("pins OK")
@@ -167,7 +167,7 @@ cfg_ = st.load_settings(); cfg_["collapsed"] = []; st.save_settings(cfg_)
 st.update_dashboard_state(collapsed=[])
 d4 = Dashboard(name="d4"); d4.manager = MagicMock()
 heads = [w.text for w in reversed(d4._grid.children) if isinstance(w, Button) and w.text.startswith("[")]
-assert any("Writing  (7)" in h for h in heads) and any("Fun  (3)" in h for h in heads), heads
+assert any("Writing and AI  (7)" in h for h in heads) and any("Fun  (4)" in h for h in heads), heads
 cfg_ = st.load_settings(); cfg_["group_overrides"] = {}; cfg_["start_collapsed"] = True; st.save_settings(cfg_)
 d5 = Dashboard(name="d5"); d5.manager = MagicMock()
 heads = [w.text for w in reversed(d5._grid.children) if isinstance(w, Button) and w.text.startswith("[")]
@@ -188,3 +188,19 @@ ssc._toggle_start_collapsed(None, True); assert st.load_settings()["start_collap
 ssc._toggle_start_collapsed(None, False)
 ssc._cfg["group_overrides"] = {"chess": "files"}; ssc._reset_defaults(); assert st.load_settings()["group_overrides"] == {}
 print("categories OK")
+
+# ---- a short description under each tile (Settings can turn it off) ----------------------
+from screens.registry import DESCRIPTIONS
+assert set(DESCRIPTIONS) == set(LABELS), set(LABELS) ^ set(DESCRIPTIONS)
+assert all(0 < len(t) <= 40 for t in DESCRIPTIONS.values())
+cfg_ = st.load_settings(); cfg_["collapsed"] = []; cfg_["start_collapsed"] = False
+cfg_["tile_descriptions"] = True; st.save_settings(cfg_); st.update_dashboard_state(collapsed=[])
+d5 = Dashboard(name="d5"); d5.manager = MagicMock()
+tl = [w for w in d5.walk() if isinstance(w, ToolButton)]
+assert tl and all(getattr(t, "desc_label", None) is not None for t in tl)
+assert any(t.desc_label.text == DESCRIPTIONS["minesweeper"] for t in tl)
+cfg_["tile_descriptions"] = False; st.save_settings(cfg_)
+d6 = Dashboard(name="d6"); d6.manager = MagicMock()
+assert not any(getattr(t, "desc_label", None) for t in d6.walk() if isinstance(t, ToolButton))
+cfg_["tile_descriptions"] = True; st.save_settings(cfg_)
+print("descriptions OK")
