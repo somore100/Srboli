@@ -22,7 +22,7 @@ from core.json_repair import loads_tolerant
 
 LEARN_DIR = "learn"
 PROGRESS_FILE = "progress.json"
-ITEM_TYPES = ("choice", "multi", "type", "tf", "info", "order")
+ITEM_TYPES = ("choice", "multi", "type", "tf", "info", "order", "match")
 XP_PER_CORRECT = 10
 XP_LESSON_BONUS = 20
 
@@ -53,7 +53,9 @@ commentary) in exactly this shape:
             {{"type": "type", "q": "What does print(2+3) show?",
               "answer": ["5"], "explain": "..."}},
             {{"type": "order", "q": "Put the words in order: our brothers and sisters",
-              "answer": ["nasi", "bratje", "in", "sestre"], "extra": ["jezik"], "explain": "..."}}
+              "answer": ["nasi", "bratje", "in", "sestre"], "extra": ["jezik"], "explain": "..."}},
+            {{"type": "match", "q": "Match each word to its meaning",
+              "pairs": [["dog", "pes"], ["cat", "macka"], ["bird", "ptic"]], "explain": "..."}}
           ]
         }}
       ]
@@ -65,7 +67,8 @@ Rules: "answer" for choice is the 0-based index of the right option; for multi
 a list of indexes; for tf true/false; for type a list of accepted answers
 (short, lowercase-insensitive); for order a list of words in the correct order
 ("extra" is an optional list of wrong words to mix in; use order for translations and
-word or step sequences). Every lesson needs an "intro" and 4-8 items
+word or step sequences); for match 2-6 "pairs" [left, right] (terms and meanings,
+words and translations, causes and effects - every left and right different). Every lesson needs an "intro" and 4-8 items
 with at least 3 questions. Never write a wall of text: explain in short bullet
 lines, and alternate "info" items with questions so no more than 4 lines are
 shown before a question. Keep every option under about 60 characters. {size_rule}
@@ -157,12 +160,13 @@ commentary):
         {{"type": "multi", "q": "Pick all", "options": ["A", "B", "C"], "answer": [0, 2], "explain": "..."}},
         {{"type": "tf", "q": "Statement.", "answer": true, "explain": "..."}},
         {{"type": "type", "q": "Short answer?", "answer": ["x"], "explain": "..."}},
-        {{"type": "order", "q": "Put the steps in order", "answer": ["first", "then", "last"], "extra": [], "explain": "..."}}
+        {{"type": "order", "q": "Put the steps in order", "answer": ["first", "then", "last"], "extra": [], "explain": "..."}},
+        {{"type": "match", "q": "Match the pairs", "pairs": [["term", "meaning"], ["term 2", "meaning 2"]], "explain": "..."}}
       ]}}
   ]}}
 ]}}
 Rules: choice "answer" is the 0-based option index; multi a list of indexes; tf true/false;
-type a list of short accepted answers. Each lesson has 4-8 items with at least 3 questions.
+type a list of short accepted answers; match 2-6 [left, right] pairs. Each lesson has 4-8 items with at least 3 questions.
 Never write a wall of text; keep every option under about 60 characters. Every "explain"
 says why the right answer is right and why the tempting wrong answer is wrong.
 """
@@ -262,6 +266,35 @@ def word_bank(item, rng=None):
     return words
 
 
+def _pairs(raw):
+    """[[left, right], ...] from a list of pairs / {"left": .., "right": ..} objects / a dict."""
+    if isinstance(raw, dict):
+        raw = list(raw.items())
+    out = []
+    for p in raw if isinstance(raw, list) else []:
+        if isinstance(p, dict):
+            p = (p.get("left", p.get("a")), p.get("right", p.get("b")))
+        if isinstance(p, (list, tuple)) and len(p) == 2:
+            a, b = (_s(str(x)) if isinstance(x, (str, int, float)) and not isinstance(x, bool)
+                    else "" for x in p)
+            if a and b:
+                out.append([a, b])
+    return out
+
+
+def match_rights(item, rng=None):
+    """The right-hand column of a match item, shuffled (never left in the answer order)."""
+    import random
+    rng = rng or random
+    rights = [b for _a, b in item["pairs"]]
+    out = list(rights)
+    for _ in range(10):
+        rng.shuffle(out)
+        if out != rights:
+            break
+    return out
+
+
 def _norm_item(it, where, errors):
     if not isinstance(it, dict):
         errors.append(f"{where}: item is not an object")
@@ -327,6 +360,17 @@ def _norm_item(it, where, errors):
             if len(w) >= 2 and w != ans:
                 alts.append(w)
         out.update(answer=ans, extra=extra, alts=alts)
+    elif t == "match":
+        pairs = _pairs(it.get("pairs") if it.get("pairs") is not None else it.get("answer"))
+        if not (2 <= len(pairs) <= 8):
+            errors.append(f"{where}: a match item needs 2-8 pairs [left, right]")
+            return None
+        lefts = [_norm_text(a) for a, _b in pairs]
+        rights = [_norm_text(b) for _a, b in pairs]
+        if len(set(lefts)) != len(lefts) or len(set(rights)) != len(rights):
+            errors.append(f"{where}: every left and every right in a match item must differ")
+            return None
+        out["pairs"] = pairs
     else:  # type
         ans = it.get("answer")
         if isinstance(ans, (str, int, float)) and not isinstance(ans, bool):
@@ -419,6 +463,11 @@ def check_answer(item, given):
     if t == "type":
         g = _norm_text(given or "")
         return bool(g) and any(g == _norm_text(a) for a in item["answer"])
+    if t == "match":
+        g = list(given or [])
+        want = [b for _a, b in item["pairs"]]
+        return len(g) == len(want) and all(
+            x is not None and _norm_text(x) == _norm_text(w) for x, w in zip(g, want))
     return True
 
 
@@ -434,6 +483,8 @@ def answer_text(item):
         return " / ".join(item["answer"])
     if t == "order":
         return " ".join(item["answer"])
+    if t == "match":
+        return "; ".join(f"{a} = {b}" for a, b in item["pairs"])
     return ""
 
 
@@ -443,7 +494,8 @@ def how_to_answer(item):
             "multi": "More than one option can be right - tap every one that applies.",
             "tf": "Decide if the statement is true or false.",
             "type": "Type the answer in the box (capitals and spaces do not matter).",
-            "order": "Tap the words below in the right order to build the answer."
+            "order": "Tap the words below in the right order to build the answer.",
+            "match": "Tap one on the left, then its partner on the right. Tap a pair to undo it."
             }.get(item.get("type"), "")
 
 
@@ -460,6 +512,9 @@ def hint_text(item, level=1):
         return f"It starts with \"{a[:max(2, len(a) // 3)]}...\" ({len(a)} letters)."
     if t == "order":
         return f"The first word is \"{item['answer'][0]}\"."
+    if t == "match":
+        a, b = item["pairs"][min(max(level, 1), len(item["pairs"])) - 1]
+        return f"\"{a}\" goes with \"{b}\"."
     if t == "multi":
         return f"{len(item['answer'])} of the options are right."
     if t == "tf":
@@ -768,6 +823,9 @@ def given_text(item, given):
             return "True" if given else "False"
         if t == "order":
             return " ".join(given or []) or "(nothing)"
+        if t == "match":
+            return "; ".join(f"{a} = {g if g is not None else '?'}"
+                             for (a, _b), g in zip(item["pairs"], given or [])) or "(nothing)"
     except (IndexError, TypeError):
         return "(nothing)"
     return str(given or "").strip() or "(nothing)"
@@ -841,7 +899,8 @@ commentary):
   {{"type": "tf", "q": "...", "answer": true, "explain": "..."}},
   {{"type": "type", "q": "...", "answer": ["accepted answer"], "explain": "..."}},
   {{"type": "order", "q": "Put in order: ...", "answer": ["w1", "w2", "w3"], "extra": ["wrong"], "explain": "..."}},
-  {{"type": "multi", "q": "...", "options": ["A", "B", "C"], "answer": [0, 2], "explain": "..."}}
+  {{"type": "multi", "q": "...", "options": ["A", "B", "C"], "answer": [0, 2], "explain": "..."}},
+  {{"type": "match", "q": "Match ...", "pairs": [["a", "1"], ["b", "2"]], "explain": "..."}}
 ]}}
 "answer" for choice is the 0-based option index; for multi a list of indexes; for tf
 true/false; for type a list of short accepted answers. Every "explain" says why the

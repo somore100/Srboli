@@ -39,6 +39,60 @@ def _wrap_label(text, font_size=15, **kw):
     return lb
 
 
+# a colour per kind of question (the small chip above it)
+TYPE_CHIP = {"choice": ("One answer", (0.30, 0.50, 0.85, 1)),
+             "multi": ("Pick all that apply", (0.55, 0.40, 0.80, 1)),
+             "tf": ("True or false", (0.20, 0.60, 0.60, 1)),
+             "type": ("Type it", (0.75, 0.50, 0.20, 1)),
+             "order": ("Build it", (0.35, 0.60, 0.30, 1)),
+             "match": ("Match the pairs", (0.75, 0.35, 0.50, 1))}
+
+
+def _tinted(widget, rgba_fn, radius=8):
+    """Paint a rounded panel behind `widget`; rgba_fn() gives its colour (alpha 0 = none)."""
+    from kivy.graphics import Color, RoundedRectangle
+    with widget.canvas.before:
+        c = Color(0, 0, 0, 0)
+        r = RoundedRectangle(radius=[dp(radius)])
+
+    def upd(*a):
+        c.rgba = rgba_fn()
+        r.pos, r.size = widget.pos, widget.size
+    widget.bind(pos=upd, size=upd)
+    return upd
+
+
+def _feedback_label():
+    """The answer feedback: its text colour also tints a soft panel behind it
+    (green when right, red when wrong, amber for hints)."""
+    lb = _wrap_label("", 15, padding=(dp(10), dp(8)))
+    upd = _tinted(lb, lambda: (lb.color[0], lb.color[1], lb.color[2], 0.14 if lb.text else 0))
+    lb.bind(text=upd, color=upd)
+    return lb
+
+
+class ProgressStrip(Widget):
+    """A thin rounded progress bar: done part in green, the rest dark."""
+
+    def __init__(self, value=0, max=1, **kw):
+        super().__init__(**kw)
+        from kivy.graphics import Color, RoundedRectangle
+        self.value, self.max = value, max
+        with self.canvas:
+            Color(0.22, 0.23, 0.27, 1)
+            self._bg = RoundedRectangle(radius=[dp(5)])
+            Color(*GOOD)
+            self._fg = RoundedRectangle(radius=[dp(5)])
+        self.bind(pos=self._upd, size=self._upd)
+
+    def _upd(self, *a):
+        h = dp(10)
+        y = self.center_y - h / 2
+        self._bg.pos, self._bg.size = (self.x, y), (self.width, h)
+        frac = 0 if not self.max else min(1.0, self.value / float(self.max))
+        self._fg.pos, self._fg.size = (self.x, y), (max(h if frac else 0, self.width * frac), h)
+
+
 class FlowLayout(Layout):
     """Children laid out left to right and wrapped onto new rows, like words in a paragraph.
     Its height grows to fit the rows (children keep their own size)."""
@@ -186,6 +240,13 @@ class LearnScreen(Screen):
         col = BoxLayout(orientation="vertical", size_hint_y=None,
                         spacing=dp(8), padding=(0, 0, 0, dp(8)))
         col.bind(minimum_height=col.setter("height"))
+
+        def top_if_short(*a):
+            # content shorter than the view used to sit at the BOTTOM of the screen
+            if col.height <= sv.height:
+                sv.scroll_y = 1
+        col.bind(height=top_if_short)
+        sv.bind(height=top_if_short, scroll_y=top_if_short)
         sv.add_widget(col)
         self._root.add_widget(sv)
         self._sv = sv
@@ -714,29 +775,44 @@ class LearnScreen(Screen):
             return self._finish_lesson()
         item = s["steps"][s["pos"]]
         self._clear()
-        les = {"title": s["title"]}
+        # compact top bar: X, progress, "3 / 12", and the lesson name in one slim block
         top = BoxLayout(size_hint_y=None, height=dp(30), spacing=dp(8))
         top.add_widget(_btn("X", self._quit_lesson, h=30, size_hint_x=None,
-                            width=dp(40)))
-        top.add_widget(ProgressBar(max=len(s["steps"]), value=s["pos"]))
+                            width=dp(36)))
+        self._progress = ProgressStrip(max=len(s["steps"]), value=s["pos"])
+        top.add_widget(self._progress)
+        top.add_widget(Label(text=f"{s['pos'] + 1} / {len(s['steps'])}", font_size=sp(12),
+                             color=(0.7, 0.7, 0.8, 1), size_hint_x=None, width=dp(54)))
         self._root.add_widget(top)
-        self._root.add_widget(_wrap_label(f"[b]{les['title']}[/b]", 14,
-                                          markup=True,
-                                          color=(0.7, 0.7, 0.8, 1)))
+        title = Label(text=s["title"], font_size=sp(12), color=(0.6, 0.62, 0.72, 1),
+                      size_hint_y=None, height=dp(16), halign="left", valign="middle",
+                      shorten=True, shorten_from="right")
+        title.bind(size=lambda w, v: setattr(w, "text_size", v))
+        self._root.add_widget(title)
         col = self._scroll()
         if item["type"] == "info":
-            col.add_widget(_wrap_label(item["text"], 16))
+            card = _wrap_label(item["text"], 16, padding=(dp(12), dp(10)))
+            _tinted(card, lambda: (0.25, 0.45, 0.80, 0.12))()
+            col.add_widget(card)
             self._root.add_widget(_btn("Continue", self._next_step, h=50,
                                        color=ACCENT))
             return
+        chip_text, chip_col = TYPE_CHIP.get(item["type"], ("Question", ACCENT))
+        if not item.get("_first"):
+            chip_text += "  -  again"
+        chip_row = BoxLayout(size_hint_y=None, height=dp(24))
+        chip = Label(text=chip_text, font_size=sp(11), bold=True, size_hint_x=None,
+                     color=(1, 1, 1, 1))
+        chip.bind(texture_size=lambda w, ts: setattr(w, "width", ts[0] + dp(18)))
+        _tinted(chip, lambda c=chip_col: c, radius=10)
+        chip_row.add_widget(chip)
+        chip_row.add_widget(Widget())
+        col.add_widget(chip_row)
         col.add_widget(_wrap_label(item["q"], 17))
         self._picked = set()
         self._opt_btns = []
         self._input = None
         if item["type"] in ("choice", "multi"):
-            if item["type"] == "multi":
-                col.add_widget(_wrap_label("(pick all that apply)", 12,
-                                           color=(0.7, 0.7, 0.7, 1)))
             for i, o in enumerate(item["options"]):
                 b = _choice_btn(o, lambda i=i: self._pick(item, i), color=BG_BTN)
                 self._opt_btns.append(b)
@@ -749,13 +825,15 @@ class LearnScreen(Screen):
                 col.add_widget(b)
         elif item["type"] == "order":
             self._build_order(col, item)
+        elif item["type"] == "match":
+            self._build_match(col, item)
         else:
             self._input = TextInput(hint_text="Your answer", multiline=False,
                                     size_hint_y=None, height=dp(44))
             self._lift.watch(self._input)    # the keyboard must not cover this box
             self._input.bind(on_text_validate=lambda *a: self._check(item))
             col.add_widget(self._input)
-        self._feedback = _wrap_label("", 15)
+        self._feedback = _feedback_label()
         col.add_widget(self._feedback)
         self._hints = 0
         self._crossed = set()
@@ -828,6 +906,68 @@ class LearnScreen(Screen):
             self._bank_flow.add_widget(b)
         col.add_widget(self._bank_flow)
 
+    # ---- matching pairs ('match' items): tap a left item, then its partner --------
+    PAIR_COLORS = [(0.30, 0.45, 0.75, 1), (0.55, 0.35, 0.70, 1), (0.20, 0.55, 0.55, 1),
+                   (0.70, 0.50, 0.20, 1), (0.60, 0.30, 0.45, 1), (0.35, 0.55, 0.30, 1),
+                   (0.45, 0.45, 0.60, 1), (0.65, 0.40, 0.35, 1)]
+
+    def _build_match(self, col, item):
+        self._m_left = [a for a, _b in item["pairs"]]
+        self._m_right = L.match_rights(item)
+        self._m_pairs = {}             # left index -> right index
+        self._m_sel = None             # ("L" | "R", index) waiting for a partner
+        self._m_lbtn, self._m_rbtn = [], []
+        grid = BoxLayout(size_hint_y=None, spacing=dp(10))
+        lcol = BoxLayout(orientation="vertical", spacing=dp(6), size_hint_y=None)
+        rcol = BoxLayout(orientation="vertical", spacing=dp(6), size_hint_y=None)
+        for side, words, btns, box in (("L", self._m_left, self._m_lbtn, lcol),
+                                       ("R", self._m_right, self._m_rbtn, rcol)):
+            for i, w in enumerate(words):
+                b = _choice_btn(w, lambda s=side, i=i: self._m_tap(s, i), color=BG_BTN)
+                btns.append(b)
+                box.add_widget(b)
+        for box in (lcol, rcol):
+            box.bind(minimum_height=box.setter("height"))
+            grid.add_widget(box)
+        lcol.bind(height=lambda *a: setattr(grid, "height", max(lcol.height, rcol.height)))
+        rcol.bind(height=lambda *a: setattr(grid, "height", max(lcol.height, rcol.height)))
+        col.add_widget(grid)
+
+    def _m_paint(self):
+        for btns in (self._m_lbtn, self._m_rbtn):
+            for b in btns:
+                b.background_color = BG_BTN
+        for n, (li, ri) in enumerate(sorted(self._m_pairs.items())):
+            c = self.PAIR_COLORS[n % len(self.PAIR_COLORS)]
+            self._m_lbtn[li].background_color = c
+            self._m_rbtn[ri].background_color = c
+        if self._m_sel:
+            side, i = self._m_sel
+            (self._m_lbtn if side == "L" else self._m_rbtn)[i].background_color = GOLD
+
+    def _m_tap(self, side, i):
+        if getattr(self, "_locked", False):
+            return
+        # tapping a paired item undoes its pair
+        if side == "L" and i in self._m_pairs:
+            del self._m_pairs[i]
+            self._m_sel = None
+        elif side == "R" and i in self._m_pairs.values():
+            del self._m_pairs[next(k for k, v in self._m_pairs.items() if v == i)]
+            self._m_sel = None
+        elif self._m_sel is None or self._m_sel[0] == side:
+            self._m_sel = (side, i)          # (re)pick on this side
+        else:
+            li, ri = (i, self._m_sel[1]) if side == "L" else (self._m_sel[1], i)
+            self._m_pairs[li] = ri
+            self._m_sel = None
+        self._m_paint()
+
+    def _match_given(self):
+        """The right-hand text paired with each left item (None if not paired yet)."""
+        return [self._m_right[self._m_pairs[i]] if i in self._m_pairs else None
+                for i in range(len(self._m_left))]
+
     def _order_words(self):
         return [self._bank[i] for i in self._order_idx]
 
@@ -871,6 +1011,12 @@ class LearnScreen(Screen):
             given = self._order_words()
             if not given:
                 return
+        elif t == "match":
+            given = self._match_given()
+            if any(g is None for g in given):
+                self._feedback.color = (0.95, 0.85, 0.5, 1)
+                self._feedback.text = "Match every item first."
+                return
         elif not self._picked:
             return
         elif t == "multi":
@@ -878,6 +1024,11 @@ class LearnScreen(Screen):
         else:
             given = next(iter(self._picked))
         ok = L.check_answer(item, given)
+        if t == "match":                 # show which pairs were right
+            for li, ri in self._m_pairs.items():
+                good = L._norm_text(self._m_right[ri]) == L._norm_text(item["pairs"][li][1])
+                for btn in (self._m_lbtn[li], self._m_rbtn[ri]):
+                    btn.background_color = GOOD if good else BAD
         s = self._les
         s["records"].append(L.make_record(item, given, ok, bool(item.get("_first"))))
         if ok and item.get("_first"):
