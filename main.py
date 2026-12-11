@@ -380,12 +380,6 @@ class SrboliApp(App):
 
     def on_stop(self):
         try:
-            sm = self.root if hasattr(self.root, "has_screen") else None
-            if sm is not None and sm.has_screen("music"):
-                sm.get_screen("music").shutdown()      # remove the media notification
-        except Exception as e:
-            print(f"music shutdown skipped: {e}")
-        try:
             from core import window_state
             window_state.save(Window, _ON_ANDROID)
         except Exception as e:

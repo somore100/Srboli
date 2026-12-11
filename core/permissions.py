@@ -35,7 +35,7 @@ def needed(route, on_android, has_storage, has_notify, asked):
 # only the tools that need it ask again (or stay limited).
 TOOLS = {
     "storage": "Gallery Sorter, Music, Backup, Sync, File Converter, File Inspector, "
-               "Fast Transfer, File Sorter",
+               "Fast Transfer, File Rules",
     "notify": "Reminders, Music (play / pause controls in the notification)",
 }
 TITLES = {"storage": "Files on the phone (all files access)",

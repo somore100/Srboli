@@ -20,3 +20,14 @@ assert rs.show_tab("dice") and rs.show_tab("history") and not rs.show_tab("nope"
 routes = [r for r, _m, _c in registry.SCREENS]
 assert "spin" not in routes and "wheel" in registry.ALIASES["random_tools"]
 print("wheel tab OK")
+# weights change the slice size, and the arrow's slice is the winner
+w.wheel.clear(); w._refresh_list()
+w._name_input.text = "Big"; w._weight_input.text = "3"; w._add_name()
+w._name_input.text = "Small"; w._weight_input.text = "1"; w._add_name()
+assert "75% chance" in w._list_grid.children[-1].children[-1].text
+w.wheel.rotation_angle = -100          # 100 deg is inside Big's slice (0-270)
+assert w.wheel.get_selected_index() == 0
+w.wheel.rotation_angle = -300
+assert w.wheel.get_selected_index() == 1
+w.wheel.size = (400, 300); w.wheel.pos = (0, 0); w.wheel.redraw()
+print("wheel weights OK")

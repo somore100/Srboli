@@ -492,7 +492,7 @@ class FileSorterScreen(Screen):
         self._stop_requested = False
 
         outer = BoxLayout(orientation="vertical", padding=8, spacing=6)
-        outer.add_widget(Label(text="[b]File Sorter[/b]", markup=True, font_size=sp(18),
+        outer.add_widget(Label(text="[b]File Rules[/b]  (sort + rename)", markup=True, font_size=sp(18),
                                size_hint_y=None, height=dp(30)))
         tabs = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(4))
         self._tab_btns = {}

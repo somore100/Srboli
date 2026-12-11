@@ -158,4 +158,26 @@ if m2.hint_cell:
 else:
     assert "No certain move" in s2.msg.text and s2.world.points == p0
 m2.stop_fx()
+# opened cells fade in, rippling out from the tap, instead of appearing at once
+d = ims.reveal_delays((0, 0), [(0, 0), (1, 0), (3, 4), (30, 40)])
+assert d[(0, 0)] == 0 and d[(1, 0)] < d[(3, 4)] < d[(30, 40)] <= ims.REVEAL_MAX + 1e-9, d
+assert ims.reveal_delays((0, 0), []) == {}
+assert ims.reveal_alpha(10.0, None) == 1 and ims.reveal_alpha(10.0, 10.5) == 0
+assert 0 < ims.reveal_alpha(10.1, 10.0) < 1 and ims.reveal_alpha(11.0, 10.0) == 1
+r = ims.InfiniteMinesPanel(); tick()
+mv = r.map; mv.size = (420, 640); mv.pos = (0, 0); mv.redraw()
+wr = r.world
+cand = [c for c in mv._visible_cells() if wr.view(*c) == im.HIDDEN
+        and not wr.is_mine(*c) and wr.number(*c) == 0]
+assert cand, "no empty hidden cell on screen"
+mv.act(mv.pos_of(*cand[0]), "dig")
+assert len(mv._reveal) > 1 and mv._reveal_ev is not None
+starts = sorted(set(round(t, 4) for t in mv._reveal.values()))
+assert len(starts) > 1                                  # not everything at the same moment
+mv.redraw()                                             # drawing mid-fade works
+for c in mv._reveal:
+    mv._reveal[c] -= 5                                  # pretend time has passed
+mv._reveal_tick(0)
+assert mv._reveal == {} and mv._reveal_ev is None
+r.on_leave()
 print("infinite mines screen OK")

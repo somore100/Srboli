@@ -151,6 +151,13 @@ def apply_android(Window, _bl=None):
     except Exception as _e:
         print(f'long-press patch skipped: {_e}')
 
+    # A focused box whose keyboard was closed with Back: tapping it brings the keyboard back.
+    try:
+        from core.keyboard_inset import install_reopen
+        install_reopen(_TextInput)
+    except Exception as _e:
+        print(f"keyboard reopen patch skipped: {_e}")
+
     # Any Spinner tapped while a TextInput has focus: drop focus first, so
     # the keyboard dismissal doesn't close the just-opened dropdown.
     try:

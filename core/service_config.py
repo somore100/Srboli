@@ -15,8 +15,8 @@ import app_data
 FEATURES = {
     "reminders": ("Reminders",
                   "Fire reminder notifications while Srboli is closed."),
-    "folder_watch": ("File Sorter folder watcher",
-                     "Apply your saved File Sorter rules to the watched "
+    "folder_watch": ("File Rules folder watcher",
+                     "Apply your saved File Rules sorting rules to the watched "
                      "folder automatically."),
     "cover": ("Cover / Privacy Boxes",
               "Keep the privacy boxes and hotkeys running (also needs "

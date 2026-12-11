@@ -130,3 +130,31 @@ class PopupLift:
             self._stop()
             return False
         return True
+
+
+# ── a focused box whose keyboard was closed ─────────────────────────────────────
+# On Android the Back button (or the keyboard's own "hide" key) closes the keyboard but
+# Kivy keeps the box focused. Tapping that box again then does nothing - Kivy only asks
+# for the keyboard when focus *changes* - so the search box looked dead after the first
+# use. Fix: a tap on a box that is focused while no keyboard is showing re-focuses it.
+def should_reopen(focused, tapped, ime_px):
+    return bool(focused and tapped and ime_px <= 0)
+
+
+def install_reopen(text_input_cls, ime=ime_height_px, clock=Clock):
+    """Patch TextInput.on_touch_down (Android only, called from core/kivy_patches)."""
+    orig = text_input_cls.on_touch_down
+
+    def on_touch_down(self, touch):
+        try:
+            tapped = not self.disabled and self.collide_point(*touch.pos)
+            if tapped and self.focus and should_reopen(True, True, ime()):
+                self.focus = False
+                clock.schedule_once(lambda dt: setattr(self, "focus", True), 0)
+                return True
+        except Exception:
+            pass
+        return orig(self, touch)
+
+    text_input_cls.on_touch_down = on_touch_down
+    return on_touch_down

@@ -22,6 +22,8 @@ from kivy.clock import Clock
 from kivy.animation import Animation
 from kivy.metrics import dp, sp
 
+from core import wheel_core as wc
+
 
 def _start_dir():
     """File-picker start folder: shared storage on Android ("~" is "/" there)."""
@@ -79,10 +81,12 @@ class WheelWidget(Widget):
         if not self.items:
             return
 
-        cx, cy = self.center_x, self.center_y
-        R  = min(self.width, self.height) * 0.42
+        # wheel + arrow are centred together, so the arrow never sits off the edge
+        arrow = dp(30)
+        cx, cy = self.center_x - arrow / 2, self.center_y
+        R  = max(dp(20), min((self.width - arrow) / 2 - dp(10), self.height / 2 - dp(4)))
         n  = len(self.items)
-        seg = 360.0 / n
+        sp_ = wc.spans([it["weight"] for it in self.items])   # slice size = weight
 
         with self.canvas:
             for i, item in enumerate(self.items):
@@ -99,18 +103,18 @@ class WheelWidget(Widget):
                 # kivy = 90 - math. Without this the colours spin the
                 # opposite way to the lines/labels and only line up when
                 # 90 deg is a multiple of the segment size.
-                start = self.rotation_angle + i * seg
+                start = self.rotation_angle + sp_[i][0]
                 Ellipse(
                     pos=(cx - R, cy - R),
                     size=(R * 2, R * 2),
-                    angle_start=90.0 - (start + seg),
+                    angle_start=90.0 - (start + sp_[i][1]),
                     angle_end=90.0 - start,
                 )
 
             # divider lines between segments
             Color(0, 0, 0, 0.35)
-            for i in range(n):
-                ang = math.radians(self.rotation_angle + i * seg)
+            for i in range(n if n > 1 else 0):
+                ang = math.radians(self.rotation_angle + sp_[i][0])
                 Line(points=[cx, cy,
                              cx + R * math.cos(ang),
                              cy + R * math.sin(ang)], width=1.2)
@@ -120,22 +124,30 @@ class WheelWidget(Widget):
             cap = R * 0.09
             Ellipse(pos=(cx - cap, cy - cap), size=(cap * 2, cap * 2))
 
-            # pointer > at RIGHT edge (0° in Kivy = 3 o'clock)
-            tip_x  = cx + R - 2
-            base_x = cx + R + 28
-            half   = 14
-            Color(1, 0.15, 0.15, 1)
-            Triangle(points=[base_x, cy,
-                             tip_x, cy - half,
-                             tip_x, cy + half])
-
             # outer ring
             Color(0.85, 0.85, 0.85, 0.4)
             Line(circle=(cx, cy, R), width=1.5)
 
+            # arrow at the RIGHT edge (0 deg = 3 o'clock), its point touching the
+            # wheel: the slice it points at is the winner
+            tip_x  = cx + R - dp(6)
+            base_x = cx + R + arrow - dp(2)
+            half   = dp(13)
+            Color(0, 0, 0, 0.5)
+            Triangle(points=[tip_x + dp(2), cy - dp(2),
+                             base_x + dp(2), cy + half - dp(2),
+                             base_x + dp(2), cy - half - dp(2)])
+            Color(1, 0.15, 0.15, 1)
+            Triangle(points=[tip_x, cy,
+                             base_x, cy + half,
+                             base_x, cy - half])
+
+
         # text labels placed as Kivy widgets (no canvas rotation needed)
         for i, item in enumerate(self.items):
-            mid_ang = math.radians(self.rotation_angle + i * seg + seg / 2)
+            if sp_[i][1] < 9:          # too thin for a name
+                continue
+            mid_ang = math.radians(self.rotation_angle + sp_[i][0] + sp_[i][1] / 2)
             lx = cx + (R * 0.62) * math.cos(mid_ang)
             ly = cy + (R * 0.62) * math.sin(mid_ang)
             name = item["name"]
@@ -163,11 +175,8 @@ class WheelWidget(Widget):
         """Which segment is under the pointer (0° / right side)?"""
         if not self.items:
             return None
-        n   = len(self.items)
-        seg = 360.0 / n
-        # pointer at 0°; undo rotation to find which segment is there
-        idx = int((-self.rotation_angle % 360) / seg) % n
-        return idx
+        return wc.index_at(self.rotation_angle,
+                           wc.spans([it["weight"] for it in self.items]))
 
 
 # ── Screen ────────────────────────────────────────────────────────────────────
@@ -207,7 +216,7 @@ class WheelPanel(BoxLayout):
                                   height=dp(92), spacing=5)
         self._name_input   = TextInput(hint_text="Name", multiline=False,
                                        size_hint_y=None, height=dp(42))
-        self._weight_input = TextInput(hint_text="Weight (1.0)",
+        self._weight_input = TextInput(hint_text="Weight (2 = double)",
                                        size_hint_x=0.3, multiline=False,
                                        input_filter="float")
         add_btn    = Button(text="Add",         size_hint_x=0.2)
@@ -302,7 +311,7 @@ class WheelPanel(BoxLayout):
             w = float(self._weight_input.text) if self._weight_input.text.strip() else 1.0
         except ValueError:
             w = 1.0
-        w = max(w, 0.01)   # zero/negative weights broke the weighted pick
+        w = wc.clean_weight(w)   # zero/negative weights broke the weighted pick
         if name:
             self.wheel.add_item(name, w)
             self._name_input.text = ""
@@ -339,10 +348,11 @@ class WheelPanel(BoxLayout):
 
     def _refresh_list(self):
         self._list_grid.clear_widgets()
+        odds = wc.chances([it["weight"] for it in self.wheel.items])
         for idx, item in enumerate(self.wheel.items):
             row = BoxLayout(size_hint_y=None, height=dp(26))
             row.add_widget(Label(
-                text=f"{item['name']}  (w={item['weight']})",
+                text=f"{item['name']}   weight {item['weight']:g}  -  {odds[idx]:g}% chance",
                 halign="left", font_size=sp(11)))
             d = Button(text="x", size_hint_x=None, width=dp(34), font_size=sp(11))
             d.bind(on_release=lambda inst, i=idx: (
@@ -363,27 +373,12 @@ class WheelPanel(BoxLayout):
                   size_hint=(0.55, 0.35)).open()
             return
 
-        n   = len(items)
-        seg = 360.0 / n
-
-        # weighted pick
+        # weighted pick: slice size = weight, so the odds match the picture
         weights = [it["weight"] for it in items]
-        total   = sum(weights)
-        r       = random.random() * total
-        chosen  = n - 1
-        acc     = 0.0
-        for i, w in enumerate(weights):
-            acc += w
-            if r <= acc:
-                chosen = i
-                break
-
-        # calculate delta so chosen lands at 0° (right/pointer)
-        # after spin: rotation_angle_new + chosen*seg + seg/2 ≡ 0 (mod 360)
-        # > rotation_angle_new = -(chosen*seg + seg/2 + jitter) mod 360
-        jitter       = random.uniform(-seg * 0.28, seg * 0.28)
+        chosen  = wc.pick(weights, random.random())
         current      = self.wheel.rotation_angle % 360
-        target_rot   = (-(chosen * seg + seg / 2 + jitter)) % 360
+        target_rot   = wc.target_rotation(chosen, wc.spans(weights),
+                                          random.uniform(-1, 1))
         extra_spins  = random.randint(4, 8) * 360
         delta        = (target_rot - current) % 360 + extra_spins
 

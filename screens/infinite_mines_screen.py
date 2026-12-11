@@ -43,6 +43,28 @@ NUM_C = {1: (0.45, 0.70, 1.0, 1), 2: (0.40, 0.85, 0.50, 1), 3: (1.0, 0.45, 0.45,
          4: (0.70, 0.55, 1.0, 1), 5: (1.0, 0.65, 0.30, 1), 6: (0.35, 0.90, 0.90, 1),
          7: (0.90, 0.90, 0.90, 1), 8: (0.60, 0.60, 0.60, 1)}
 MIN_ZOOM, MAX_ZOOM = 0.45, 2.6
+REVEAL_FADE = 0.22                      # one cell fades + grows in over this long
+REVEAL_STEP = 0.035                     # extra delay per cell of distance from the tap
+REVEAL_MAX = 0.65                       # the farthest cell starts at most this late
+
+
+def reveal_delays(origin, cells, step=REVEAL_STEP, cap=REVEAL_MAX):
+    """{cell: delay}: newly opened cells ripple outwards from the tapped cell.
+    Far-reaching openings are squeezed so the last one starts by `cap`."""
+    if not cells:
+        return {}
+    ox, oy = origin
+    dist = {c: math.hypot(c[0] - ox, c[1] - oy) for c in cells}
+    far = max(dist.values()) or 1.0
+    k = min(step, cap / far)
+    return {c: d * k for c, d in dist.items()}
+
+
+def reveal_alpha(now, start, fade=REVEAL_FADE):
+    """0..1 how far a cell has faded in (0 = not started yet)."""
+    if start is None:
+        return 1.0
+    return max(0.0, min(1.0, (now - start) / fade))
 LONG_PRESS = 0.38                       # the same hold as the normal Minesweeper
 GHOST_WINDOW = 0.6
 HELP = ("Tap to dig, hold to flag. Brown = scorched: dig next to it and it heals "
@@ -77,6 +99,8 @@ class MapView(Widget):
         self._fx_ev = None
         self._fx_last = 0.0
         self._ftex = {}
+        self._reveal = {}               # cell -> time its fade-in starts
+        self._reveal_ev = None
 
     @property
     def cs(self):
@@ -133,6 +157,7 @@ class MapView(Widget):
         y0, y1 = math.floor(self.cy - h / 2 / cs), math.floor(self.cy + h / 2 / cs)
         ox = self.center_x - self.cx * cs
         oy = self.center_y - self.cy * cs
+        now, rv = time.monotonic(), self._reveal
         with self.canvas:
             ScissorPush(x=int(self.x), y=int(self.y), width=int(w), height=int(h))
             Color(*HIDDEN_C)
@@ -145,11 +170,21 @@ class MapView(Widget):
                         continue
                     px = ox + x * cs
                     if isinstance(v, int):
-                        Color(*OPEN_C)
-                        Rectangle(pos=(px, py), size=(cs, cs))
+                        a = reveal_alpha(now, rv.get((x, y))) if rv else 1.0
+                        if a <= 0:
+                            continue            # its turn in the ripple has not come yet
+                        if a < 1:               # fading in: grows from the middle
+                            sz = cs * (0.55 + 0.45 * a)
+                            off = (cs - sz) / 2
+                            Color(OPEN_C[0], OPEN_C[1], OPEN_C[2], a)
+                            Rectangle(pos=(px + off, py + off), size=(sz, sz))
+                        else:
+                            Color(*OPEN_C)
+                            Rectangle(pos=(px, py), size=(cs, cs))
                         if v:
                             tex = self._digit(v)
-                            Color(*NUM_C[v])
+                            c = NUM_C[v]
+                            Color(c[0], c[1], c[2], a * a)
                             Rectangle(texture=tex, size=tex.size,
                                       pos=(px + (cs - tex.width) / 2,
                                            py + (cs - tex.height) / 2))
@@ -182,16 +217,50 @@ class MapView(Widget):
             self.view_cb()
 
     # ---- actions
+    def _visible_cells(self):
+        w, h = self.size
+        cs = self.cs
+        if w < 2 or h < 2:
+            return []
+        x0, x1 = math.floor(self.cx - w / 2 / cs), math.floor(self.cx + w / 2 / cs)
+        y0, y1 = math.floor(self.cy - h / 2 / cs), math.floor(self.cy + h / 2 / cs)
+        return [(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)]
+
     def act(self, pos, mode):
         x, y = self.cell_at(*pos)
         w = self.world
         self.hint_cell = None
+        seen = self._visible_cells() if mode == "dig" else []
+        hidden = [c for c in seen if w.view(*c) == im.HIDDEN]
         out = (w.dig(x, y) if mode == "dig" else
                w.toggle_flag(x, y) if mode == "flag" else w.repair(x, y))
+        if hidden:
+            opened = [c for c in hidden if isinstance(w.view(*c), int)]
+            self.reveal(opened, (x, y))
         self.on_outcome(out)
         self._celebrate(out, x, y)
         self._redraw()
         return out
+
+    def reveal(self, cells, origin):
+        """Fade newly opened cells in, rippling out from `origin`, instead of all at once."""
+        if not cells:
+            return
+        now = time.monotonic()
+        for c, d in reveal_delays(origin, cells).items():
+            self._reveal[c] = now + d
+        if self._reveal_ev is None:
+            self._reveal_ev = Clock.schedule_interval(self._reveal_tick, 1 / 45.)
+
+    def _reveal_tick(self, dt):
+        now = time.monotonic()
+        if all(now - t >= REVEAL_FADE for t in self._reveal.values()):
+            self._reveal.clear()
+            if self._reveal_ev is not None:
+                self._reveal_ev.cancel()
+                self._reveal_ev = None
+        self.redraw()
+        return self._reveal_ev is not None
 
     # ---- rewards: dots that fly out of the cell, flashes, floating points
     def _celebrate(self, out, x, y):
@@ -249,6 +318,10 @@ class MapView(Widget):
         self._fx_start()
 
     def stop_fx(self):
+        if self._reveal_ev is not None:
+            self._reveal_ev.cancel()
+            self._reveal_ev = None
+        self._reveal.clear()
         if self._fx_ev is not None:
             self._fx_ev.cancel()
             self._fx_ev = None

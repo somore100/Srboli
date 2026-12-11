@@ -22,8 +22,7 @@ from kivy.clock import Clock
 from kivy.metrics import dp, sp
 
 from core.seekbar import SeekBar
-from core import media_notify_core as mn
-from core.android_media import MediaControls
+from core.android_player import AndroidPlayer
 
 try:
     import pygame
@@ -123,9 +122,11 @@ class MusicScreen(Screen):
         self._durations    = {}
         self._update_ev    = None
         self._current_playlist_name = None
-        # Android: media notification with prev / play-pause / next (no-op elsewhere)
-        self._media = MediaControls(self._on_media_action)
-        self._media_posted = 0.0
+        # Android has no pygame: the playlist plays in PlayerService (Java), which
+        # also shows the media notification and lock-screen controls.
+        self._ap = AndroidPlayer()
+        self._android = (not HAS_PYGAME) and self._ap.available
+        self._android_seen = False
 
         root = BoxLayout(orientation="vertical", padding=6, spacing=5)
 
@@ -444,6 +445,19 @@ class MusicScreen(Screen):
         self.track_label.text = f"Loading: {os.path.basename(track)}"
         self.paused = False
 
+        if self._android:
+            if self._ap.play(self.playlist, self.current_index, self.repeat,
+                             self.vol_slider.value):
+                self.playing = True
+                self._android_seen = False
+                self.track_label.text = os.path.basename(track)
+                self.timeline.value = 0.0
+                self._refresh_track_ui()
+                self._restart_update()
+            else:
+                self.track_label.text = "Could not start the Android player"
+            return
+
         if HAS_PYGAME:
             # Load in background thread to avoid UI freeze
             def _load():
@@ -462,7 +476,6 @@ class MusicScreen(Screen):
                             self.dur_label.text = self._fmt(self.timeline.max)
                             self._refresh_track_ui()
                             self._restart_update()
-                            self._media_sync()
                         except Exception as e:
                             self.track_label.text = f"Error: {e}"
                     Clock.schedule_once(_on_main, 0)
@@ -477,11 +490,17 @@ class MusicScreen(Screen):
             _th.Thread(target=_load, daemon=True).start()
             return
 
-        # fallback — no pygame
+        # fallback — no player at all
         _open_external(track)
         self.playing = True
 
     def _toggle_pause(self, *a):
+        if self._android:
+            if self.playing and self._ap.toggle():
+                self.paused = not self.paused
+            elif not self.playing and self.playlist:
+                self._play_current()
+            return
         if not HAS_PYGAME or not self.playing:
             return
         if self.paused:
@@ -493,9 +512,10 @@ class MusicScreen(Screen):
             self.paused = True
             if self._update_ev:
                 self._update_ev.cancel()
-        self._media_sync()
 
     def _stop(self, *a):
+        if self._android:
+            self._ap.stop()
         if HAS_PYGAME:
             try:
                 pygame.mixer.music.stop()
@@ -507,12 +527,13 @@ class MusicScreen(Screen):
             self._update_ev.cancel()
             self._update_ev = None
         self.time_label.text = "Stopped"
-        self._media_sync()
 
     def _set_volume(self, slider, val):
         self.vol_label.text = f"{int(round(val * 100))}%"
         from core import music_prefs
         music_prefs.save_volume(val)
+        if self._android:
+            self._ap.set_volume(val)
         if HAS_PYGAME:
             try:
                 pygame.mixer.music.set_volume(val)
@@ -525,6 +546,8 @@ class MusicScreen(Screen):
         self._update_ev = Clock.schedule_interval(self._tick, 0.5)
 
     def _tick(self, dt):
+        if self._android:
+            return self._android_tick()
         if not HAS_PYGAME:
             return
         try:
@@ -551,7 +574,42 @@ class MusicScreen(Screen):
             self.dur_label.text = self._fmt(self.timeline.max)
         except Exception:
             pass
-        self._media_sync()
+
+    def _android_tick(self):
+        """Mirror PlayerService (which plays and moves to the next track itself)."""
+        st = self._ap.state()
+        if st is None:
+            return
+        if not st["playing"]:
+            if self._android_seen or st["ended"] or st["error"]:
+                # stopped from the notification, the list ran out, or a file failed
+                self._android_seen = False
+                self.playing = self.paused = False
+                if self._update_ev:
+                    self._update_ev.cancel()
+                    self._update_ev = None
+                self.time_label.text = "Stopped"
+                if st["error"]:
+                    self.track_label.text = st["error"][:120]
+            return
+        self._android_seen = True
+        self.paused = st["paused"]
+        if 0 <= st["index"] < len(self.playlist) and st["index"] != self.current_index:
+            self.current_index = st["index"]
+            self.track_label.text = os.path.basename(self.playlist[self.current_index])
+            self._refresh_track_ui()
+        if st["dur"] > 0:
+            self.timeline.max = st["dur"]
+            self.dur_label.text = self._fmt(st["dur"])
+        if not self.timeline.scrubbing:
+            self.timeline.value = min(st["pos"], self.timeline.max)
+            self.time_label.text = self._fmt(st["pos"])
+
+    def on_enter(self, *a):
+        """Back on the screen: show what the Android service is playing."""
+        if self._android and self._ap.state() and self._ap.state()["playing"] and self.playlist:
+            self.playing = True
+            self._restart_update()
 
     def _on_scrub(self, bar, value):
         self.time_label.text = self._fmt(value)
@@ -560,6 +618,11 @@ class MusicScreen(Screen):
         self._seek_to(value)
 
     def _seek_relative(self, seconds):
+        if self._android:
+            st = self._ap.state()
+            if st and st["playing"]:
+                self._ap.seek(st["pos"] + seconds)
+            return
         try:
             pos_ms = pygame.mixer.music.get_pos()
             pos = (pos_ms / 1000.0) if pos_ms >= 0 else 0.0
@@ -568,6 +631,10 @@ class MusicScreen(Screen):
         self._seek_to(self._current_start_pos + pos + seconds)
 
     def _seek_to(self, position):
+        if self._android:
+            if self.playing:
+                self._ap.seek(max(0.0, position))
+            return
         if not self.playlist or self.current_index is None or not HAS_PYGAME:
             return
         position = max(0.0, min(position, self.timeline.max - 0.01))
@@ -581,7 +648,6 @@ class MusicScreen(Screen):
             self.playing = True
             self.paused = False
             self._restart_update()
-            self._media_sync()
         except Exception:
             pass
 
@@ -597,50 +663,12 @@ class MusicScreen(Screen):
         self.current_index = ((self.current_index or 0) + 1) % len(self.playlist)
         self._play_current()
 
-    # ── Android media notification ─────────────────────────────────────────
-    def _position(self):
-        try:
-            pos_ms = pygame.mixer.music.get_pos() if HAS_PYGAME else -1
-            return self._current_start_pos + ((pos_ms / 1000.0) if pos_ms >= 0 else 0.0)
-        except Exception:
-            return self._current_start_pos
-
-    def _media_snapshot(self):
-        title = (os.path.basename(self.playlist[self.current_index])
-                 if self.playlist and self.current_index is not None
-                 and self.current_index < len(self.playlist) else "")
-        return mn.snapshot(title, self.playing, self.paused, self._position(),
-                           getattr(self.timeline, "max", 0) or 0)
-
-    def _media_sync(self):
-        import time as _t
-        now = _t.monotonic()
-        try:
-            if self._media.show(self._media_snapshot(), now - self._media_posted):
-                self._media_posted = now
-        except Exception:
-            pass
-
-    def _on_media_action(self, action):
-        """A notification / lock-screen button. Comes from Android's UI thread, so
-        the work is handed to Kivy's clock."""
-        Clock.schedule_once(lambda dt: self._do_media_action(action), 0)
-
-    def _do_media_action(self, action):
-        cmd = mn.command(action, self._media_snapshot())
-        if cmd:
-            name, args = cmd
-            getattr(self, name)(*args)
-        self._media_sync()
-
-    def shutdown(self):
-        """The app is closing: take the notification away."""
-        self._media.clear()
-
     def _cycle_repeat(self, *a):
         self.repeat = REPEAT_ORDER[(REPEAT_ORDER.index(self.repeat) + 1)
                                    % len(REPEAT_ORDER)]
         self.repeat_btn.text = REPEAT_TEXT[self.repeat]
+        if self._android:
+            self._ap.set_repeat(self.repeat)
 
     def _get_duration(self, path):
         if path in self._durations:

@@ -13,17 +13,39 @@ assert next_index("all", None, 3) is None and next_index("all", 0, 0) is None
 assert REPEAT_ORDER[0] == "all"                                          # the old AutoNext behaviour stays the default
 print("music repeat OK")
 
-# media notification buttons reach the player, and the screen reports its state
+# Android: the playlist goes to PlayerService (a fake here) and the screen mirrors it
 from screens.music_screen import MusicScreen
+from core.android_player import AndroidPlayer
 ms = MusicScreen(name="music")
-called = []
-for name in ("_toggle_pause", "_next_track", "_prev_track", "_play_current", "_stop"):
-    setattr(ms, name, (lambda n: lambda *a: called.append(n))(name))
-ms.playlist, ms.current_index, ms.playing, ms.paused = ["/x/song.mp3"], 0, True, False
-snap = ms._media_snapshot()
-assert snap["title"] == "song.mp3" and snap["state"] == "playing", snap
-for a in ("pause", "next", "prev", "play"):
-    ms._do_media_action(a)
-assert called == ["_toggle_pause", "_next_track", "_prev_track"], called   # play while playing: nothing
-ms.shutdown()
-print("music media controls OK")
+assert ms._android is False                      # desktop: pygame / no Android player
+calls = []
+class FakeMP:
+    def __init__(s): s.pos = 5000
+    def getCurrentPosition(s): return s.pos
+    def getDuration(s): return 200000
+class FakeSvc:
+    player = None; queueIndex = 0; paused = False; ended = False; lastError = ""
+    ACTION_TOGGLE, ACTION_NEXT, ACTION_PREV, ACTION_STOP = "T", "N", "P", "S"
+    ACTION_SEEK, ACTION_VOLUME = "K", "V"
+    @classmethod
+    def playQueue(c, ctx, paths, i, rep, vol): calls.append(("play", list(paths), i, rep)); c.player = FakeMP(); c.queueIndex = i
+    @classmethod
+    def send(c, ctx, a, v): calls.append((a, v))
+    @classmethod
+    def setRepeat(c, r): calls.append(("repeat", r))
+ms._ap = AndroidPlayer(android=True, svc=FakeSvc, ctx=object())
+ms._ap._asked = True
+ms._android = True
+ms.playlist = ["/m/a.mp3", "/m/b.mp3", "/m/c.mp3"]
+ms._select_and_play(1)
+assert calls[-1] == ("play", ms.playlist, 1, "all") and ms.playing and ms.track_label.text == "b.mp3"
+ms._android_tick()
+assert ms.timeline.max == 200 and ms.time_label.text == "0:05"
+FakeSvc.queueIndex = 2; ms._android_tick()       # the service moved on by itself
+assert ms.current_index == 2 and ms.track_label.text == "c.mp3"
+ms._toggle_pause(); assert calls[-1] == ("T", 0) and ms.paused
+ms._seek_to(42); assert calls[-1] == ("K", 42000)
+ms._cycle_repeat(); assert calls[-1] == ("repeat", "one")
+FakeSvc.player = None; ms._android_tick()        # Stop pressed in the notification
+assert not ms.playing and ms.time_label.text == "Stopped"
+print("music android backend OK")
