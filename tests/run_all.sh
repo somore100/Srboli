@@ -4,8 +4,13 @@
 cd "$(dirname "$0")/.." || exit 1
 PY=${PYTHON:-.venv/bin/python3}
 fail=0
+# every test gets its own throw-away config + data folder: tests never touch the real
+# Srboli data or settings, and one test's leftovers can't leak into the next
+iso=$(mktemp -d)
+fresh() { export SRBOLI_CONFIG_FILE="$(mktemp -d -p "$iso")/config.json"; }
 for t in tests/test_*.py; do
   [ "$t" = tests/test_scripts.py ] && continue
+  fresh
   $PY "$t" >/tmp/srboli_t.txt 2>&1 || { echo "FAIL $t"; tail -5 /tmp/srboli_t.txt; fail=1; }
 done
 # CI's "core" job has no Kivy: run the tests it picks with kivy made unimportable too
@@ -14,10 +19,13 @@ echo "raise ModuleNotFoundError(\"No module named 'kivy'\")" > "$stub/kivy/__ini
 for t in tests/test_*.py; do
   [ "$t" = tests/test_scripts.py ] && continue
   grep -qE 'kivy|screens\.' "$t" && continue
+  fresh
   PYTHONPATH="$stub:$PWD" $PY "$t" >/tmp/srboli_t.txt 2>&1 || { echo "FAIL without kivy $t"; tail -5 /tmp/srboli_t.txt; fail=1; }
 done
 rm -rf "$stub"
+fresh
 $PY main.py --selftest /tmp/srboli_st.txt >/dev/null 2>&1
 grep "screens load" /tmp/srboli_st.txt || fail=1
+rm -rf "$iso"
 [ $fail = 0 ] && echo "ALL OK" || echo "PROBLEMS FOUND"
 exit $fail

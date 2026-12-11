@@ -58,10 +58,25 @@ elif _FROZEN:
 else:
     _CONFIG_FILE = os.path.join(_APP_ROOT, ".srboli_config.json")
 
+# Tests (tests/run_all.sh) point this at a throw-away file, so running them never
+# changes which data folder the real app uses (they used to rewrite the repo's
+# .srboli_config.json to a /tmp folder). The data then defaults to a folder beside it.
+_TEST_CONFIG = None if _ANDROID else os.environ.get("SRBOLI_CONFIG_FILE")
+if not _TEST_CONFIG and not _ANDROID and not _FROZEN and (
+        os.path.basename(sys.argv[0] if sys.argv else "").startswith("test_")
+        or "pytest" in sys.modules):
+    # a test file run on its own: same safety, with a fresh throw-away config
+    import tempfile
+    _TEST_CONFIG = os.path.join(tempfile.mkdtemp(prefix="srboli_test_"), "config.json")
+if _TEST_CONFIG:
+    _CONFIG_FILE = _TEST_CONFIG
+
 _APP_DIR = None
 
 
 def _default_dir():
+    if _TEST_CONFIG:
+        return os.path.join(os.path.dirname(os.path.abspath(_TEST_CONFIG)), "data")
     if _ANDROID:
         return os.path.join(_ANDROID, "data")
     if _FROZEN:
