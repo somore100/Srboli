@@ -14,7 +14,7 @@ ims.save_path = lambda: tmp                              # never touch the real 
 def tick(n=3):
     for _ in range(n): Clock.tick()
 
-s = ims.InfiniteMinesScreen(name="i"); tick()
+s = ims.InfiniteMinesPanel(); tick()
 m = s.map; m.size = (420, 640); m.pos = (0, 0); m.redraw()
 assert s.world.dug > 0 and len(m.canvas.children) > 30
 assert "Points 0" in s.status.text and "Dug" in s.status.text
@@ -110,7 +110,7 @@ m.zoom = 1.0; m.go_home(); m.redraw(); s.world.toggle_flag(41, 41)
 
 # saving: leaving writes the file and a second screen picks the same world up
 s.on_leave(); assert os.path.exists(tmp)
-t = ims.InfiniteMinesScreen(name="j"); tick()
+t = ims.InfiniteMinesPanel(); tick()
 assert t.world.seed == w.seed and t.world.craters == w.craters and t.world.points == w.points
 
 # New world needs two taps
@@ -119,7 +119,7 @@ s._new_press(); assert s.world.seed == seed and "Sure" in s.new_btn.text
 s._new_press(); assert s.world.seed != seed and s.new_btn.text == "New world" and not s.world.craters
 
 # rewards: a dig bursts dots, effects animate and then stop on their own
-s2 = ims.InfiniteMinesScreen(name="k"); tick()
+s2 = ims.InfiniteMinesPanel(); tick()
 m2 = s2.map; m2.size = (420, 640); m2.pos = (0, 0); m2.go_home(); m2.redraw()
 m2.act(m2.pos_of(0, 0), "dig")                        # opening the start area again: noop
 w2 = s2.world

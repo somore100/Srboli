@@ -33,7 +33,6 @@ SCREENS = [
     ("fast_transfer",  "screens.fast_transfer_screen",    "FastTransferScreen"),
     ("quickswitcher",  "screens.quickswitcher_screen",    "QuickSwitcherScreen"),
     ("minesweeper",    "screens.minesweeper_screen",      "MinesweeperScreen"),
-    ("infinite_mines", "screens.infinite_mines_screen",   "InfiniteMinesScreen"),
     ("chess",          "screens.chess_screen",            "ChessScreen"),
     ("touch_test",     "screens.touch_test_screen",       "TouchTestScreen"),
     ("converter",      "screens.file_converter_screen",   "FileConverterScreen"),
@@ -85,7 +84,6 @@ LABELS = {
     "fast_transfer":  "Fast File Transfer",
     "quickswitcher":  "Quick Switcher",
     "minesweeper":    "Minesweeper",
-    "infinite_mines": "Infinite Mines",
     "chess":          "Chess",
     "touch_test":     "Touch Test",
     "converter":      "File Converter",
@@ -164,8 +162,7 @@ ALIASES = {
     "cover":          ["privacy", "blackout", "hide screen"],
     "shortcut":       ["desktop", "launcher", "icon", ".desktop", "linux"],
     "touch_test":     ["tap", "screen", "multitouch"],
-    "minesweeper":    ["game", "mines"],
-    "infinite_mines": ["game", "mines", "minesweeper", "endless", "sapper"],
+    "minesweeper":    ["game", "mines", "infinite", "infinite mines", "endless", "sapper"],
     "chess":          ["game", "board"],
     "backrooms":      ["levels", "wiki", "game"],
     "unhelpful_calc": ["joke", "calculator", "fun"],
@@ -191,7 +188,7 @@ GROUPS = [
      ["system_stats", "reminders", "loading_timer", "pomodoro", "quickswitcher", "cover",
       "when_done", "startup", "clipboard", "cursor_overlay", "overlay_sandbox", "shortcut", "script_builder", "touch_test"]),
     ("fun", "Fun",
-     ["minesweeper", "infinite_mines", "chess", "backrooms", "unhelpful_calc"]),
+     ["minesweeper", "chess", "backrooms", "unhelpful_calc"]),
 ]
 
 

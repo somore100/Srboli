@@ -16,7 +16,7 @@ play, and lets points earned by playing pay for repairs.
 - **Separate project.** Not a Story Cards minigame (those are 10-15 second
   games for waiting between turns) and not part of Srboli beyond a raw demo.
 - **The demo lives in Srboli** (`core/infinite_mines_core.py` +
-  `screens/infinite_mines_screen.py`, tool "Infinite Mines"). It has the core
+  `screens/infinite_mines_screen.py`, the Endless mode of the Minesweeper tool). It has the core
   rules only: no lore, no leaderboard, no shop. The core has no UI imports, so
   it can be copied into the new project as is.
 - **Procedural, border-less world.** Mines come from a hash of

@@ -135,6 +135,29 @@ class _Cell(Button):
         return super().on_touch_up(touch)
 
 
+def _mode_path():
+    import app_data
+    return os.path.join(app_data.subdir("minesweeper"), "mode.json")
+
+
+def _load_mode():
+    """The mode used last ("classic" / "endless"), so Endless players land there."""
+    try:
+        from core.jsonio import read_json
+        m = (read_json(_mode_path(), {}) or {}).get("mode")
+        return m if m in ("classic", "endless") else "classic"
+    except Exception:
+        return "classic"
+
+
+def _save_mode(mode):
+    try:
+        from core.jsonio import write_json_atomic
+        write_json_atomic(_mode_path(), {"mode": mode})
+    except Exception as e:
+        print(f"Minesweeper: mode not saved ({e})")
+
+
 class MinesweeperScreen(Screen):
 
     def __init__(self, **kw):
@@ -149,8 +172,27 @@ class MinesweeperScreen(Screen):
         self._over = False
         self._flag_mode = False
 
-        root = BoxLayout(orientation="vertical", padding=dp(6),
-                         spacing=dp(6))
+        outer = BoxLayout(orientation="vertical", padding=dp(6), spacing=dp(6))
+
+        # Classic / Endless (Endless = Infinite Mines, built on first use)
+        mode_row = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(4))
+        self._mode_btns = {}
+        for key, text in (("classic", "Classic"), ("endless", "Endless")):
+            b = ToggleButton(text=text, group="ms_mode", font_size=sp(13),
+                             allow_no_selection=False,
+                             state="down" if key == "classic" else "normal")
+            b.bind(on_release=lambda inst, k=key: self.set_mode(k))
+            mode_row.add_widget(b)
+            self._mode_btns[key] = b
+        outer.add_widget(mode_row)
+        self.mode = "classic"
+        self.endless = None
+        self._holder = BoxLayout()
+        outer.add_widget(self._holder)
+
+        root = BoxLayout(orientation="vertical", spacing=dp(6))
+        self._classic = root
+        self._holder.add_widget(root)
 
         # difficulty row
         lvl_row = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(4))
@@ -193,19 +235,50 @@ class MinesweeperScreen(Screen):
 
         back = Button(text="< Back", size_hint_y=None, height=dp(44))
         back.bind(on_release=self._go_back)
-        root.add_widget(back)
-        self.add_widget(root)
+        outer.add_widget(back)
+        self.add_widget(outer)
 
         self._new_game()
+        if _load_mode() == "endless":
+            self.set_mode("endless")
+
+    # ── Classic / Endless ─────────────────────────────────────────────────
+    def set_mode(self, mode):
+        if mode not in ("classic", "endless"):
+            return
+        for k, b in self._mode_btns.items():
+            b.state = "down" if k == mode else "normal"
+        if mode == self.mode and self._holder.children:
+            return
+        if self.mode == "classic":
+            self._pause_timer()
+        elif self.endless is not None:
+            self.endless.on_leave()
+        self.mode = mode
+        self._holder.clear_widgets()
+        if mode == "endless":
+            if self.endless is None:
+                from screens.infinite_mines_screen import InfiniteMinesPanel
+                self.endless = InfiniteMinesPanel()
+            self._holder.add_widget(self.endless)
+        else:
+            self._holder.add_widget(self._classic)
+            if self._started and not self._over:
+                self._resume_timer()
+            self._fit_grid()
+        _save_mode(mode)
 
     # ── lifecycle ─────────────────────────────────────────────────────────
     def on_enter(self, *a):
-        if self._started and not self._over:
-            self._resume_timer()
-        self._fit_grid()
+        if self.mode == "classic":
+            if self._started and not self._over:
+                self._resume_timer()
+            self._fit_grid()
 
     def on_leave(self, *a):
         self._pause_timer()
+        if self.endless is not None and self.mode == "endless":
+            self.endless.on_leave()
 
     def _go_back(self, *a):
         self.manager.current = "dashboard"

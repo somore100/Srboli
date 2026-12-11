@@ -37,3 +37,23 @@ before=sum(sum(r) for r in s.revealed); s.cell_tap(*num); print("chord revealed 
 s._set_level("Hard"); print("hard grid:", s.rows, s.cols, len(s._cells), len(s._cells[0]), s._mine_lbl.text)
 s.cell_tap(8,8); time.sleep(.5); Clock.tick(); Clock.tick(); s.on_leave(); e=s._elapsed; time.sleep(.4); print("timer paused while away:", abs(s._elapsed-e)<0.01, "| elapsed>=0.5:", e>=0.5)
 print("OK")
+
+# Classic / Endless: Endless (Infinite Mines) is built on first use; the mode is remembered
+import tempfile, screens.minesweeper_screen as mss, screens.infinite_mines_screen as ims
+from screens import registry
+_d = tempfile.mkdtemp()
+mss._mode_path = lambda: os.path.join(_d, "mode.json")
+ims.save_path = lambda: os.path.join(_d, "world.json")
+assert s.mode == "classic" and s.endless is None
+s.set_mode("endless")
+assert s.endless is not None and s.endless.parent is s._holder and s._classic.parent is None
+assert mss._load_mode() == "endless"
+s.on_leave()                                   # saves the endless world
+assert os.path.exists(os.path.join(_d, "world.json"))
+s.set_mode("classic")
+assert s._classic.parent is s._holder and s.endless.parent is None and mss._load_mode() == "classic"
+mss._save_mode("endless")
+s2 = MinesweeperScreen(name="m2"); assert s2.mode == "endless"      # opens where you left off
+assert "infinite_mines" not in [r for r, _m, _c in registry.SCREENS]
+assert "endless" in registry.ALIASES["minesweeper"]
+print("minesweeper modes OK")

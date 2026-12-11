@@ -1,6 +1,6 @@
 # Srboli
 
-Pocket swiss-army-knife desktop app — **49 tools in one window**, built with
+Pocket swiss-army-knife desktop app — **48 tools in one window**, built with
 Python + Kivy. Even if you don't see a use for every feature at first, odds
 are at least one will be useful — and you might even end up using several.
 
@@ -44,8 +44,8 @@ tool, with global shortcuts to jump between them.
 | **Folder Sync** | One way (mirror) or two way, with a preview first. Two way carries changes and deletions both ways and keeps both versions on a conflict. Overwritten or removed files are moved to a ".srboli-replaced" folder, never deleted |
 | **AI (optional)** | Off by default. In Settings: turn it on, pick Ollama (a model on your PC) or an API key, and tick which tools may use it. Then File Sorter can write a rule from plain words, Text Editor can fix, shorten or rewrite text, and Learn can write a whole course or new practice questions on what you got wrong (imports also repair the usual chatbot JSON slips, and a bad paste gives a line/column error you can copy back to the AI). A built-in guide suggests an Ollama model for your PC and gives the install steps. The AI only proposes; you review before anything changes |
 | **Quick Switcher** | Global keyboard shortcuts — jump to a screen, launch an app/script, open the file picker, or run a terminal command |
-| **Minesweeper** | Classic Minesweeper: 3 difficulties, long-press to flag, tap a number to chord, timer and best times |
-| **Infinite Mines** | Raw demo of an endless minesweeper: pan and zoom a map that is generated as you explore. Stepping on a mine leaves a crater with a scorched zone that heals as you solve the cells around it; a ring around it opens for you so recovery needs no blind guess; solved 9x9 sectors earn points (flagged mines pay a bonus) that pay for instant repairs and hints; dots and flashes reward each move |
+| **Minesweeper** | Classic: 3 difficulties, long-press to flag, tap a number to chord, timer and best times. Endless (Infinite Mines): an endless map, see below |
+| ↳ **Endless mode** | Minesweeper's Endless switch, a raw demo of an endless minesweeper: pan and zoom a map that is generated as you explore. Stepping on a mine leaves a crater with a scorched zone that heals as you solve the cells around it; a ring around it opens for you so recovery needs no blind guess; solved 9x9 sectors earn points (flagged mines pay a bonus) that pay for instant repairs and hints; dots and flashes reward each move |
 | **Chess** | Full-rules chess (castling, en passant, promotion, check/mate/stalemate) vs. a built-in AI at 3 levels or two-player pass-and-play, with undo |
 | **Disk Space** | Where did the space go? Scan a folder or drive once, then drill into the biggest folders (tap to go inside), see the 100 largest files and a breakdown by kind (pictures, video, archives...). Shows free space, can be stopped, copies a text report. Read-only: it never deletes anything |
 | **Folder Colors** | Linux and Windows: give a folder a colour or one of your pictures as its icon, shown by the file manager (GNOME Files, Nemo, Dolphin, Thunar, Explorer). Optionally all subfolders too. "Reset to normal" removes exactly what it added; files inside are never touched |

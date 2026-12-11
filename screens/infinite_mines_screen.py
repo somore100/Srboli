@@ -1,4 +1,4 @@
-# screens/infinite_mines_screen.py - Infinite Mines (a raw demo of the idea).
+# screens/infinite_mines_screen.py - Infinite Mines: the Endless mode of Minesweeper.
 # An endless minesweeper map you pan around. The rules live in
 # core/infinite_mines_core.py; this file only draws the visible cells and turns
 # touches into actions: tap = the chosen mode (Dig / Flag / Repair), long-press
@@ -23,7 +23,6 @@ import app_data
 from core import infinite_mines_core as im
 from core import theme
 from core.jsonio import read_json, write_json_atomic
-from screens.scaffold import ToolScreen
 
 HIDDEN_C = (0.27, 0.30, 0.35, 1)
 OPEN_C = (0.09, 0.10, 0.12, 1)
@@ -413,14 +412,16 @@ class MapView(Widget):
         return (sum(t.x for t in ts) / len(ts), sum(t.y for t in ts) / len(ts))
 
 
-class InfiniteMinesScreen(ToolScreen):
-    title = "Infinite Mines"
+class InfiniteMinesPanel(BoxLayout):
+    """Endless mode of Minesweeper (the Classic / Endless switch at its top)."""
 
     def __init__(self, **kw):
+        kw.setdefault("orientation", "vertical")
+        kw.setdefault("spacing", theme.PAD["s"])
         super().__init__(**kw)
         self._save_ev = self._arm_ev = None
         self.world = self._load()
-        root = self.body
+        root = self
 
         self.status = Label(font_size=sp(12), color=theme.MUTED, halign="left", valign="middle",
                             size_hint_y=None, height=dp(36))
@@ -488,6 +489,7 @@ class InfiniteMinesScreen(ToolScreen):
             self._save_ev = Clock.schedule_once(self._save, 2.0)
 
     def on_leave(self, *a):
+        """Called by Minesweeper when Endless is hidden or the screen is left."""
         self.map.stop_fx()
         self._save()
 
