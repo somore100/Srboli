@@ -542,11 +542,84 @@ class LearnScreen(Screen):
         box.add_widget(_wrap_label(f"[b]{plan['title']}[/b]", 15, markup=True))
         box.add_widget(_btn("Expand course (add more units)",
                             lambda: (p.dismiss(), self._expand_popup(plan)), h=50, color=ACCENT))
+        box.add_widget(_btn("Improve lessons (AI changes only what's needed)",
+                            lambda: (p.dismiss(), self._improve_popup(plan)), h=50))
         box.add_widget(_btn("Edit course text (change questions, titles)",
                             lambda: (p.dismiss(), self._edit_popup(plan)), h=50))
         box.add_widget(Label())
         box.add_widget(_btn("Close", lambda: p.dismiss()))
-        p = Popup(title="Course settings", content=box, size_hint=(0.92, 0.55))
+        p = Popup(title="Course settings", content=box, size_hint=(0.92, 0.65))
+        p.open()
+
+    def _apply_changes(self, plan, result):
+        new, n, lessons, warns = result
+        st = L.load_progress()
+        if L.forget_changed_resume(st, new["id"], lessons):
+            L.save_progress(st)
+        self._after_change(new, f"Changed {n} item(s) in {len(lessons)} lesson(s). "
+                                "Your progress is kept.", warns)
+
+    def _improve_popup(self, plan):
+        from screens import ai_ui
+        box = BoxLayout(orientation="vertical", padding=dp(8), spacing=dp(6))
+        box.add_widget(_wrap_label("What should change?", 13))
+        wish = TextInput(text=L.DEFAULT_WISH, multiline=False, size_hint_y=None, height=dp(42),
+                         font_size=sp(13))
+        box.add_widget(wish)
+        box.add_widget(_wrap_label("Copy the prompt into any AI chat, then paste its reply. The AI "
+                                   "sends only the changes, so the rest of the course and your "
+                                   "progress stay as they are.", 12, color=(0.7, 0.7, 0.7, 1)))
+        ti = TextInput(hint_text="Paste the AI's reply: { \"changes\": [ ... ] }", multiline=True)
+        box.add_widget(ti)
+        msg = _wrap_label("", 13, color=(1, 0.6, 0.5, 1))
+        box.add_widget(msg)
+
+        def copy():
+            try:
+                Clipboard.copy(L.build_improve_prompt(plan, wish.text))
+                msg.color = (0.6, 0.9, 0.6, 1)
+                msg.text = "Prompt copied. Paste it into your AI chat."
+            except Exception:
+                msg.text = "Could not copy."
+
+        def paste():
+            try:
+                ti.text = Clipboard.paste() or ""
+            except Exception:
+                msg.text = "Could not read the clipboard - paste by hand."
+
+        def apply():
+            try:
+                result = L.apply_changes(plan, ti.text)
+            except ValueError as e:
+                msg.color = (1, 0.6, 0.5, 1)
+                msg.text = str(e)
+                return
+            p.dismiss()
+            self._apply_changes(plan, result)
+
+        def ask_ai():
+            text = wish.text
+            p.dismiss()
+
+            def done(res, err):
+                if err:
+                    return ai_ui.show_error(err)
+                self._apply_changes(plan, res)
+            ai_ui.work(lambda: L.ai_improve(plan, text), done, title="Improving lessons...")
+
+        row = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(6))
+        row.add_widget(_btn("Copy prompt", copy))
+        row.add_widget(_btn("Paste", paste))
+        row.add_widget(_btn("Apply", apply, color=ACCENT))
+        box.add_widget(row)
+        row2 = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(6))
+        if ai_ui.is_on("learn"):
+            row2.add_widget(_btn("Ask my AI", ask_ai))
+        row2.add_widget(_btn("Cancel", lambda: p.dismiss()))
+        box.add_widget(row2)
+        p = Popup(title="Improve lessons", content=box, size_hint=(0.95, 0.9))
+        PopupLift(p, ti, wish)
         p.open()
 
     def _after_change(self, plan, note, warns):
@@ -799,6 +872,7 @@ class LearnScreen(Screen):
             _tinted(card, lambda: tint)()
             col.add_widget(card)
             self._add_diagram(col, item)
+            self._add_interactive(col, item)
             self._root.add_widget(_btn("Continue", self._next_step, h=50,
                                        color=ACCENT))
             return
@@ -1075,11 +1149,22 @@ class LearnScreen(Screen):
                             color=GOOD if ok else BAD)
         self._root.add_widget(self._action)
 
+    def _add_interactive(self, col, item):
+        for key, name in (("reveal", "RevealCards"), ("slider", "SliderGraph")):
+            if item.get(key):
+                from screens import learn_widgets
+                try:
+                    col.add_widget(getattr(learn_widgets, name)(item[key]))
+                except Exception as e:      # an extra must never break the lesson
+                    print(f"Learn {key} skipped: {e}")
+
     def _add_diagram(self, col, item):
         if item.get("diagram"):
             from screens.learn_diagram import DiagramView
+            from screens.learn_widgets import SteppedDiagram
             try:
-                col.add_widget(DiagramView(item["diagram"]))
+                kind = SteppedDiagram if item["diagram"].get("animate") else DiagramView
+                col.add_widget(kind(item["diagram"]))
             except Exception as e:          # a diagram must never break the lesson
                 print(f"Learn diagram skipped: {e}")
 

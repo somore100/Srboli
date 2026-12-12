@@ -1,9 +1,11 @@
 # screens/learn_diagram.py - draws the small diagrams a Learn item can carry
 # (core/learn_core.norm_diagram checks them): flow (boxes and arrows), bars, table,
 # numberline. Plain Kivy canvas, redrawn when the size changes.
+from kivy.animation import Animation
 from kivy.core.text import Label as CoreLabel
 from kivy.graphics import Color, Line, Rectangle, RoundedRectangle, Triangle
 from kivy.metrics import dp, sp
+from kivy.properties import NumericProperty
 from kivy.uix.widget import Widget
 
 INK = (0.85, 0.87, 0.92, 1)
@@ -25,14 +27,54 @@ def _fmt(v):
 
 
 class DiagramView(Widget):
+    """With "animate" the picture builds up: step() (or a tap) fades in the next part."""
+
+    appear = NumericProperty(1.0)          # fade of the newest part
+
     def __init__(self, diagram, **kw):
         kw.setdefault("size_hint_y", None)
         super().__init__(**kw)
         self.d = diagram
+        # parts shown so far; a table starts with its header and first row
+        self.shown = (2 if diagram["kind"] == "table" else 1) if diagram.get("animate") else self.parts()
+        self.bind(appear=lambda *a: self.redraw())
         self.height = self._want_height(kw.get("width") or dp(320))
         from kivy.clock import Clock
         self._trigger = Clock.create_trigger(self.redraw, 0)
         self.bind(pos=self._trigger, size=self._trigger)
+
+    def parts(self):
+        d = self.d
+        return len(d.get("nodes") or d.get("values") or d.get("rows") or [1])
+
+    def step(self):
+        """Show the next part; from the full picture, start over. -> parts now shown."""
+        first = 2 if self.d["kind"] == "table" else 1
+        self.shown = first if self.shown >= self.parts() else self.shown + 1
+        Animation.cancel_all(self, "appear")
+        self.appear = 0.0
+        Animation(appear=1.0, duration=0.35).start(self)
+        self.redraw()
+        return self.shown
+
+    def on_touch_down(self, touch):
+        if self.d.get("animate") and self.collide_point(*touch.pos):
+            self.step()
+            if self.on_step:
+                self.on_step()
+            return True
+        return super().on_touch_down(touch)
+
+    on_step = None
+
+    def _alpha(self, i):
+        """Opacity of part i: 0 not shown yet, fading while newest, else 1."""
+        if i >= self.shown:
+            return 0.0
+        return self.appear if i == self.shown - 1 else 1.0
+
+    def _color(self, rgba, i):
+        Color(rgba[0], rgba[1], rgba[2], rgba[3] * self._alpha(i))
 
     def _vertical_flow(self, width=None):
         n = len(self.d["nodes"])
@@ -72,12 +114,12 @@ class DiagramView(Widget):
                 x = self.center_x - bw / 2
                 for i, t in enumerate(nodes):
                     y = self.top - (i + 1) * bh - i * gap
-                    Color(*BOX)
+                    self._color(BOX, i)
                     RoundedRectangle(pos=(x, y), size=(bw, bh), radius=[dp(8)])
-                    Color(1, 1, 1, 1)
+                    self._color((1, 1, 1, 1), i)
                     self._text(_tex(t, 13, True), x + bw / 2, y + bh / 2)
                     if i < n - 1:
-                        Color(*MUTED)
+                        self._color(MUTED, i + 1)
                         ax = self.center_x
                         Line(points=[ax, y, ax, y - gap + dp(4)], width=dp(1.4))
                         Triangle(points=[ax - dp(5), y - gap + dp(6), ax + dp(5), y - gap + dp(6),
@@ -89,12 +131,12 @@ class DiagramView(Widget):
                 y = self.y + dp(5)
                 for i, t in enumerate(nodes):
                     x = self.x + i * (bw + gap)
-                    Color(*BOX)
+                    self._color(BOX, i)
                     RoundedRectangle(pos=(x, y), size=(bw, bh), radius=[dp(8)])
-                    Color(1, 1, 1, 1)
+                    self._color((1, 1, 1, 1), i)
                     self._text(_tex(t, 12, True), x + bw / 2, y + bh / 2)
                     if i < n - 1:
-                        Color(*MUTED)
+                        self._color(MUTED, i + 1)
                         ax, ay = x + bw, y + bh / 2
                         Line(points=[ax + dp(2), ay, ax + gap - dp(6), ay], width=dp(1.4))
                         Triangle(points=[ax + gap - dp(8), ay + dp(5), ax + gap - dp(8), ay - dp(5),
@@ -116,9 +158,11 @@ class DiagramView(Widget):
                 x = self.x + i * slot + slot * 0.18
                 w = slot * 0.64
                 y1 = base_y + (v - low) / span * h
-                Color(*BAR)
+                grow = self._alpha(i)            # a new bar grows out of the zero line
+                y1 = zero + (y1 - zero) * grow
+                self._color(BAR, i)
                 Rectangle(pos=(x, min(zero, y1)), size=(w, abs(y1 - zero)))
-                Color(1, 1, 1, 1)
+                self._color((1, 1, 1, 1), i)
                 self._text(_tex(_fmt(v), 11, True), x + w / 2, max(zero, y1) + dp(9))
                 self._text(_tex(lab, 11, color=MUTED), x + w / 2, self.y + dp(9))
 
@@ -129,11 +173,11 @@ class DiagramView(Widget):
         with self.canvas:
             for r, row in enumerate(rows):
                 y = self.top - (r + 1) * rh
-                Color(*((0.24, 0.32, 0.48, 1) if r == 0 else
-                        ((0.17, 0.18, 0.21, 1) if r % 2 else (0.14, 0.15, 0.18, 1))))
+                self._color((0.24, 0.32, 0.48, 1) if r == 0 else
+                            ((0.17, 0.18, 0.21, 1) if r % 2 else (0.14, 0.15, 0.18, 1)), r)
                 Rectangle(pos=(self.x, y), size=(self.width, rh))
                 for c, cell in enumerate(row):
-                    Color(1, 1, 1, 1)
+                    self._color((1, 1, 1, 1), r)
                     self._text(_tex(cell, 12, r == 0), self.x + c * cw + cw / 2, y + rh / 2)
             Color(0.30, 0.32, 0.38, 1)
             Line(rectangle=(self.x, self.top - len(rows) * rh, self.width, len(rows) * rh), width=1)

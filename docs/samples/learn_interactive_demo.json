@@ -1,0 +1,13 @@
+{"title": "Parabolas (interactive demo)", "topic": "quadratics", "level": "beginner", "mode": "lesson",
+ "units": [{"title": "Parabolas", "lessons": [{"title": "Shape of y = ax^2", "intro": "- A parabola is the graph of x squared.\n- The number a changes its shape.",
+  "items": [
+   {"type": "info", "text": "- Drag the slider and watch the curve.",
+    "slider": {"expr": "a*x^2", "var": "a", "min": -3, "max": 3, "start": 1, "x": [-4, 4]}},
+   {"type": "tf", "q": "When a is negative, the curve opens downwards.", "answer": true, "explain": "A negative a turns every y negative."},
+   {"type": "info", "text": "- Tap each card.",
+    "reveal": [{"label": "What if a is bigger?", "text": "- The curve gets narrower."},
+               {"label": "What if a is 0?", "text": "- It is a flat line, not a parabola."}]},
+   {"type": "info", "text": "- How to sketch one. Tap for the next step.",
+    "diagram": {"kind": "flow", "nodes": ["Sign of a", "Vertex", "Two points", "Draw"], "animate": true}},
+   {"type": "choice", "q": "Which curve is narrowest?", "options": ["y = x^2", "y = 3x^2", "y = 0.5x^2"], "answer": 1, "explain": "The biggest a grows fastest."}
+  ]}]}]}

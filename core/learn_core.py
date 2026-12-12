@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import re
+import math
 import time
 
 import app_data
@@ -126,11 +127,23 @@ def chunk_text(text, limit=260):
     return out
 
 
+# added after the prompts (not .format()ed, so braces are written once)
+INTERACTIVE_RULES = """
+Make some items interactive where it really helps understanding (at most 1-2 per lesson):
+- on an "info" item, "reveal": [{"label": "Tap: what is x?", "text": "- The answer."}] (2-6 cards
+  the learner taps open);
+- on a "diagram" of kind flow, bars or table, "animate": true (it builds up one step per tap);
+- on an "info" item, "slider": {"expr": "a*x^2", "var": "a", "min": -3, "max": 3, "start": 1,
+  "x": [-5, 5]} - a live graph of y = expr that changes as the learner drags the value of var.
+  Only x and that one other letter; use + - * / ^ sqrt() and brackets.
+"""
+
+
 def build_prompt(topic, level="beginner", mode="course"):
     topic = (topic or "").strip() or "<your topic>"
     level = (level or "").strip() or "beginner"
     return PROMPT.format(topic=topic, level=level,
-                         size_rule=SIZE_RULES.get(mode, SIZE_RULES["course"]))
+                         size_rule=SIZE_RULES.get(mode, SIZE_RULES["course"])) + INTERACTIVE_RULES
 
 
 def ai_course(topic, level="beginner", cfg=None, mode="course"):
@@ -197,7 +210,7 @@ def build_expand_prompt(plan, units=1, lessons=3):
     return EXPAND_PROMPT.format(topic=plan.get("topic") or plan.get("title", ""),
                                 level=plan.get("level") or "beginner",
                                 title=plan.get("title", ""), outline=plan_outline(plan),
-                                units=units, lessons=lessons)
+                                units=units, lessons=lessons) + INTERACTIVE_RULES
 
 
 def merge_units(plan, text):
@@ -229,6 +242,113 @@ def ai_expand(plan, units=1, lessons=3, cfg=None):
         return merge_units(plan, text)
     except ValueError as e:
         raise ai_core.AIError(f"The model's units weren't usable ({e}). Try again, or use the copy-and-paste way.")
+
+
+# ---- improve: the AI sends only what it changes ------------------------------
+IMPROVE_PROMPT = """\
+This is my course "{title}" (topic: {topic}, level: {level}). Every lesson has a number
+like "2.3" (unit.lesson) and every item in it has a number starting at 1.
+
+{listing}
+
+My wish: {wish}
+
+Do NOT send the course back. Reply with ONLY one JSON object listing just your changes (no
+fences, no commentary):
+{{"changes": [
+  {{"lesson": "1.2", "item": 3, "replace": {{ ...the whole new item... }}}},
+  {{"lesson": "1.2", "after": 4, "add": {{ ...a new item... }}}}
+]}}
+"item" is the number of the item you replace; "after" is the item number your new item goes
+behind (0 = at the start of the lesson). Items look like the ones listed above. Keep the right
+answers correct, keep it short, and change only what my wish asks for.
+"""
+
+DEFAULT_WISH = "Make some lessons more interactive."
+MAX_CHANGES = 80
+
+
+def build_improve_prompt(plan, wish=""):
+    lines = []
+    for ui, u in enumerate(plan.get("units", []), 1):
+        for li, les in enumerate(u["lessons"], 1):
+            lines.append(f"Lesson {ui}.{li}: {les['title']}")
+            lines += [f"  {n}. {json.dumps(it, ensure_ascii=False, separators=(',', ':'))}"
+                      for n, it in enumerate(les["items"], 1)]
+    return IMPROVE_PROMPT.format(title=plan.get("title", ""), topic=plan.get("topic") or plan.get("title", ""),
+                                 level=plan.get("level") or "beginner", listing="\n".join(lines),
+                                 wish=(wish or "").strip() or DEFAULT_WISH) + INTERACTIVE_RULES
+
+
+def apply_changes(plan, text):
+    """Apply an AI's {"changes": [...]} reply to a copy of `plan` (same id, so progress stays).
+    Item numbers mean the numbers in the prompt, however many changes there are. Nothing is
+    deleted. Returns (new_plan, changed_count, [(ui, li)] lessons touched, warnings)."""
+    import copy
+    data = _extract_json(text)
+    changes = data.get("changes") if isinstance(data, dict) else None
+    if not isinstance(changes, list) or not changes:
+        raise ValueError('The reply has no "changes" list. Ask the AI to reply with only the changes.')
+    warns, per = [], {}
+    for n, ch in enumerate(changes[:MAX_CHANGES], 1):
+        where = f"change {n}"
+        try:
+            ui, li = (int(x) - 1 for x in str(ch["lesson"]).split("."))
+            if ui < 0 or li < 0:
+                raise ValueError
+            items = plan["units"][ui]["lessons"][li]["items"]
+        except (KeyError, TypeError, ValueError, IndexError):
+            warns.append(f"{where}: there is no such lesson")
+            continue
+        adding = "add" in ch
+        at = ch.get("after" if adding else "item")
+        if not isinstance(at, int) or isinstance(at, bool) or not (0 if adding else 1) <= at <= len(items):
+            warns.append(f"{where}: there is no such item")
+            continue
+        item = _norm_item(ch.get("add" if adding else "replace"), where, warns)
+        if not item:
+            continue
+        rep_, add_ = per.setdefault((ui, li), ({}, {}))
+        if adding:
+            add_.setdefault(at, []).append(item)
+        else:
+            rep_[at] = item
+    if not per:
+        raise ValueError("None of the changes could be used.\n" + "\n".join(warns[:4]))
+    new = copy.deepcopy(plan)
+    count = 0
+    for (ui, li), (rep_, add_) in per.items():
+        lesson = new["units"][ui]["lessons"][li]
+        out = list(add_.get(0, []))
+        for i, it in enumerate(lesson["items"], 1):
+            out.append(rep_.get(i, it))
+            out += add_.get(i, [])
+        count += len(rep_) + sum(len(v) for v in add_.values())
+        lesson["items"] = out
+    return new, count, sorted(per), warns
+
+
+def forget_changed_resume(st, pid, lessons):
+    """A half-finished run of a lesson that was just changed holds the old items: drop it."""
+    r = get_resume(st, pid)
+    if r and (r.get("kind") != "lesson" or (r.get("ui"), r.get("li")) in set(lessons)):
+        clear_resume(st, pid)
+        return True
+    return False
+
+
+def ai_improve(plan, wish="", cfg=None):
+    """Ask the configured AI for changes. Returns apply_changes(); nothing saved."""
+    from core import ai_core
+    cfg = cfg or ai_core.load()
+    text = ai_core.chat("You edit courses. Reply with ONLY the JSON object asked for.",
+                        build_improve_prompt(plan, wish), cfg,
+                        timeout=max(cfg["timeout"], 400), max_tokens=8000, tool="learn")
+    try:
+        return apply_changes(plan, text)
+    except ValueError as e:
+        raise ai_core.AIError(f"The model's changes weren't usable ({e}). Try again, or use the "
+                              "copy-and-paste way.")
 
 
 def plan_to_text(plan):
@@ -307,6 +427,79 @@ def match_rights(item, rng=None):
 
 
 MAX_BRANCH = 3
+
+
+def norm_reveal(raw):
+    """Tap-to-open cards: [{"label", "text"}], 2-6 of them, or None."""
+    out = []
+    for c in raw if isinstance(raw, list) else []:
+        if isinstance(c, dict):
+            label, text = _s(c.get("label"))[:60], _s(c.get("text"))[:600]
+            if label and text:
+                out.append({"label": label, "text": text})
+    return out[:6] if len(out) >= 2 else None
+
+
+def eval_graph(node, values):
+    """y for a parsed expression (core.math_steps_core.parse_expr) with letters from `values`.
+    None where it has no real value."""
+    k = node[0]
+    try:
+        if k == "num":
+            return float(node[1])
+        if k == "var":
+            return float(values[node[1]])
+        a = eval_graph(node[1], values)
+        if a is None:
+            return None
+        if k == "neg":
+            return -a
+        if k == "sqrt":
+            return math.sqrt(a) if a >= 0 else None
+        b = eval_graph(node[2], values)
+        if b is None:
+            return None
+        if k == "add":
+            return a + b
+        if k == "sub":
+            return a - b
+        if k == "mul":
+            return a * b
+        if k == "div":
+            return a / b if b != 0 else None
+        if k == "pow":
+            if abs(b) > 20:
+                return None
+            r = a ** b
+            return r if isinstance(r, float) and abs(r) < 1e12 else None
+    except (KeyError, OverflowError, ZeroDivisionError, ValueError):
+        return None
+    return None
+
+
+def norm_slider(raw):
+    """A live graph y = expr with one adjustable letter, or None."""
+    if not isinstance(raw, dict):
+        return None
+    from core import math_steps_core as ms
+    expr = _s(raw.get("expr"))[:60]
+    if expr.lower().replace(" ", "").startswith("y="):
+        expr = expr.split("=", 1)[1].strip()
+    var = _s(raw.get("var")) or "a"
+    lo, hi = _num(raw.get("min")), _num(raw.get("max"))
+    xs = raw.get("x")
+    x0, x1 = (_num(xs[0]), _num(xs[1])) if isinstance(xs, list) and len(xs) == 2 else (-5.0, 5.0)
+    if (not expr or len(var) != 1 or not var.isalpha() or var in ("x", "y")
+            or lo is None or hi is None or not lo < hi or x0 is None or x1 is None or not x0 < x1):
+        return None
+    try:
+        if not ms.ast_vars(ms.parse_expr(expr)) <= {"x", var}:
+            return None
+    except (ms.MathError, RecursionError):
+        return None
+    start = _num(raw.get("start"))
+    start = lo if start is None else min(hi, max(lo, start))
+    return {"expr": expr, "var": var, "min": lo, "max": hi, "start": start, "x": [x0, x1]}
 DIAGRAM_KINDS = ("flow", "bars", "table", "numberline")
 
 
@@ -321,7 +514,15 @@ def _num(v):
 
 
 def norm_diagram(d):
-    """A checked, size-limited diagram for an item, or None (a broken diagram is just left out)."""
+    """A checked, size-limited diagram for an item, or None (a broken diagram is just left out).
+    "animate": true makes it build up one step per tap."""
+    out = _norm_diagram(d)
+    if out and d.get("animate") is True and out["kind"] in ("flow", "bars", "table"):
+        out["animate"] = True
+    return out
+
+
+def _norm_diagram(d):
     if not isinstance(d, dict):
         return None
     kind = _s(d.get("kind") or d.get("type")).lower()
@@ -389,9 +590,10 @@ def _norm_item(it, where, errors):
             errors.append(f"{where}: info item has no text")
             return None
         out = {"type": "info", "text": text}
-        dg = norm_diagram(it.get("diagram"))
-        if dg:
-            out["diagram"] = dg
+        for key, fn in (("diagram", norm_diagram), ("reveal", norm_reveal), ("slider", norm_slider)):
+            val = fn(it.get(key))
+            if val:
+                out[key] = val
         return out
     q = _s(it.get("q")) or _s(it.get("question"))
     if not q:
