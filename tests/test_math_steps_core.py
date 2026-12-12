@@ -227,4 +227,12 @@ for prob in ("x^2 = -9", "x^2 + x + 1 = 0", "2x^2 + 3 = 0", "x^2 - 2x + 3 = 0", 
     assert S.status(), prob
 assert abs(m.eval_complex(m.parse_expr("(1 + 2i)(1 - 2i)")) - 5) < 1e-12
 assert m.Session("x^2 - 5x + 6 = 0").submit("x = 2 or x = 3").done   # real ones unchanged
+# naming the kind of number
+S = m.Session("x^2 - x - 6 = 0"); S.submit("x = -2 or x = 3")
+assert m.describe_solutions(S.current) == "-2 is a negative integer; 3 is a natural number.", m.describe_solutions(S.current)
+assert m.number_kind(0.5) == "a fraction (rational)" and m.number_kind(2 ** 0.5).startswith("irrational")
+assert m.number_kind(0) == "zero (an integer)" and m.number_kind(1j) == "a complex number"
+C = m.Session("x^2 = -4", complex_answers=True); C.submit("x = ±2i")
+assert m.describe_solutions(C.current) == "-2i is a complex number; 2i is a complex number.", m.describe_solutions(C.current)
+assert m.describe_solutions(m.Session("2x + 3x").current) == ""
 print("math steps core OK")

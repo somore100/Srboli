@@ -9,6 +9,9 @@ import threading
 import time
 
 PORT = 47123
+PORT_TRIES = 8                  # if the port is taken (another game), try the next ones
+DISCOVERY_PORT = 47122          # "who is hosting?" broadcasts
+QUERY = b"SRBOLI_DRAW?"
 ROUND_SECS = 75
 BETWEEN_SECS = 5
 ROUNDS_EACH = 2                 # every player draws this many times
@@ -253,6 +256,62 @@ def local_ip():
         return ""
 
 
+def _hang_up(sock):
+    """shutdown + close: close() alone leaves a thread blocked in accept()/recv() and the
+    port stays taken ("address already in use" on the next host)."""
+    try:
+        sock.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        pass
+    try:
+        sock.close()
+    except OSError:
+        pass
+
+
+def find_games(timeout=1.5, port=DISCOVERY_PORT, targets=None):
+    """Ask the network who is hosting. -> [{"name", "host", "port", "players", "open"}]"""
+    if targets is None:
+        targets = ["255.255.255.255", "127.0.0.1"]
+        ip = local_ip()
+        if ip:
+            targets.insert(1, ip.rsplit(".", 1)[0] + ".255")
+    found = {}
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        for t in targets:
+            try:
+                s.sendto(QUERY, (t, port))
+            except OSError:
+                pass
+        end = time.monotonic() + timeout
+        while True:
+            left = end - time.monotonic()
+            if left <= 0:
+                break
+            s.settimeout(left)
+            try:
+                data, addr = s.recvfrom(1024)
+            except OSError:
+                break
+            m = decode(data)
+            if not m or m.get("game") != "srboli-draw":
+                continue
+            try:
+                entry = {"name": clean_name(m.get("name")), "host": addr[0], "port": int(m["port"]),
+                         "players": int(m.get("players", 0)), "open": bool(m.get("open"))}
+            except (KeyError, TypeError, ValueError):
+                continue
+            key = str(m.get("id"))
+            # the same game can answer on several addresses: keep a network one
+            if key not in found or found[key]["host"].startswith("127."):
+                found[key] = entry
+    finally:
+        s.close()
+    return sorted(found.values(), key=lambda e: e["name"].lower())
+
+
 def _reader(sock):
     """Yield complete lines from a socket (bytes); stops on close or an oversized line."""
     buf = b""
@@ -287,6 +346,43 @@ class Server:
         self.sock.listen(MAX_PLAYERS)
         self.port = self.sock.getsockname()[1]
 
+    @classmethod
+    def open_any(cls, hub=None, first=PORT, tries=PORT_TRIES, **kw):
+        """A server on the first free port from `first`."""
+        for port in range(first, first + tries):
+            try:
+                return cls(hub, port=port, **kw)
+            except OSError:
+                continue
+        return cls(hub, port=0, **kw)
+
+    def announce(self, name, port=DISCOVERY_PORT):
+        """Answer find_games() so friends don't have to type an address. False if it can't."""
+        try:
+            u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            u.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            u.bind(("", port))
+        except OSError:
+            return False
+        u.settimeout(0.5)
+        ident = f"{random.getrandbits(48):x}"
+
+        def answer():
+            while not self._stop.is_set():
+                try:
+                    data, addr = u.recvfrom(256)
+                    if data == QUERY:
+                        u.sendto(encode({"game": "srboli-draw", "id": ident, "name": clean_name(name),
+                                         "port": self.port, "players": len(self.hub.players),
+                                         "open": self.hub.phase == "lobby"}), addr)
+                except socket.timeout:
+                    continue
+                except OSError:
+                    break
+            u.close()
+        threading.Thread(target=answer, daemon=True).start()
+        return True
+
     def start(self):
         threading.Thread(target=self._accept, daemon=True).start()
         threading.Thread(target=self._ticker, daemon=True).start()
@@ -295,10 +391,7 @@ class Server:
     def close(self):
         self._stop.set()
         for s in [self.sock] + list(self.conns.values()):
-            try:
-                s.close()
-            except OSError:
-                pass
+            _hang_up(s)
 
     def _send(self, events):
         for target, msg in events:
@@ -395,8 +488,5 @@ class Client:
 
     def close(self):
         if self.sock:
-            try:
-                self.sock.close()
-            except OSError:
-                pass
+            _hang_up(self.sock)
             self.sock = None

@@ -135,29 +135,40 @@ class DrawGuessScreen(ToolScreen):
         self.round_text = ""
         root = self.body
 
-        # --- connect panel
-        self.connect_box = BoxLayout(orientation="vertical", spacing=dp(6), size_hint_y=None,
-                                     height=dp(250))
-        self.connect_box.add_widget(_label("Play with friends on the same Wi-Fi / network. One of "
-                                           "you hosts, the others join with the host's address.",
-                                           12, NOTE, dp(40)))
-        self.name_in = TextInput(text=st.get("name", ""), hint_text="Your name", multiline=False,
-                                 size_hint_y=None, height=dp(42), font_size=sp(14))
-        self.connect_box.add_widget(self.name_in)
-        host = Button(text="Host a game", size_hint_y=None, height=dp(46), font_size=sp(14),
-                      background_color=theme.ACCENT)
-        host.bind(on_release=lambda *a: self.host_game())
-        self.connect_box.add_widget(host)
-        self.addr_in = TextInput(text=st.get("addr", ""), hint_text="Host address, e.g. 192.168.1.20",
-                                 multiline=False, size_hint_y=None, height=dp(42), font_size=sp(14))
-        self.connect_box.add_widget(self.addr_in)
-        join = Button(text="Join a game", size_hint_y=None, height=dp(46), font_size=sp(14))
-        join.bind(on_release=lambda *a: self.join_game())
-        self.connect_box.add_widget(join)
-        root.add_widget(self.connect_box)
+        # --- connect panel: host, or pick a game found on the network
+        box = self.connect_box = BoxLayout(orientation="vertical", spacing=dp(6), size_hint_y=None)
+        box.bind(minimum_height=box.setter("height"))
+
+        def big(text, fn, color=None):
+            btn = Button(text=text, size_hint_y=None, height=dp(46), font_size=sp(14))
+            if color:
+                btn.background_color = color
+            btn.bind(on_release=lambda *a: fn())
+            box.add_widget(btn)
+            return btn
+
+        def field(value, hint):
+            ti = TextInput(text=value, hint_text=hint, multiline=False, size_hint_y=None,
+                           height=dp(42), font_size=sp(14))
+            box.add_widget(ti)
+            return ti
+
+        box.add_widget(_label("Play with friends on the same Wi-Fi. One of you starts a game, "
+                              "the others find it here.", 12, NOTE, dp(40)))
+        self.name_in = field(st.get("name", ""), "Your name")
+        big("Start a game (others join you)", self.host_game, theme.ACCENT)
+        self.find_btn = big("Find games nearby", self.find)
+        self.found_box = BoxLayout(orientation="vertical", spacing=dp(4), size_hint_y=None)
+        self.found_box.bind(minimum_height=self.found_box.setter("height"))
+        box.add_widget(self.found_box)
+        box.add_widget(_label("Game not listed? Type the address shown on the host's screen:",
+                              11, NOTE, dp(30)))
+        self.addr_in = field(st.get("addr", ""), "for example 192.168.1.20")
+        big("Join by address", self.join_game)
+        root.add_widget(box)
 
         # --- lobby / game
-        self.status = _label("", 13, NOTE, dp(44))
+        self.status = _label("", 13, NOTE, dp(64))
         self.status.size_hint_y = None
         root.add_widget(self.status)
 
@@ -240,13 +251,50 @@ class DrawGuessScreen(ToolScreen):
     def host_game(self):
         self._save()
         try:
-            self.server = core.Server().start()
+            self.server = core.Server.open_any().start()
         except OSError as e:
-            self.status.text = f"Can't host: {e}"
+            self.status.text = f"Couldn't start a game: {e}"
             return
-        ip = core.local_ip() or "your address"
-        self._connect("127.0.0.1", self.server.port,
-                      note=f"Hosting. Friends join with address  [b]{ip}[/b]  (port {self.server.port}).")
+        listed = self.server.announce(self.name_in.text.strip() or "Player")
+        ip = core.local_ip()
+        addr = ip + ("" if self.server.port == core.PORT else f":{self.server.port}")
+        how = "Friends on the same Wi-Fi tap [b]Find games nearby[/b]." if listed else ""
+        if ip:
+            how += f"\n{'Not listed? They' if listed else 'Friends'} can type  [b]{addr}[/b]"
+        else:
+            how += "\nThis device isn't on a network yet - connect to Wi-Fi first."
+        self._connect("127.0.0.1", self.server.port, note=how)
+
+    def find(self):
+        self.find_btn.disabled = True
+        self.find_btn.text = "Looking..."
+        self.found_box.clear_widgets()
+
+        def work():
+            try:
+                games = core.find_games()
+            except OSError:
+                games = []
+            Clock.schedule_once(lambda dt: self._found(games), 0)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _found(self, games):
+        self.find_btn.disabled = False
+        self.find_btn.text = "Find games nearby"
+        self.found_box.clear_widgets()
+        if not games:
+            self.found_box.add_widget(_label("No games found. Check you're both on the same Wi-Fi "
+                                             "and the host has started one.", 12, NOTE, dp(40)))
+        for g in games:
+            state = f"{g['players']} in the room" if g["open"] else "already playing"
+            b = Button(text=f"Join {g['name']}'s game  ({state})", size_hint_y=None, height=dp(44),
+                       font_size=sp(13), disabled=not g["open"])
+            b.bind(on_release=lambda w, g=g: self.join_found(g))
+            self.found_box.add_widget(b)
+
+    def join_found(self, game):
+        self._save()
+        self._connect(game["host"], game["port"])
 
     def join_game(self):
         self._save()
@@ -258,16 +306,23 @@ class DrawGuessScreen(ToolScreen):
         self._connect(host, int(port) if port.isdigit() else core.PORT)
 
     def _connect(self, host, port, note=""):
-        self.client = core.Client(lambda m: Clock.schedule_once(lambda dt: self.on_msg(m), 0),
-                                  lambda: Clock.schedule_once(lambda dt: self._lost(), 0))
+        client = core.Client(None)
+        client.on_msg = lambda m: Clock.schedule_once(
+            lambda dt: self.client is client and self.on_msg(m), 0)
+        client.on_close = lambda: Clock.schedule_once(
+            lambda dt: self.client is client and self._lost(), 0)
+        self.client = client
         self.status.markup = True
         self.status.text = note or "Connecting..."
 
+        name = self.name_in.text.strip() or "Player"
+
         def work():
             try:
-                self.client.connect(host, port, self.name_in.text.strip() or "Player")
-            except OSError as e:
-                Clock.schedule_once(lambda dt: self._failed(str(e)), 0)
+                client.connect(host, port, name)
+            except (OSError, ValueError) as e:
+                why = str(e)
+                Clock.schedule_once(lambda dt: self.client is client and self._failed(why), 0)
         threading.Thread(target=work, daemon=True).start()
         self._note = note
         self.phase = "lobby"

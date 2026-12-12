@@ -1332,6 +1332,45 @@ def _describe(kind):
             "solset": "a list of solutions"}[kind]
 
 
+# ── what kind of number an answer is ──────────────────────────────────────
+def number_kind(z):
+    """The smallest named set a solution belongs to."""
+    z = complex(z)
+    if abs(z.imag) > 1e-12:
+        return "a complex number"
+    x = z.real
+    if abs(x - round(x)) <= 1e-12 * max(1.0, abs(x)):
+        if round(x) > 0:
+            return "a natural number"
+        return "zero (an integer)" if round(x) == 0 else "a negative integer"
+    if abs(float(Fraction(x).limit_denominator(10000)) - x) <= 1e-12:
+        return "a fraction (rational)"
+    return "irrational (a real number that is no fraction)"
+
+
+def describe_solutions(line):
+    """'-2 is a negative integer; 3 is a natural number.' for a solved equation, else ''."""
+    if line.kind == "expression" or getattr(line, "nosol", False):
+        return ""
+    try:
+        roots = line_croots(line)
+    except MathError:
+        return ""
+    if roots == ALL or not roots:
+        return ""
+
+    def show(z):
+        if abs(z.imag) > 1e-12:
+            re_ = f"{z.real:.4g}" if abs(z.real) > 1e-12 else ""
+            im = f"{abs(z.imag):.4g}i"
+            if not re_:
+                return ("-" if z.imag < 0 else "") + im
+            return re_ + (" - " if z.imag < 0 else " + ") + im
+        f = Fraction(z.real).limit_denominator(10000)
+        return fmt_num(f) if abs(float(f) - z.real) <= 1e-12 else f"about {z.real:.4g}"
+    return "; ".join(f"{show(z)} is {number_kind(z)}" for z in roots) + "."
+
+
 # ── a working session ─────────────────────────────────────────────────────
 class StepResult:
     def __init__(self, kind, message, rule="", done=False, text=""):

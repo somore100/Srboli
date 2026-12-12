@@ -204,3 +204,17 @@ d6 = Dashboard(name="d6"); d6.manager = MagicMock()
 assert not any(getattr(t, "desc_label", None) for t in d6.walk() if isinstance(t, ToolButton))
 cfg_["tile_descriptions"] = True; st.save_settings(cfg_)
 print("descriptions OK")
+
+# rows are even and fill the width (no empty space on the right)
+from screens.dashboard_screen import row_sizes, EvenRows
+assert row_sizes(7, 6) == [4, 3] and row_sizes(9, 6) == [5, 4] and row_sizes(6, 6) == [6]
+assert row_sizes(13, 6) == [5, 4, 4] and row_sizes(1, 6) == [1] and row_sizes(0, 6) == []
+from kivy.uix.widget import Widget
+from kivy.clock import Clock
+g = EvenRows(cols=6, spacing=6, size_hint=(None, None), size=(600, 122))
+ws = [Widget(size_hint=(1, None)) for _ in range(7)]
+for w in ws: g.add_widget(w)
+g.do_layout()
+assert abs(ws[3].right - g.right) < 1 and abs(ws[6].right - g.right) < 1, (ws[3].right, ws[6].right)
+assert ws[4].y < ws[0].y and ws[4].x == g.x
+print("even rows OK")

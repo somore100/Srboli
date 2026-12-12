@@ -268,9 +268,9 @@ class MathStepsScreen(ToolScreen):
         self.complex_btn.background_color = theme.ACCENT if on else (1, 1, 1, 1)
         if self.session:
             self.session.complex = self.complex
-        self._say("Complex answers on: i is the square root of -1, e.g. x = -1 ± 2i."
-                  if on else "Real answers only: a negative discriminant means "
-                  "'no real solutions'.", NOTE)
+        self._say("Complex numbers: answers may use i (the square root of -1), e.g. x = -1 ± 2i."
+                  if on else "Real numbers (the ordinary ones): if an equation would need the square "
+                  "root of a negative number, the answer is 'no real solutions'.", NOTE)
 
     def practice(self, *a):
         """A made-up problem at the chosen level: you solve it line by line."""
@@ -332,6 +332,9 @@ class MathStepsScreen(ToolScreen):
     def _finish(self):
         out = self.session.status()
         self._say(f"Done - {out}. {self.session.summary()}", GOOD)
+        kinds = ms.describe_solutions(self.session.current)
+        if kinds:
+            self._add_line(f"[color={NOTE}]{kinds}[/color]")
         self.step_in.disabled = True
         self.hint_btn.disabled = True
         self.auto_btn.disabled = True

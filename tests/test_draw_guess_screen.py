@@ -55,5 +55,19 @@ assert wait(lambda: s.phase == "between")
 s.board.clear(); assert s.board.strokes == []
 guest.close()
 s.on_leave()
+s.host_game()                                               # hosting again works straight away
+assert s.server, s.status.text
+assert wait(lambda: s.my_id is not None) and "Find games nearby" in s.status.text
+s.disconnect()
+s._found([{"name": "Ann", "host": "127.0.0.1", "port": 1, "players": 2, "open": True},
+          {"name": "Bo", "host": "127.0.0.1", "port": 2, "players": 3, "open": False}])
+btns = list(reversed(s.found_box.children))
+assert "Ann" in btns[0].text and not btns[0].disabled and btns[1].disabled
+s._found([]); assert "No games found" in s.found_box.children[0].text
+srv = core.Server(port=0, host="127.0.0.1").start()
+s.join_found({"host": "127.0.0.1", "port": srv.port})
+assert wait(lambda: s.my_id is not None), s.status.text
+srv.close()
+assert wait(lambda: s.client is None) and "Disconnected" in s.status.text
 assert s.server is None and s.client is None and s.connect_box.parent is s.body
 print("draw guess screen OK")

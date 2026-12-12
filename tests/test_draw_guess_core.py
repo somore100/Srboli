@@ -84,4 +84,18 @@ assert wait(lambda: any(m["t"] == "round_end" and m["word"] == r1["word"] for m 
 cl[2].close()
 assert wait(lambda: len(srv.hub.players) == 1)                    # leaving is noticed
 cl[1].close(); srv.close()
+# ---- leaving a hosted game frees the port (it used to stay "already in use")
+a = g.Server(port=0, host="127.0.0.1").start(); port = a.port; time.sleep(0.2); a.close(); time.sleep(0.2)
+b = g.Server(port=port, host="127.0.0.1").start()
+c2 = g.Server.open_any(first=port, host="127.0.0.1").start()       # port busy -> the next one
+assert c2.port != port
+c2.close()
+# ---- finding a game without typing an address
+probe = __import__("socket").socket(__import__("socket").AF_INET, __import__("socket").SOCK_DGRAM)
+probe.bind(("", 0)); dport = probe.getsockname()[1]; probe.close()
+assert g.find_games(0.3, dport, ["127.0.0.1"]) == []
+assert b.announce("Ann", dport)
+found = g.find_games(1.0, dport, ["127.0.0.1"])
+assert found == [{"name": "Ann", "host": "127.0.0.1", "port": port, "players": 0, "open": True}], found
+b.close()
 print("draw guess core OK")

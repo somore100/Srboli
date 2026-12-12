@@ -30,6 +30,33 @@ TILE_H = dp(58)
 GAP = dp(5)
 
 
+def row_sizes(n, cols):
+    """How many tiles go in each row: as even as possible, never more than `cols`.
+    7 tools in 6 columns -> [4, 3] (not [6, 1], which left the right side empty)."""
+    if n <= 0:
+        return []
+    rows = -(-n // max(1, cols))
+    base, extra = divmod(n, rows)
+    return [base + (1 if r < extra else 0) for r in range(rows)]
+
+
+class EvenRows(GridLayout):
+    """A tile grid whose rows are all filled to the full width."""
+
+    def do_layout(self, *args):
+        super().do_layout(*args)
+        tiles = list(reversed(self.children))
+        gap = self.spacing[0]
+        i = 0
+        for row, count in enumerate(row_sizes(len(tiles), self.cols)):
+            width = (self.width - (count - 1) * gap) / float(count)
+            y = self.top - (row + 1) * TILE_H - row * gap
+            for col, tile in enumerate(tiles[i:i + count]):
+                tile.size = (width, TILE_H)
+                tile.pos = (self.x + col * (width + gap), y)
+            i += count
+
+
 class ToolButton(Button):
     """A tool tile. A tap opens it; a long press or a right click pins it."""
 
@@ -179,8 +206,8 @@ class Dashboard(Screen):
         """The tools as a grid of `cols` tiles per row."""
         cols = max(1, min(cols, len(items)))
         rows = -(-len(items) // cols)
-        box = GridLayout(cols=cols, spacing=GAP, size_hint_y=None,
-                         height=rows * TILE_H + (rows - 1) * GAP)
+        box = EvenRows(cols=cols, spacing=GAP, size_hint_y=None,
+                       height=rows * TILE_H + (rows - 1) * GAP)
         for route, label in items:
             box.add_widget(self._tool_button(route, label, font_size,
                                              route in pinned))
