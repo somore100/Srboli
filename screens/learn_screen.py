@@ -1,5 +1,7 @@
 # screens/learn_screen.py - Learn: import an AI-written course (JSON) and
 # study it Duolingo-style. Engine lives in core/learn_core.py.
+import json
+
 from kivy.clock import Clock
 from kivy.core.clipboard import Clipboard
 from kivy.metrics import dp, sp
@@ -17,6 +19,7 @@ from kivy.uix.textinput import TextInput
 from kivy.uix.widget import Widget
 from kivy.utils import escape_markup as esc
 
+from core import demo_course
 from core import learn_core as L
 from core.keyboard_inset import KeyboardLift, PopupLift
 
@@ -307,7 +310,15 @@ class LearnScreen(Screen):
                 + (f"  -  {p['level']}" if p["level"] else ""),
                 lambda p=p: self._show_plan(p), h=64, color=BG_BTN,
                 halign="center"))
+        if not any(p["title"] == demo_course.TITLE for p in plans):
+            col.add_widget(_btn("Add demo course (try every feature)", self._add_demo,
+                                h=48, color=BG_BTN, halign="center"))
         self._back_row("< Back", self._leave)
+
+    def _add_demo(self):
+        plan, _warns = L.parse_plan(json.dumps(demo_course.COURSE))
+        L.save_plan(plan)
+        self._show_home()
 
     def _leave(self):
         self.manager.current = "dashboard"
