@@ -4,6 +4,9 @@
 cd "$(dirname "$0")/.." || exit 1
 PY=${PYTHON:-.venv/bin/python3}
 fail=0
+# a test run must never pop up real desktop notifications
+quiet=$(mktemp -d); printf '#!/bin/sh\nexit 0\n' > "$quiet/notify-send"; chmod +x "$quiet/notify-send"
+export PATH="$quiet:$PATH"
 # every test gets its own throw-away config + data folder: tests never touch the real
 # Srboli data or settings, and one test's leftovers can't leak into the next
 iso=$(mktemp -d)
@@ -26,6 +29,6 @@ rm -rf "$stub"
 fresh
 $PY main.py --selftest /tmp/srboli_st.txt >/dev/null 2>&1
 grep "screens load" /tmp/srboli_st.txt || fail=1
-rm -rf "$iso"
+rm -rf "$iso" "$quiet"
 [ $fail = 0 ] && echo "ALL OK" || echo "PROBLEMS FOUND"
 exit $fail

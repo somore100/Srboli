@@ -4,9 +4,15 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from screens.pomodoro_screen import PomodoroScreen
 from core import pomodoro_core as core
 core.save = lambda *a, **k: None            # never touch the real saved settings
+from core import notify
+sent = []
+notify.send_notification = lambda *a, **k: sent.append(a)    # no real desktop popups
 
 sc = PomodoroScreen()
 sc.days = {}
+# the next phase does not start (and notify) by itself unless switched on
+assert sc.timer.settings["auto"] is False and "off" in sc.auto_btn.text
+sc.toggle_auto(); assert sc.timer.settings["auto"] is True
 sc.spinners["work"].text = "Focus: 1 min"
 assert sc.timer.settings["work"] == 1 and sc.time_label.text == "01:00"
 sc.toggle(); assert sc.timer.running and sc.go_btn.text == "Pause" and sc._ev is not None
@@ -17,6 +23,7 @@ assert "1 focus rounds" in sc.info.text
 sc.toggle(); assert not sc.timer.running and sc._ev is None
 sc.toggle_auto(); assert sc.timer.settings["auto"] is False and "off" in sc.auto_btn.text
 sc.reset(); assert sc.timer.phase == core.WORK and sc.time_label.text == "01:00"
+assert len(sent) == 1
 print("pomodoro screen OK")
 
 # hiding the tool stops a running timer

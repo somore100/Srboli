@@ -11,7 +11,7 @@ from core.jsonio import read_json, write_json_atomic
 
 WORK, SHORT, LONG = "work", "short", "long"
 PHASE_NAMES = {WORK: "Focus", SHORT: "Short break", LONG: "Long break"}
-DEFAULTS = {"work": 25, "short": 5, "long": 15, "rounds": 4, "auto": True}
+DEFAULTS = {"work": 25, "short": 5, "long": 15, "rounds": 4, "auto": False}
 LIMITS = {"work": (1, 180), "short": (1, 60), "long": (1, 90), "rounds": (1, 12)}
 
 
