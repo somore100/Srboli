@@ -6,11 +6,13 @@
 from kivy.clock import Clock
 from kivy.core.window import Window
 from kivy.metrics import dp, sp
+from kivy.properties import NumericProperty
 from kivy.uix.anchorlayout import AnchorLayout
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
 from kivy.uix.gridlayout import GridLayout
 from kivy.uix.label import Label
+from kivy.uix.layout import Layout
 from kivy.uix.screenmanager import Screen
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.textinput import TextInput
@@ -40,17 +42,27 @@ def row_sizes(n, cols):
     return [base + (1 if r < extra else 0) for r in range(rows)]
 
 
-class EvenRows(GridLayout):
-    """A tile grid whose rows are all filled to the full width."""
+class EvenRows(Layout):
+    """A tile grid whose rows are all filled to the full width.
+
+    Not a GridLayout on purpose: moving a GridLayout's tiles after it has placed
+    them makes it place them again, forever (flashing, "too much iteration")."""
+
+    cols = NumericProperty(1)
+    spacing = NumericProperty(0)
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.bind(pos=self._trigger_layout, size=self._trigger_layout,
+                  children=self._trigger_layout, cols=self._trigger_layout)
 
     def do_layout(self, *args):
-        super().do_layout(*args)
         tiles = list(reversed(self.children))
-        gap = self.spacing[0]
+        gap = self.spacing
         i = 0
         for row, count in enumerate(row_sizes(len(tiles), self.cols)):
             width = (self.width - (count - 1) * gap) / float(count)
-            y = self.top - (row + 1) * TILE_H - row * gap
+            y = self.y + self.height - (row + 1) * TILE_H - row * gap
             for col, tile in enumerate(tiles[i:i + count]):
                 tile.size = (width, TILE_H)
                 tile.pos = (self.x + col * (width + gap), y)
