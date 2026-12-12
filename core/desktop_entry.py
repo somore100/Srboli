@@ -29,6 +29,7 @@ CATEGORIES = ["Utility", "Development", "Game", "Graphics", "Network",
 MARKER_KEY = "X-Srboli-Created"
 
 _EXEC_SPECIAL = set(" \t\n\"'\\><~|&;$*?#()`")
+_SHELL_WORDS = {"&&", "||", "|", ";", "&", ">", ">>", "<"}
 
 
 # ── value escaping ───────────────────────────────────────────────────────────
@@ -144,6 +145,9 @@ def validate(name, argv, icon="", path=""):
         errors.append("Give the shortcut a name.")
     if not argv:
         errors.append("Enter the command to run.")
+    elif argv[0] == "cd" or any(a in _SHELL_WORDS for a in argv):
+        errors.append("A shortcut is not a terminal line: cd, &&, | and > don't work in it. "
+                      "Put the folder in 'Run in' and only the program here.")
     else:
         exe = argv[0]
         if not (shutil.which(exe) or os.path.isfile(os.path.expanduser(exe))):
@@ -156,9 +160,18 @@ def validate(name, argv, icon="", path=""):
     return errors, warnings
 
 
+def _installed_by_system(filename):
+    """Is there already a launcher of this name installed for everyone? One of
+    ours with the same name would take its place in the menu and the search."""
+    dirs = os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
+    return any(os.path.isfile(os.path.join(d, "applications", filename))
+               for d in dirs.split(":") if d)
+
+
 def filename_for(name):
-    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
-    return f"{slug or 'shortcut'}.desktop"
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "shortcut"
+    fn = f"{slug}.desktop"
+    return f"{slug}-shortcut.desktop" if _installed_by_system(fn) else fn
 
 
 # ── where files go ───────────────────────────────────────────────────────────

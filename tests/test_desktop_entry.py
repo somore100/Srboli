@@ -63,6 +63,17 @@ errs, warns = D.validate("n", ["sh"])
 check("sh found", (errs, warns), ([], []))
 check("filename", (D.filename_for("My Tool!"), D.filename_for("***")), ("my-tool.desktop", "shortcut.desktop"))
 
+# a terminal line is refused (it can't run, and GNOME then hides the entry)
+errs, _w = D.validate("srboli", ["cd", "/opt/x/", "&&", "Srboli.AppImage"])
+check("shell line refused", len(errs), 1)
+check("shell chars inside one argument are fine", D.validate("n", ["sh", "-c", "a && b"])[0], [])
+# a shortcut must not take the place of an installed program's launcher
+os.environ["XDG_DATA_DIRS"] = os.path.join(home, "sys")
+os.makedirs(os.path.join(home, "sys", "applications"))
+open(os.path.join(home, "sys", "applications", "srboli.desktop"), "w").write("[Desktop Entry]\n")
+check("does not shadow the installed app", D.filename_for("srboli"), "srboli-shortcut.desktop")
+check("other names unchanged", D.filename_for("My Tool!"), "my-tool.desktop")
+
 # install / list / delete
 desk = os.path.join(home, "Desktop")
 os.makedirs(desk)
