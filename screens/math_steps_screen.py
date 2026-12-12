@@ -265,7 +265,7 @@ class MathStepsScreen(ToolScreen):
         says 'no real solutions'. Both answers are always accepted when you write them."""
         self.complex = bool(on)
         self.complex_btn.text = "Complex (i)" if on else "Real only"
-        self.complex_btn.background_color = theme.ACCENT if on else (1, 1, 1, 1)
+        self.complex_btn.background_color = theme.ACCENT if on else theme.SURFACE2
         if self.session:
             self.session.complex = self.complex
         self._say("Complex numbers: answers may use i (the square root of -1), e.g. x = -1 ± 2i."

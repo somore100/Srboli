@@ -222,6 +222,8 @@ def install():
     from kivy.core.window import Window
     Window.clearcolor = BG
     Builder.load_string(KV)
+    from core import textfit
+    textfit.install()
     _installed = True
 
 

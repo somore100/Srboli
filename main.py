@@ -351,8 +351,8 @@ class SrboliApp(App):
         try:
             from core import android_storage as _as
             kind = permissions.needed(
-                route, _ON_ANDROID, _as.has_full_storage_access(), False,
-                self._asked_permissions)
+                route, _ON_ANDROID, _as.has_full_storage_access(),
+                _as.has_notification_permission(), self._asked_permissions)
             if not kind:
                 return
             self._asked_permissions.add(kind)

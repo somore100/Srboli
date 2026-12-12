@@ -212,6 +212,11 @@ def _btn(text, cb, h=44, color=None, **kw):
     if color:
         b.background_normal = ""
         b.background_color = color
+    if b.size_hint_x is not None:          # long course names: wrap, and grow to fit
+        pad = dp(20)
+        b.halign, b.valign = "center", "middle"
+        b.bind(width=lambda w, v: setattr(w, "text_size", (max(v - pad, 10), None)))
+        b.bind(texture_size=lambda w, ts: setattr(w, "height", max(dp(h), ts[1] + pad)))
     b.bind(on_release=lambda *a: cb())
     return b
 
@@ -307,7 +312,8 @@ class LearnScreen(Screen):
             done, total = L.plan_counts(st, p)
             col.add_widget(_btn(
                 f"{p['title']}\n{done}/{total} lessons"
-                + (f"  -  {p['level']}" if p["level"] else ""),
+                + (f"  -  {p['level'] if len(p['level']) <= 40 else p['level'][:37] + '...'}"
+                   if p["level"] else ""),
                 lambda p=p: self._show_plan(p), h=64, color=BG_BTN,
                 halign="center"))
         if not any(p["title"] == demo_course.TITLE for p in plans):
