@@ -228,6 +228,21 @@ jobs:
             echo "::warning::ANDROID_DEBUG_KEYSTORE_B64 secret not set - APK gets a random key and cannot update over older installs"
           fi
 
+      - name: Fetch Java libraries from Google's mirror of Maven Central
+        run: |
+          # repo1.maven.org answers GitHub's runners with "429 Too Many
+          # Requests" at times, which failed the Gradle step on every retry.
+          # This tries Google's copy first; the normal repositories stay as
+          # the fallback.
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/maven-mirror.gradle <<'EOF'
+          def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          allprojects {
+              buildscript { repositories { maven { url mirror } } }
+              repositories { maven { url mirror } }
+          }
+          EOF
+
       - name: Build APK
         run: |
           set -o pipefail
