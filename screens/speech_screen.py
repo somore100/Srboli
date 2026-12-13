@@ -15,13 +15,20 @@ from kivy.uix.filechooser import FileChooserIconView
 from kivy.uix.label import Label
 from kivy.uix.popup import Popup
 from kivy.uix.slider import Slider
+from kivy.uix.spinner import Spinner
 from kivy.uix.textinput import TextInput
 
 from app_data import get_data_dir
 from core import dictation_core as dictation
+from core import jsonio
+from core import kokoro_core as kokoro
 from core import speech_core as core
 from core import theme
 from screens.scaffold import ToolScreen
+
+
+SYSTEM_VOICE = "System voice"
+KOKORO = [f"Kokoro: {name}" for name in kokoro.VOICES]
 
 
 def _row(*buttons):
@@ -57,6 +64,14 @@ class SpeechScreen(ToolScreen):
         self.body.add_widget(speed)
         self._show_speed()
 
+        self.voice = None
+        if kokoro.program_for():        # desktop only
+            self.voice = Spinner(text=SYSTEM_VOICE, values=[SYSTEM_VOICE] + KOKORO,
+                                 size_hint_y=None, height=dp(40), font_size=sp(13))
+            self._use_voice(self._saved_voice())
+            self.voice.bind(text=lambda w, v: self._voice_picked(v))
+            self.body.add_widget(self.voice)
+
         self.body.add_widget(_row(("Read aloud", self.play), ("Stop", self.stop)))
         rec = _row(("Dictate", self.dictate),
                    ("Transcribe a recording", self.open_audio))
@@ -77,10 +92,63 @@ class SpeechScreen(ToolScreen):
     def _show_speed(self, *a):
         self.speed_label.text = f"Speed {self.speed.value:.1f}x"
 
+    # -- voices ------------------------------------------------------------
+    def _voice_file(self):
+        return os.path.join(get_data_dir(), "speech", "voice.json")
+
+    def _saved_voice(self):
+        saved = jsonio.read_json(self._voice_file(), {})
+        name = saved.get("voice") if isinstance(saved, dict) else None
+        return name if name in KOKORO and kokoro.installed(get_data_dir()) else SYSTEM_VOICE
+
+    def _use_voice(self, name):
+        self.voice.text = name
+        if name == SYSTEM_VOICE:
+            self.speaker.set_engine(core.default_engine)
+        else:
+            data_dir, number = get_data_dir(), KOKORO.index(name)
+            self.speaker.set_engine(lambda: kokoro.KokoroEngine(data_dir, number))
+
+    def _voice_picked(self, name):
+        if name != SYSTEM_VOICE and not kokoro.installed(get_data_dir()):
+            self.voice.text = SYSTEM_VOICE
+            self.ask_voice_download(name)
+            return
+        self._use_voice(name)
+        jsonio.write_json_atomic(self._voice_file(), {"voice": name})
+
+    def ask_voice_download(self, name):
+        self._ask("Download the Kokoro voices?",
+                  f"A more natural English voice that works offline: about "
+                  f"{kokoro.DOWNLOAD_MB} MB from the sherpa-onnx project on GitHub. "
+                  f"It needs a few seconds before it starts speaking.",
+                  lambda: self.download_voice(name))
+
+    def download_voice(self, name):
+        data_dir, shown = get_data_dir(), [None]
+
+        def progress(what, done, total):
+            state = (what, int(done * 100 / total) if total else done >> 20)
+            if state != shown[0]:
+                shown[0] = state
+                self._later(f"Downloading the {what}... {state[1]}" + ("%" if total else " MB"))
+
+        def work(cancel):
+            kokoro.install(data_dir, progress, cancel.is_set)
+
+            def ready(cancel):
+                self.voice.text = name      # picks and remembers it
+                self.say("The voice is ready. Press Read aloud.")
+            return ready
+
+        self._start_job(work)
+
     def play(self):
         """Reads the selected text, or everything when nothing is selected."""
         self.stop_listening()           # the microphone would hear the voice
         text = self.input.selection_text or self.input.text
+        if self.voice and self.voice.text != SYSTEM_VOICE:
+            self.say("Making the voice...")
         try:
             self.speaker.speak(
                 text[:core.MAX_CHARS], self.speed.value,
@@ -159,18 +227,21 @@ class SpeechScreen(ToolScreen):
         return True
 
     def ask_download(self):
+        self._ask("Download the speech model?",
+                  f"Speech to text works offline, with an English model that is "
+                  f"downloaded once (about {dictation.MODEL_MB} MB from alphacephei.com).",
+                  self.download_model)
+
+    def _ask(self, title, message, then):
         lay = BoxLayout(orientation="vertical", padding=dp(10), spacing=dp(8))
-        text = Label(text=f"Speech to text works offline, with an English model "
-                          f"that is downloaded once (about {dictation.MODEL_MB} MB "
-                          f"from alphacephei.com).", halign="center", valign="middle")
+        text = Label(text=message, halign="center", valign="middle")
         text.bind(size=lambda w, v: setattr(w, "text_size", v))
         lay.add_widget(text)
-        pop = Popup(title="Download the speech model?", content=lay,
-                    size_hint=(0.9, None), height=dp(230))
+        pop = Popup(title=title, content=lay, size_hint=(0.9, None), height=dp(250))
 
         def yes():
             pop.dismiss()
-            self.download_model()
+            then()
 
         lay.add_widget(_row(("Download", yes), ("Not now", pop.dismiss)))
         pop.open()

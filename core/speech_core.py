@@ -186,13 +186,13 @@ class Speaker:
     def speak(self, text, rate=1.0, on_piece=None, on_done=None):
         """on_piece(number, total) and on_done(error or None) are called from
         the worker thread. A stopped run calls neither again."""
-        parts = chunks(text)
-        if not parts:
+        if not chunks(text):
             raise SpeechError("There is no text to read.")
         self.stop()
         if self._engine is None:
             self._engine = self._factory()
         engine, run_id = self._engine, self._run_id
+        parts = chunks(text, getattr(engine, "chunk", CHUNK))
 
         def cancelled():
             return run_id != self._run_id
@@ -205,6 +205,8 @@ class Speaker:
                         return
                     if on_piece:
                         on_piece(n, len(parts))
+                    if n < len(parts) and hasattr(engine, "prefetch"):
+                        engine.prefetch(part, parts[n], rate, cancelled)
                     engine.say(part, rate, cancelled)
             except Exception as e:          # a voice must not take the app down
                 error = str(e)
@@ -215,6 +217,11 @@ class Speaker:
 
         self.thread = threading.Thread(target=work, daemon=True)
         self.thread.start()
+
+    def set_engine(self, factory):
+        """Use another voice from now on."""
+        self.stop()
+        self._factory, self._engine = factory, None
 
     def stop(self):
         self._run_id += 1

@@ -5,16 +5,16 @@
 # system's own recorder on Linux, with sounddevice on Windows and macOS.
 # Android: the phone's own "speak now" dialog (RecognizerIntent), which needs
 # no microphone permission from Srboli.
-import hashlib
 import json
 import os
 import shutil
 import subprocess
 import threading
-import urllib.request
 import wave
 import zipfile
 from array import array
+
+from core.fetch import FetchError, fetch
 
 MODEL_NAME = "vosk-model-small-en-us-0.15"
 MODEL_URL = f"https://alphacephei.com/vosk/models/{MODEL_NAME}.zip"
@@ -56,24 +56,8 @@ def download_model(data_dir, progress=None, cancelled=lambda: False,
     os.makedirs(folder, exist_ok=True)
     zip_path = os.path.join(folder, "model.zip.part")
     unpack = os.path.join(folder, "model.unpack")
-    digest = hashlib.sha256()
     try:
-        with urllib.request.urlopen(url, timeout=30) as reply, open(zip_path, "wb") as out:
-            total = int(reply.headers.get("Content-Length") or 0)
-            done = 0
-            while True:
-                if cancelled():
-                    raise DictationError("Download cancelled.")
-                block = reply.read(1 << 16)
-                if not block:
-                    break
-                out.write(block)
-                digest.update(block)
-                done += len(block)
-                if progress:
-                    progress(done, total)
-        if sha256 and digest.hexdigest() != sha256:
-            raise DictationError("The download is damaged or was changed. Try again.")
+        fetch(url, zip_path, sha256, progress, cancelled)
         shutil.rmtree(unpack, ignore_errors=True)
         with zipfile.ZipFile(zip_path) as z:
             z.extractall(unpack)        # zipfile drops "..": nothing gets outside
@@ -82,6 +66,8 @@ def download_model(data_dir, progress=None, cancelled=lambda: False,
             raise DictationError("The download does not contain the voice model.")
         shutil.rmtree(model_path(data_dir), ignore_errors=True)
         os.replace(ready, model_path(data_dir))
+    except FetchError as e:
+        raise DictationError(str(e))
     except (OSError, zipfile.BadZipFile) as e:
         raise DictationError(f"Could not download the model: {e}")
     finally:
