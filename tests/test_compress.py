@@ -62,6 +62,24 @@ for case in range(1500):
         short = c.compress(text, method)
         assert expand(short) == expand(text), (case, method, lines, short)
 
+trace2 = "start 1\n  step 2\n  end 3"
+assert c.compress(trace2 + "\n" + trace2.replace("1", "7"), "loose") == (
+    trace2 + "\n[the 3 lines above, 2 times in all, numbers may differ]")
+assert c.compress("job 1 ok\njob 2 ok\njob 3 ok", "numbers") == "job 1 ok  ×3 similar"
+
+mixed = ("12:00:01 start\n12:00:02 fine\n12:00:03 WARNING disk low\n12:00:04 fine\n"
+         "12:01:00 next\nTraceback (most recent call last):\n  File x\n    boom()\n"
+         "KeyError: 'x'\nall good\n")
+errs = "Traceback (most recent call last):\n  File x\n    boom()\nKeyError: 'x'\n"
+assert c.compress(mixed, "errors") == errs, c.compress(mixed, "errors")
+assert c.compress(mixed, "warnings") == "12:00:03 WARNING disk low\n" + errs
+assert c.compress(mixed, "minute") == (
+    "12:00:01 start\n[+ 3 more lines in 12:00]\n12:01:00 next\n" + errs +
+    "[+ 1 more lines in 12:01]\n"), c.compress(mixed, "minute")
+assert c.compress("no times\nhere", "minute") == "no times\nhere"
+assert c.compress("all fine\nstill fine", "errors") == ""
+assert [k for k, *_ in c.METHODS if not c.compress(mixed, k)] == []
+
 messy = "\x1b[31merror\x1b[0m:    bad   thing   \n\n\n\n    indented\tcode  \n\n"
 assert c.compress(messy, "tidy") == "error: bad thing\n\n    indented code\n"
 assert c.compress("", "blocks") == "" and c.compress("\n\n", "anywhere") == ""

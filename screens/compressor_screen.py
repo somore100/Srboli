@@ -192,6 +192,10 @@ class CompressorScreen(ToolScreen):
     def _done(self, job, text, result, error):
         if job != self._job:
             return
+        if not error and not result.strip():
+            self.result = self.output.text = ""
+            self.say("No lines like that were found.")
+            return
         if error or len(result.rstrip()) >= len(text.rstrip()):
             self.result = self.output.text = ""
             self.say(error or "Nothing to shorten with this method. Try another one.")

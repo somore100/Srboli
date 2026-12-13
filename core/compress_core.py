@@ -14,10 +14,20 @@ METHODS = [
      "One copy of lines that follow each other, with how many. Nothing is lost."),
     ("anywhere", "Repeats anywhere",
      "One copy of every line, with how often it appears. Where it was is lost."),
+    ("numbers", "Number patterns",
+     "Lines that differ only in numbers, times or IDs become one example."),
     ("similar", "Similar lines",
-     "Lines that differ only in numbers, IDs or a few words become one example."),
+     "Like number patterns, but a few words may differ too."),
     ("blocks", "Repeated blocks",
      "A block that comes back, like an error trace, is shown once."),
+    ("loose", "Blocks, ignore numbers",
+     "Repeated blocks, even when their numbers or times are different."),
+    ("minute", "Fold by minute",
+     "For logs with times: each minute's first line and errors, the rest counted."),
+    ("errors", "Only errors",
+     "Keeps error lines and their traces, drops everything else."),
+    ("warnings", "Warnings and errors",
+     "Keeps warning and error lines, drops everything else."),
     ("tidy", "Tidy spaces",
      "Removes extra spaces, blank lines and terminal colour codes."),
 ]
@@ -109,47 +119,98 @@ def _quote(block):
     return first if len(first) <= 60 else first[:57] + "..."
 
 
-def blocks(lines):
+def blocks(lines, ignore_numbers=False):
     """Groups of lines that repeat: straight after each other, or later on."""
     out, seen, i, n = [], {}, 0, len(lines)
+    keys = [_VARYING.sub("#", l) for l in lines] if ignore_numbers else lines
+    differ = ", numbers may differ" if ignore_numbers else ""
     while i < n:
         period, count = 0, 1                        # repeating in a row
         for p in range(1, min(MAX_PERIOD, (n - i) // 2) + 1):
-            if lines[i + p] != lines[i]:
+            if keys[i + p] != keys[i]:
                 continue
             c = 1
-            while i + (c + 1) * p <= n and lines[i + c * p:i + (c + 1) * p] == lines[i:i + p]:
+            while i + (c + 1) * p <= n and keys[i + c * p:i + (c + 1) * p] == keys[i:i + p]:
                 c += 1
             if p * (c - 1) > period * (count - 1):
                 period, count = p, c
         start, length = 0, 0                        # already seen earlier
-        for j in seen.get(tuple(lines[i:i + MIN_BLOCK]), ()):
+        for j in seen.get(tuple(keys[i:i + MIN_BLOCK]), ()):
             k = 0
-            while i + k < n and j + k < i and lines[j + k] == lines[i + k]:
+            while i + k < n and j + k < i and keys[j + k] == keys[i + k]:
                 k += 1
             if k > length:
                 start, length = j, k
         saved = period * (count - 1)
 
         if length >= MIN_BLOCK and length > saved and _quote(lines[i:i + length]):
-            out.append(f'[original lines {start + 1}-{start + length} again, '
+            out.append(f'[original lines {start + 1}-{start + length} again{differ}, '
                        f'starting "{_quote(lines[i:i + length])}"]')
             step = length
         elif saved and _quote(lines[i:i + period]):
             if period == 1:
-                out.append(_times(lines[i], count))
+                out.append(_times(lines[i], count, " similar" if ignore_numbers else ""))
             else:
                 out.extend(lines[i:i + period])
-                out.append(f"[the {period} lines above, {count} times in all]")
+                out.append(f"[the {period} lines above, {count} times in all{differ}]")
             step = period * count
         else:
             out.append(lines[i])
             step = 1
         for k in range(i, min(i + step, n - MIN_BLOCK + 1)):
-            places = seen.setdefault(tuple(lines[k:k + MIN_BLOCK]), [])
+            places = seen.setdefault(tuple(keys[k:k + MIN_BLOCK]), [])
             if len(places) < 8:
                 places.append(k)
         i += step
+    return out
+
+
+_ERROR = re.compile(r"\b(error|errors|fatal|critical|failed|failure|panic|traceback)\b"
+                    r"|\w+(Error|Exception)\b|\bexception\b", re.IGNORECASE)
+_WARNING = re.compile(r"\bwarn(ing)?s?\b|\w+Warning\b", re.IGNORECASE)
+_MINUTE = re.compile(r"(?:\d{4}-\d\d-\d\d[ T])?\b(?:[01]?\d|2[0-3]):[0-5]\d(?=:[0-5]\d)")
+
+
+def only(lines, *patterns):
+    """The matching lines, each with the indented lines under it (a trace)."""
+    out, inside, trace = [], False, False
+    for line in lines:
+        indented = line[:1] in (" ", "\t")
+        if any(p.search(line) for p in patterns):
+            out.append(line)
+            inside = True
+            if not indented:                # a new message ends an open trace
+                trace = line.startswith("Traceback")
+        elif inside and indented and line.strip():
+            out.append(line)
+        elif trace and line.strip():        # the line that names what went wrong
+            out.append(line)
+            inside = trace = False
+        else:
+            inside = False
+    return in_a_row(out)
+
+
+def by_minute(lines):
+    """Lines without a time belong to the minute above them."""
+    groups = []                     # [minute, lines]
+    for line in lines:
+        found = _MINUTE.search(line[:80])
+        minute = found.group() if found else None
+        if not groups or (minute and minute != groups[-1][0]):
+            groups.append([minute, []])
+        groups[-1][1].append(line)
+    if not any(minute for minute, _ in groups):
+        return lines
+    out = []
+    for minute, group in groups:
+        first, rest = group[0], group[1:]
+        bad = only(rest, _ERROR)
+        out.append(first)
+        out.extend(bad)
+        hidden = len(rest) - len(bad)
+        if hidden > 0:
+            out.append(f"[+ {hidden} more lines{' in ' + minute if minute else ''}]")
     return out
 
 
@@ -168,11 +229,13 @@ def tidy(lines):
 
 def compress(text, method, alike=ALIKE):
     lines = text.splitlines()
-    if method == "similar":
-        out = similar(lines, alike)
-    else:
-        out = {"row": in_a_row, "anywhere": anywhere,
-               "blocks": blocks, "tidy": tidy}[method](lines)
+    out = {"row": in_a_row, "anywhere": anywhere, "blocks": blocks,
+           "tidy": tidy, "minute": by_minute,
+           "numbers": lambda l: similar(l, 1.0),
+           "similar": lambda l: similar(l, alike),
+           "loose": lambda l: blocks(l, ignore_numbers=True),
+           "errors": lambda l: only(l, _ERROR),
+           "warnings": lambda l: only(l, _ERROR, _WARNING)}[method](lines)
     result = "\n".join(out)
     return result + "\n" if result and text.endswith(("\n", "\r")) else result
 
