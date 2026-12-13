@@ -13,6 +13,8 @@ TEXT_EXT = {"txt", "md", "markdown", "log", "csv", "tsv", "json", "xml", "yml", 
             "ini", "cfg", "conf", "py", "js", "html", "css", "sh", "srt", "tex"}
 MAX_TEXT_BYTES = 2_000_000          # bigger "text" goes to the inspector (hex/preview)
 
+from core.video_player_core import is_video
+
 
 def _ext(name):
     return os.path.splitext(name or "")[1].lower().lstrip(".")
@@ -36,6 +38,7 @@ AUDIO_EXT = {"mp3", "wav", "ogg", "flac", "m4a", "aac", "opus", "oga"}
 
 ROUTE_LABELS = {
     "music": ("play", "Play in Music Player"),
+    "video": ("play", "Play in Video Player"),
     "text_editor": ("open_path", "Open in Text Editor"),
     "text_workbench": ("set_text", "Open in Text Workbench"),
     "file_inspector": ("inspect", "Inspect the file (type, size, checksums)"),
@@ -52,6 +55,8 @@ def choices(item, size=None):
         routes = []
         if _ext(name) in AUDIO_EXT or (mime or "").startswith("audio/"):
             routes.append("music")
+        if is_video(name) or (mime or "").startswith("video/"):
+            routes.append("video")
         if is_texty(name, mime) and (size is None or size <= MAX_TEXT_BYTES):
             routes.append("text_editor")
         routes.append("file_inspector")

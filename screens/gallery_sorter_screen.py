@@ -329,9 +329,9 @@ class VideoPlayerPopup(Popup):
             pos = self._vid.position
             dur = self._vid.duration
             if dur and dur > 0:
-                self._cur_lbl.text  = _fmt_dur(pos * dur)
+                self._cur_lbl.text  = _fmt_dur(max(pos, 0))
                 self._dur_lbl.text  = _fmt_dur(dur)
-                self._seek_sl.value = pos
+                self._seek_sl.value = max(0.0, min(1.0, pos / dur))
             else:
                 self._cur_lbl.text = "0:00"
         except Exception:

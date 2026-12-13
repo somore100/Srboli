@@ -28,6 +28,11 @@
 <service android:name="org.somore100.srboli.PlayerService"
     android:exported="false"
     android:foregroundServiceType="mediaPlayback" />
+<activity android:name="org.somore100.srboli.VideoActivity"
+    android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+    android:screenOrientation="fullSensor"
+    android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+    android:exported="false" />
 <activity android:name="org.somore100.srboli.MiniPlayerActivity"
     android:theme="@android:style/Theme.Translucent.NoTitleBar"
     android:exported="true"
