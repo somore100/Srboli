@@ -15,6 +15,7 @@ from kivy.uix.progressbar import ProgressBar
 from kivy.uix.screenmanager import Screen
 from kivy.uix.spinner import Spinner
 from kivy.uix.scrollview import ScrollView
+from kivy.uix.slider import Slider
 from kivy.uix.textinput import TextInput
 from kivy.uix.widget import Widget
 from kivy.utils import escape_markup as esc
@@ -234,6 +235,9 @@ class LearnScreen(Screen):
         self._picked = set()
         self._opt_btns = []
         self._input = None
+        self._stash = None          # the lesson page, kept while looking back
+        self._peek = None           # which earlier step is on screen
+        self._step_shown = None     # the top bar of the lesson step
 
     def on_pre_enter(self, *a):
         self._show_home()
@@ -241,6 +245,97 @@ class LearnScreen(Screen):
     # ---- helpers ---------------------------------------------------------
     def _clear(self):
         self._root.clear_widgets()
+
+    # ---- looking back ------------------------------------------------------
+    # The page being worked on is set aside as it is (picked options, feedback,
+    # typed text) and put back afterwards, so looking back can't re-answer it.
+    def _set_aside(self):
+        if self._stash is None:
+            if self._input is not None:
+                self._input.focus = False
+            self._stash = (list(reversed(self._root.children)), getattr(self, "_sv", None))
+        self._clear()
+
+    def _put_back(self):
+        if self._stash is None:
+            return
+        widgets, sv = self._stash
+        self._stash, self._peek = None, None
+        self._clear()
+        for w in widgets:
+            self._root.add_widget(w)
+        self._sv = sv
+
+    def _look_back(self, i):
+        """Show an earlier step of this lesson, read only, with its answer."""
+        s = self._les
+        if not s or i < 0:
+            return
+        if i >= s["pos"]:
+            return self._put_back()
+        self._set_aside()
+        self._peek = i
+        item = s["steps"][i]
+        self._root.add_widget(_wrap_label(
+            f"[b]Looking back[/b]   {i + 1} / {len(s['steps'])}", 14, markup=True,
+            color=(0.95, 0.80, 0.40, 1)))
+        col = self._scroll()
+        if item["type"] == "info":
+            col.add_widget(_wrap_label(item["text"], 16, padding=(dp(12), dp(10))))
+            self._add_diagram(col, item)
+            self._add_interactive(col, item)
+        else:
+            col.add_widget(_wrap_label(item["q"], 17))
+            self._add_diagram(col, item)
+            col.add_widget(_wrap_label("Answer: " + L.answer_text(item), 15,
+                                       color=(0.5, 0.95, 0.55, 1)))
+            if item.get("explain"):
+                col.add_widget(_wrap_label(item["explain"], 14))
+        row = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(8))
+        earlier = _btn("< Earlier", lambda: self._look_back(i - 1))
+        earlier.disabled = i == 0
+        row.add_widget(earlier)
+        row.add_widget(_btn("Later >", lambda: self._look_back(i + 1)))
+        self._root.add_widget(row)
+        self._root.add_widget(_btn("Back to where I was", self._put_back, h=50,
+                                   color=ACCENT))
+
+    def _in_lesson(self):
+        """True while a lesson step (or a look back at one) is on screen."""
+        s = self._les
+        return bool(s and s["pos"] < len(s["steps"]) and self._step_shown is not None
+                    and (self._stash is not None or self._step_shown.parent is self._root))
+
+    def _swipe(self, dx, dy):
+        """Finger right-to-left: the earlier step. Left-to-right: forward again."""
+        if abs(dx) < dp(90) or abs(dy) > abs(dx) / 2 or not self._in_lesson():
+            return
+        at = self._les["pos"] if self._peek is None else self._peek
+        if dx < 0 and at > 0:
+            self._look_back(at - 1)
+        elif dx > 0 and self._peek is not None:
+            self._look_back(at + 1)
+
+    def on_touch_down(self, touch):
+        sv = getattr(self, "_sv", None)
+        if (sv is not None and sv.parent is self._root and not getattr(touch, "is_mouse_scrolling", False)
+                and sv.collide_point(*sv.parent.to_widget(*touch.pos))
+                and not self._on_control(sv, touch.pos)):
+            touch.ud["learn_swipe"] = touch.pos
+        return super().on_touch_down(touch)
+
+    def _on_control(self, root, pos):
+        """Is `pos` on something that is itself dragged sideways?"""
+        return any(isinstance(w, (Slider, TextInput)) and w.collide_point(*w.to_widget(*pos))
+                   for w in root.walk(restrict=True))
+
+    def on_touch_up(self, touch):
+        start = touch.ud.pop("learn_swipe", None)
+        handled = super().on_touch_up(touch)
+        if start is not None:
+            dx, dy = touch.x - start[0], touch.y - start[1]
+            Clock.schedule_once(lambda dt: self._swipe(dx, dy), 0)
+        return handled
 
     def _scroll(self):
         """Scrollable vertical column; returns the column to add into."""
@@ -864,11 +959,17 @@ class LearnScreen(Screen):
         if s["pos"] >= len(s["steps"]):
             return self._finish_lesson()
         item = s["steps"][s["pos"]]
+        self._stash, self._peek = None, None
         self._clear()
         # compact top bar: X, progress, "3 / 12", and the lesson name in one slim block
         top = BoxLayout(size_hint_y=None, height=dp(30), spacing=dp(8))
         top.add_widget(_btn("X", self._quit_lesson, h=30, size_hint_x=None,
                             width=dp(36)))
+        back = _btn("<", lambda: self._look_back(s["pos"] - 1), h=30, size_hint_x=None,
+                    width=dp(36))
+        back.disabled = s["pos"] == 0
+        top.add_widget(back)
+        self._step_shown = top
         self._progress = ProgressStrip(max=len(s["steps"]), value=s["pos"])
         top.add_widget(self._progress)
         top.add_widget(Label(text=f"{s['pos'] + 1} / {len(s['steps'])}", font_size=sp(12),
@@ -1320,6 +1421,9 @@ class LearnScreen(Screen):
             if ai_ui.is_on("learn"):
                 self._root.add_widget(_btn("AI: new questions on my weak spots",
                                            lambda: self._ai_followups(wrong), h=44, color=ACCENT))
+        if s["kind"] == "lesson":
+            self._root.add_widget(_btn(
+                "Recap this lesson", lambda: self._show_recap(s["ui"], s["li"]), h=44))
         nxt = L.next_lesson(st, self._plan)
         if nxt and s["kind"] == "lesson" and self._plan.get("mode") != "general":
             self._root.add_widget(_btn(
@@ -1327,6 +1431,28 @@ class LearnScreen(Screen):
                 color=GOOD))
         self._root.add_widget(_btn("Back to course",
                                    lambda: self._show_plan(self._plan)))
+
+    def _show_recap(self, ui, li):
+        """The lesson's points and answers on one page, with another go at its questions."""
+        les = self._plan["units"][ui]["lessons"][li]
+        self._set_aside()
+        self._root.add_widget(_wrap_label(f"[b]Recap[/b]   {esc(les['title'])}", 17, markup=True))
+        col = self._scroll()
+        points = [les["intro"]] + [i["text"] for i in les["items"] if i["type"] == "info"]
+        for text in filter(None, points):
+            col.add_widget(_wrap_label(text, 14))
+        questions = [i for i in les["items"] if i["type"] != "info"]
+        if questions:
+            col.add_widget(_wrap_label("[b]Questions and answers[/b]", 15, markup=True))
+        for q in questions:
+            col.add_widget(_wrap_label(
+                f"{esc(q['q'])}\n[color=80ee90]{esc(L.answer_text(q))}[/color]", 14, markup=True))
+        if questions:
+            self._root.add_widget(_btn(
+                "Quiz me on these again",
+                lambda: self._start_practice(questions, "Recap: " + les["title"]),
+                h=50, color=ACCENT))
+        self._root.add_widget(_btn("Back", self._put_back))
 
     def _ai_followups(self, wrong):
         from screens import ai_ui
