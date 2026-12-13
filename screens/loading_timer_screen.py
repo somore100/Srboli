@@ -19,7 +19,7 @@ from kivy.uix.label import Label
 from kivy.uix.button import Button
 from kivy.uix.textinput import TextInput
 from kivy.uix.spinner import Spinner
-from kivy.uix.widget import Widget
+from kivy.uix.scrollview import ScrollView
 from kivy.clock import Clock
 from kivy.graphics import Color, Rectangle
 from kivy.metrics import dp, sp
@@ -50,8 +50,11 @@ class LoadingTimerScreen(Screen):
         self.task_panel = None
         self.tab = None
 
-        layout = BoxLayout(orientation="vertical", spacing=dp(10))
-        self._countdown = layout
+        layout = BoxLayout(orientation="vertical", spacing=dp(10), size_hint_y=None)
+        layout.bind(minimum_height=layout.setter("height"))
+        # scrolls in a short window; squeezed, it used to cover the two tabs
+        self._countdown = ScrollView(do_scroll_x=False)
+        self._countdown.add_widget(layout)
 
         # ── time inputs ──
         time_layout = BoxLayout(orientation="horizontal", spacing=dp(8),
@@ -118,9 +121,6 @@ class LoadingTimerScreen(Screen):
         self.status_label = Label(text="", font_size=sp(14),
                                   size_hint_y=None, height=dp(36))
         layout.add_widget(self.status_label)
-
-        # spacer keeps everything at the top and Back at the bottom
-        layout.add_widget(Widget())
 
         back = Button(text="< Back", size_hint_y=None, height=dp(48),
                       font_size=sp(15))

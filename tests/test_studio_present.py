@@ -52,7 +52,7 @@ assert abs(cv.view.zoom - cv.height / 400) < 1e-6 or abs(cv.view.zoom - cv.width
 cv.on_touch_down(T(cv.x + 5, cv.y + 5)); assert show.i == 0, "tap on the left goes back"
 cv.on_touch_down(T(cv.right - 5, cv.y + 5)); assert show.i == 1
 cv.on_touch_down(T(cv.right - 5, cv.y + 5)); assert show.i == 1, "stops on the last slide"
-cv.on_touch_down(T(cv.x + 50, cv.y + 50, "scrollup")); assert show.i == 0
+cv.on_touch_down(T(cv.x + 50, cv.y + 50, "scrolldown")); assert show.i == 0
 show._key(Window, 275); assert show.i == 1
 show._key(Window, 278); assert show.i == 0
 show._key(Window, 279); assert show.i == 1

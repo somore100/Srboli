@@ -186,6 +186,19 @@ def apply(folder, png, platform=None, runner=None):
     raise IconError("Folder icons aren't supported on macOS yet.")
 
 
+def current_icon(folder):
+    """The icon image a folder was given here or in a .directory file, or None."""
+    try:
+        with open(os.path.join(folder, ".directory"), errors="replace") as f:
+            for line in f.read(4096).splitlines():
+                if line.startswith("Icon="):
+                    path = line[5:].strip()
+                    return path if os.path.isfile(path) else None
+    except OSError:
+        pass
+    return None
+
+
 def reset(folder, platform=None, runner=None):
     """Back to the normal icon. Only removes what apply() added."""
     runner = runner or subprocess.run

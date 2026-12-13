@@ -6,7 +6,7 @@
 # access" Android lists folders such as Music as EMPTY (no error), which looked
 # like "no files" in the Music Player.
 STORAGE_ROUTES = {"gallery", "file_sorter", "fast_transfer", "music",
-                  "converter", "file_inspector", "backup", "sync", "video"}
+                  "converter", "file_inspector", "backup", "sync", "video", "explorer"}
 NOTIFY_ROUTES = {"reminders", "music"}   # music: the media controls notification
 
 REASONS = {
@@ -34,7 +34,7 @@ def needed(route, on_android, has_storage, has_notify, asked):
 # What Settings > Permissions shows. Nothing is required: without a permission
 # only the tools that need it ask again (or stay limited).
 TOOLS = {
-    "storage": "Gallery Sorter, Music, Video Player, Backup, Sync, File Converter, File Inspector, "
+    "storage": "File Explorer, Gallery Sorter, Music, Video Player, Backup, Sync, File Converter, File Inspector, "
                "Fast Transfer, File Rules",
     "notify": "Reminders, Music (play / pause controls in the notification)",
 }

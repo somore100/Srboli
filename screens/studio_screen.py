@@ -248,7 +248,7 @@ class StudioCanvas(StencilView):
         if btn in ("scrollup", "scrolldown"):
             self.view.h = self.height
             lx, ly = self._loc(touch.pos)
-            self.view.zoom_at(lx, ly, 1.15 if btn == "scrollup" else 1 / 1.15)
+            self.view.zoom_at(lx, ly, 1.15 if btn == "scrolldown" else 1 / 1.15)
             self.redraw()
             self.on_view()
             return True
@@ -979,9 +979,9 @@ class SlideCanvas(StudioCanvas):
         if not self.collide_point(*touch.pos):
             return False
         btn = getattr(touch, "button", "left")
-        if btn == "scrollup":
+        if btn == "scrolldown":            # Kivy's name for wheel up
             self.on_nav(-1)
-        elif btn == "scrolldown":
+        elif btn == "scrollup":
             self.on_nav(1)
         elif btn == "right" or (touch.x - self.x) < self.width * 0.3:
             self.on_nav(-1)

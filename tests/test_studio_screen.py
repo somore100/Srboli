@@ -202,7 +202,7 @@ scr.delete(); assert len(d.objects) == n
 # zoom and pan
 z0 = c.view.zoom
 scr.canvas_w.zoom_by(1.25); assert c.view.zoom > z0 and "%" in scr.zoom_label.text
-t = T(*pt(0, 0), button="scrollup"); c.on_touch_down(t); assert c.view.zoom > z0 * 1.25
+t = T(*pt(0, 0), button="scrolldown"); c.on_touch_down(t); assert c.view.zoom > z0 * 1.25
 scr.set_tool("pan"); ox = c.view.ox
 t = T(300, 300); c.on_touch_down(t); t.move(350, 300); c.on_touch_move(t); c.on_touch_up(t)
 assert c.view.ox < ox, "dragging right moves the picture right"

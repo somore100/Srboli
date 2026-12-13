@@ -399,7 +399,7 @@ class MapView(Widget):
         if not self.collide_point(*touch.pos):
             return False
         if touch.is_mouse_scrolling:
-            self.zoom_by(1.15 if touch.button == "scrollup" else 1 / 1.15, touch.pos)
+            self.zoom_by(1.15 if touch.button == "scrolldown" else 1 / 1.15, touch.pos)
             return True
         if self._is_ghost(touch):
             return True

@@ -281,7 +281,7 @@ class PCanvas(StencilView):
         btn = getattr(touch, "button", "left")
         if btn in ("scrollup", "scrolldown"):
             lx, ly = self._loc(touch.pos)
-            self.view.zoom_at(lx, ly, 1.15 if btn == "scrollup" else 1 / 1.15)
+            self.view.zoom_at(lx, ly, 1.15 if btn == "scrolldown" else 1 / 1.15)
             self.redraw()
             self.on_view()
             return True

@@ -109,7 +109,7 @@ jobs:
           cp -r dist/Srboli/* pkgroot/opt/srboli/
           ln -s /opt/srboli/Srboli pkgroot/usr/bin/srboli
           cp logo.png pkgroot/usr/share/pixmaps/srboli.png
-          printf '[Desktop Entry]\nName=Srboli\nExec=/opt/srboli/Srboli\nIcon=srboli\nType=Application\nCategories=Utility;\n' > pkgroot/usr/share/applications/srboli.desktop
+          printf '[Desktop Entry]\nName=Srboli\nExec=/opt/srboli/Srboli %%F\nIcon=srboli\nType=Application\nCategories=Utility;\nMimeType=text/plain;text/markdown;application/json;image/png;image/jpeg;image/gif;image/webp;video/mp4;video/x-matroska;video/webm;video/quicktime;video/x-msvideo;audio/mpeg;audio/ogg;audio/x-wav;audio/flac;audio/mp4;application/pdf;application/zip;\n' > pkgroot/usr/share/applications/srboli.desktop
           mkdir -p pkgs
           for T in deb rpm; do
             fpm -s dir -t $T -n srboli -v "$VER" --description "Srboli: a pocket swiss-knife of small tools" \

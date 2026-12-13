@@ -94,7 +94,7 @@ sc.delete(); assert len(d.objects) == k
 
 # zoom keeps the point under the cursor; pan; pinch
 b = c.view.to_doc(300, 300); zb = c.view.zoom
-t = T(c.x + 300, c.y + 300, "scrollup"); c.on_touch_down(t)
+t = T(c.x + 300, c.y + 300, "scrolldown"); c.on_touch_down(t)
 a = c.view.to_doc(300, 300); assert abs(a[0] - b[0]) < 1e-6 and c.view.zoom > zb
 ox = c.view.ox; sc.set_tool("pan"); drag((c.x + 50, c.y + 50), (c.x + 90, c.y + 50)); assert c.view.ox > ox
 sc.set_tool("select")

@@ -4,6 +4,8 @@ import sys, os
 # Stripped first of all, before anything can import Kivy: Kivy aborts on flags it doesn't know.
 from core import launch_target as _lt
 _OPEN_TARGET, sys.argv[:] = _lt.extract_open(sys.argv)
+# files a file manager hands over ("Open with Srboli"), also before Kivy sees them
+_OPEN_FILES, sys.argv[:] = _lt.extract_files(sys.argv)
 # Helper modes (--cover, --cover-cmd, --daemon, --overlay) must not touch Kivy
 # before their own dispatch below: Kivy parses sys.argv on import and aborts
 # on flags it doesn't know. The boot log imports Kivy indirectly, so it only
@@ -612,8 +614,20 @@ class SrboliApp(App):
         running copy to open one."""
         from kivy.clock import Clock
         folder = os.path.dirname(app_data._CONFIG_FILE)
+        import mimetypes
+
+        def show_file(path):
+            self._open_external({"kind": "file", "path": path, "name": os.path.basename(path),
+                                 "mime": mimetypes.guess_type(path)[0] or ""})
 
         def go(target):
+            if target.startswith("file:"):
+                try:
+                    from kivy.core.window import Window
+                    Window.raise_window()
+                except Exception:
+                    pass
+                return show_file(target[5:])
             route = _lt.resolve(target)
             if route is None:
                 print(f"--open: no tool matches '{target}'")
@@ -627,6 +641,8 @@ class SrboliApp(App):
 
         if _OPEN_TARGET:
             Clock.schedule_once(lambda dt: go(_OPEN_TARGET), 0.2)
+        if _OPEN_FILES:
+            Clock.schedule_once(lambda dt: show_file(_OPEN_FILES[0]), 0.3)
         if not _ON_ANDROID:
             _lt.take_request(folder)             # forget anything stale from before this start
             Clock.schedule_interval(
@@ -640,7 +656,10 @@ if __name__ == "__main__":
         from core import single_instance
         if not single_instance.acquire(os.path.join(
                 os.path.dirname(app_data._CONFIG_FILE), ".srboli.lock")):
-            if _OPEN_TARGET:
+            if _OPEN_FILES:
+                _lt.write_request(os.path.dirname(app_data._CONFIG_FILE), "file:" + _OPEN_FILES[0])
+                print("Srboli is already running; asked it to open", _OPEN_FILES[0])
+            elif _OPEN_TARGET:
                 _lt.write_request(os.path.dirname(app_data._CONFIG_FILE), _OPEN_TARGET)
                 print("Srboli is already running; asked it to open", _OPEN_TARGET)
             else:

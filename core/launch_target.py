@@ -26,6 +26,15 @@ def extract_open(argv):
     return target, out
 
 
+def extract_files(argv):
+    """(files, argv without them): existing files named on the command line, which is
+    how a file manager's "Open with" passes them. Helper modes keep their arguments."""
+    if len(argv) < 2 or argv[1].startswith("--"):
+        return [], argv
+    files = [os.path.abspath(a) for a in argv[1:] if os.path.isfile(a)]
+    return files, [argv[0]] + [a for a in argv[1:] if not os.path.isfile(a)]
+
+
 def _norm(s):
     return re.sub(r"[^a-z0-9]+", "", str(s).lower())
 

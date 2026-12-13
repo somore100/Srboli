@@ -101,7 +101,7 @@ class Queue:
         return True, f"Moved to {where}: {os.path.basename(path)}"
 
 
-def trash(path):
+def trash(path, fallback=DELETED_DIR):
     try:
         import send2trash
         send2trash.send2trash(path)
@@ -110,11 +110,11 @@ def trash(path):
         pass
     except Exception:          # no trash on this drive: fall back to the folder
         pass
-    folder = os.path.join(os.path.dirname(path), DELETED_DIR)
+    folder = os.path.join(os.path.dirname(path), fallback)
     os.makedirs(folder, exist_ok=True)
     base, ext = os.path.splitext(os.path.basename(path))
     target, n = os.path.join(folder, base + ext), 2
     while os.path.exists(target):
         target, n = os.path.join(folder, f"{base} ({n}){ext}"), n + 1
     shutil.move(path, target)
-    return f"'{DELETED_DIR}'"
+    return f"'{fallback}'"
