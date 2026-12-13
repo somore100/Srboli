@@ -665,4 +665,9 @@ if __name__ == "__main__":
             else:
                 print("Srboli is already running.")
             sys.exit(0)
+    if not _ON_ANDROID:
+        # the window can't be dragged so small that the tools stop fitting
+        from kivy.core.window import Window as _W
+        from kivy.metrics import dp as _dp
+        _W.minimum_width, _W.minimum_height = int(_dp(420)), int(_dp(520))
     SrboliApp().run()
