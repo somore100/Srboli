@@ -89,15 +89,21 @@ Every "explain" is 1-3 short lines: why the right answer is right AND why the mo
 tempting wrong answer is wrong, so a learner who missed it understands the mistake.
 """
 
-MODES = ("lesson", "course", "general")
+MODES = ("lesson", "course", "general", "map")
 MODE_LABELS = {"lesson": "Single lesson", "course": "Course (many lessons)",
-               "general": "General practice"}
+               "general": "General practice",
+               "map": "Knowledge map"}
 SIZE_RULES = {
     "course": "3-6 units, 3-6 lessons each, easy to hard.",
     "lesson": 'Exactly ONE unit with exactly ONE lesson (it can have up to 12 items). Add "mode": "lesson".',
     "general": ('Add "mode": "general". One or two units; each lesson is an independent '
                 "practice set on one sub-topic (6-10 items), in any order, with no "
                 "dependence on earlier sets."),
+    "map": ('Add "mode": "map". This is a knowledge map, not a straight line: units are '
+            'categories (2-4) and lessons are connected ideas (6-14 in all). Give every '
+            'lesson "requires": a list of the exact titles of the lessons that unlock it. '
+            'Start with 1-3 introductions with "requires": [], then branch into more '
+            'specialised lessons; a lesson may require two. No circles.'),
 }
 
 
@@ -204,13 +210,27 @@ def plan_outline(plan):
     return "\n".join(out)
 
 
+GROW_RULES = """
+This course is a knowledge map. New lessons branch off what is there: give each one
+"requires": [exact titles of existing or new lessons that unlock it], going from general to
+specialised, with no circles. A unit is a category: reuse an existing unit title to put
+lessons in that category.
+"""
+
+
+def grows_as_map(plan):
+    """A single lesson or a map branches; a course gets more units in a line."""
+    return plan.get("mode") in ("map", "lesson")
+
+
 def build_expand_prompt(plan, units=1, lessons=3):
     units = max(1, min(int(units), 5))
     lessons = max(1, min(int(lessons), 8))
     return EXPAND_PROMPT.format(topic=plan.get("topic") or plan.get("title", ""),
                                 level=plan.get("level") or "beginner",
                                 title=plan.get("title", ""), outline=plan_outline(plan),
-                                units=units, lessons=lessons) + INTERACTIVE_RULES
+                                units=units, lessons=lessons) + (
+        GROW_RULES if grows_as_map(plan) else "") + INTERACTIVE_RULES
 
 
 def merge_units(plan, text):
@@ -218,16 +238,31 @@ def merge_units(plan, text):
     Units whose title is already there are skipped. Returns (new_plan, units_added, warnings).
     Raises ValueError when nothing new came back."""
     import copy
-    parsed, warns = parse_plan(text)
-    have = {u["title"].strip().lower() for u in plan["units"]}
-    fresh = [u for u in parsed["units"] if u["title"].strip().lower() not in have]
-    if not fresh:
-        raise ValueError("Nothing new in that reply: every unit title is already in the course.")
+    titles = [l["title"] for u in plan["units"] for l in u["lessons"]]
+    parsed, warns = parse_plan(text, known=titles if grows_as_map(plan) else ())
+    # a map, or a single lesson whose reply branches off it
+    branching = plan.get("mode") == "map" or (grows_as_map(plan) and any(
+        "requires" in l for u in parsed["units"] for l in u["lessons"]))
     new = copy.deepcopy(plan)
-    new["units"] += fresh
-    if new.get("mode") == "lesson":
+    have = {_title_key(u["title"]): u for u in new["units"]}
+    old = {_title_key(t) for t in titles}
+    added = 0
+    for unit in parsed["units"]:
+        into = have.get(_title_key(unit["title"]))
+        if into is None:
+            new["units"].append(unit)
+            added += 1
+        elif branching:             # at the end, so progress keeps its place
+            fresh = [l for l in unit["lessons"] if _title_key(l["title"]) not in old]
+            into["lessons"] += fresh
+            added += bool(fresh)
+    if not added:
+        raise ValueError("Nothing new in that reply: it only repeats what the course has.")
+    if branching:
+        new["mode"] = "map"
+    elif new.get("mode") == "lesson":
         new["mode"] = "course"
-    return new, len(fresh), warns
+    return new, added, warns
 
 
 def ai_expand(plan, units=1, lessons=3, cfg=None):
@@ -675,8 +710,9 @@ def _norm_item(it, where, errors):
     return out
 
 
-def parse_plan(text):
-    """Return (plan, warnings). Raises ValueError with a readable message."""
+def parse_plan(text, known=()):
+    """Return (plan, warnings). Raises ValueError with a readable message.
+    `known`: lesson titles outside this text that "requires" may point to."""
     data = _extract_json(text)
     if not isinstance(data, dict):
         raise ValueError("The top level must be an object { ... }.")
@@ -703,8 +739,13 @@ def parse_plan(text):
             if not any(i["type"] != "info" for i in items):
                 warnings.append(f"{where}: no usable questions, skipped")
                 continue
-            lessons.append({"title": _s(l.get("title")) or f"Lesson {li}",
-                            "intro": _s(l.get("intro")), "items": items})
+            lesson = {"title": _s(l.get("title")) or f"Lesson {li}",
+                      "intro": _s(l.get("intro")), "items": items}
+            needs = l.get("requires")
+            needs = [needs] if isinstance(needs, str) else needs
+            if isinstance(needs, list) and needs:
+                lesson["requires"] = [_s(t) for t in needs if _s(t)]
+            lessons.append(lesson)
         if lessons:
             units.append({"title": _s(u.get("title")) or f"Unit {ui}",
                           "lessons": lessons})
@@ -716,12 +757,57 @@ def parse_plan(text):
     plan = {"title": _s(data.get("title")) or "Untitled course",
             "topic": _s(data.get("topic")), "level": _s(data.get("level")),
             "description": _s(data.get("description")), "units": units}
+    linked = _link_lessons(units, known, warnings)
     mode = _s(data.get("mode")).lower()
+    if linked:
+        mode = "map"
     if mode not in MODES:
         mode = "lesson" if sum(len(u["lessons"]) for u in units) == 1 else "course"
     plan["mode"] = mode
     plan["id"] = plan_id(plan)
     return plan, warnings
+
+
+def _title_key(title):
+    return " ".join(str(title).lower().split())
+
+
+def _link_lessons(units, known, warnings):
+    """Turn each "requires" into real lesson titles; drop unknown ones and any
+    that would make a circle (those lessons could never be unlocked)."""
+    lessons = [l for u in units for l in u["lessons"]]
+    titles = {_title_key(t): t for t in known}
+    mine = {}
+    for l in lessons:
+        mine.setdefault(_title_key(l["title"]), l)
+    titles.update({k: l["title"] for k, l in mine.items()})
+    state = {}                          # key -> 1 being walked, 2 finished
+
+    def walk(key):
+        state[key] = 1
+        lesson = mine[key]
+        keep = []
+        for name in lesson.get("requires", []):
+            need = _title_key(name)
+            if need not in titles:
+                warnings.append(f"{lesson['title']}: no lesson called '{name}'")
+            elif state.get(need) == 1:
+                warnings.append(f"{lesson['title']}: '{name}' would make a circle, ignored")
+            else:
+                if need in mine and need not in state:
+                    walk(need)
+                if titles[need] not in keep:
+                    keep.append(titles[need])
+        if keep:
+            lesson["requires"] = keep
+        else:
+            lesson.pop("requires", None)
+        state[key] = 2
+
+    for key in mine:
+        if key not in state:
+            walk(key)
+    return any("requires" in l for l in lessons)
 
 
 def plan_id(plan):
@@ -1002,10 +1088,76 @@ def current_streak(st, today=None):
 def next_lesson(st, plan):
     """(unit_index, lesson_index) of the first unfinished lesson, or None."""
     for ui, u in enumerate(plan["units"]):
-        for li, _ in enumerate(u["lessons"]):
-            if not lesson_done(st, plan["id"], ui, li):
+        for li, les in enumerate(u["lessons"]):
+            if (not lesson_done(st, plan["id"], ui, li)
+                    and (plan.get("mode") != "map" or not missing_for(st, plan, les))):
                 return ui, li
     return None
+
+
+def _positions(plan):
+    """lesson title key -> (unit index, lesson index)."""
+    out = {}
+    for ui, u in enumerate(plan["units"]):
+        for li, les in enumerate(u["lessons"]):
+            out.setdefault(_title_key(les["title"]), (ui, li))
+    return out
+
+
+def missing_for(st, plan, lesson):
+    """Titles this lesson requires that are not finished yet."""
+    where = _positions(plan)
+    return [t for t in lesson.get("requires", [])
+            if _title_key(t) in where
+            and not lesson_done(st, plan["id"], *where[_title_key(t)])]
+
+
+def unlocked_by(st, plan, ui, li):
+    """Titles that are open now because lesson (ui, li) is finished."""
+    done = _title_key(plan["units"][ui]["lessons"][li]["title"])
+    return [les["title"]
+            for u_i, u in enumerate(plan["units"])
+            for l_i, les in enumerate(u["lessons"])
+            if done in map(_title_key, les.get("requires", []))
+            and not lesson_done(st, plan["id"], u_i, l_i)
+            and not missing_for(st, plan, les)]
+
+
+def map_layout(plan):
+    """Where the knowledge map draws each lesson. Rows go from the starting
+    lessons downwards; "x" and "columns" are in node widths.
+    Returns {"nodes": [{"ui", "li", "title", "x", "row"}], "edges": [(from, to)],
+    "columns", "rows"}; edges are pairs of node indexes."""
+    where = _positions(plan)
+    index, nodes, needs = {}, [], []
+    for ui, u in enumerate(plan["units"]):
+        for li, les in enumerate(u["lessons"]):
+            index[ui, li] = len(nodes)
+            nodes.append({"ui": ui, "li": li, "title": les["title"]})
+    for u in plan["units"]:
+        for les in u["lessons"]:
+            needs.append([index[where[_title_key(t)]] for t in les.get("requires", [])
+                          if _title_key(t) in where])
+    depth = {}
+
+    def row(i, seen=()):
+        if i not in depth:
+            depth[i] = 1 + max((row(n, seen + (i,)) for n in needs[i] if n not in seen),
+                               default=-1)
+        return depth[i]
+
+    rows = {}
+    for i in range(len(nodes)):
+        rows.setdefault(row(i), []).append(i)
+    columns = max((len(r) for r in rows.values()), default=1)
+    for r in sorted(rows):
+        # below its parents where possible: fewer lines cross
+        rows[r].sort(key=lambda i: (sum(nodes[n]["x"] for n in needs[i] if "x" in nodes[n])
+                                    / len(needs[i])) if needs[i] else (columns - 1) / 2)
+        for k, i in enumerate(rows[r]):
+            nodes[i].update(x=(columns - len(rows[r])) / 2 + k, row=r)
+    return {"nodes": nodes, "edges": [(n, i) for i in range(len(nodes)) for n in needs[i]],
+            "columns": columns, "rows": len(rows)}
 
 
 def plan_counts(st, plan):
@@ -1035,6 +1187,10 @@ def lesson_state(st, plan, ui, li):
     pid = plan["id"]
     if lesson_done(st, pid, ui, li):
         return "done"
+    if plan.get("mode") == "map":       # everything unlocked can be started
+        if not missing_for(st, plan, plan["units"][ui]["lessons"][li]):
+            return "current"
+        return "open" if st.get("free_roam") else "locked"
     nxt = next_lesson(st, plan)
     if nxt == (ui, li):
         return "current"

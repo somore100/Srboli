@@ -21,8 +21,10 @@ from kivy.uix.widget import Widget
 from kivy.utils import escape_markup as esc
 
 from core import demo_course
+from core import demo_map
 from core import learn_core as L
 from core.keyboard_inset import KeyboardLift, PopupLift
+from screens.learn_map import KnowledgeMap
 
 BG_BTN = (0.17, 0.18, 0.21, 1)
 GOOD = (0.25, 0.65, 0.35, 1)
@@ -414,10 +416,13 @@ class LearnScreen(Screen):
         if not any(p["title"] == demo_course.TITLE for p in plans):
             col.add_widget(_btn("Add demo course (try every feature)", self._add_demo,
                                 h=48, color=BG_BTN, halign="center"))
+        if not any(p["title"] == demo_map.TITLE for p in plans):
+            col.add_widget(_btn("Add demo knowledge map", lambda: self._add_demo(demo_map),
+                                h=48, color=BG_BTN, halign="center"))
         self._back_row("< Back", self._leave)
 
-    def _add_demo(self):
-        plan, _warns = L.parse_plan(json.dumps(demo_course.COURSE))
+    def _add_demo(self, demo=demo_course):
+        plan, _warns = L.parse_plan(json.dumps(demo.COURSE))
         L.save_plan(plan)
         self._show_home()
 
@@ -625,9 +630,11 @@ class LearnScreen(Screen):
             self._root.add_widget(_btn(f"Practice what I missed ({len(miss)})",
                                        lambda: self._start_practice(miss, "Missed questions"),
                                        h=40, color=BAD))
-        col = self._scroll()
+        if plan.get("mode") == "map":
+            self._add_map(plan, st)
+        col = None if plan.get("mode") == "map" else self._scroll()
         current_row = None
-        for n in L.path_nodes(st, plan):
+        for n in L.path_nodes(st, plan) if col is not None else ():
             if n["kind"] == "unit":
                 banner = _wrap_label(
                     f"[b]Unit {n['ui'] + 1}: {n['title']}[/b]   {n['done']}/{n['total']}", 15,
@@ -743,7 +750,7 @@ class LearnScreen(Screen):
         from screens import ai_ui
         box = BoxLayout(orientation="vertical", padding=dp(8), spacing=dp(6))
         top = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(6))
-        top.add_widget(Label(text="New units:", font_size=sp(13), size_hint_x=None, width=dp(90)))
+        top.add_widget(Label(text="Categories:" if L.grows_as_map(plan) else "New units:", font_size=sp(13), size_hint_x=None, width=dp(90)))
         units = TextInput(text="1", multiline=False, input_filter="int", font_size=sp(14),
                           size_hint_x=None, width=dp(50))
         top.add_widget(units)
@@ -859,6 +866,21 @@ class LearnScreen(Screen):
         items = L.mixed_items(self._plan, 10)
         if items:
             self._start_practice(items, "Mixed practice")
+
+    def _add_map(self, plan, st):
+        def tapped(ui, li):
+            missing = L.missing_for(st, plan, plan["units"][ui]["lessons"][li])
+            if L.lesson_state(st, plan, ui, li) == "locked":
+                self._toast("Finish these first:\n\n" + "\n".join(missing))
+            else:
+                self._start_lesson(ui, li)
+
+        self._map = KnowledgeMap(plan, st, tapped)
+        sv = ScrollView(bar_width=dp(4), scroll_type=["bars", "content"])
+        sv.add_widget(self._map)
+        sv.bind(width=lambda w, v: self._map.fit(v), height=lambda w, v: self._map.fit(w.width))
+        self._root.add_widget(sv)
+        self._sv = sv
 
     def _path_row(self, plan, n):
         """One step of the winding path: a round node in one of five sideways slots."""
@@ -1385,9 +1407,14 @@ class LearnScreen(Screen):
         graded = L.is_graded(st, pid)
         notes = []
         if s["kind"] == "lesson":
+            first = not L.lesson_done(st, pid, s["ui"], s["li"])
             gained = L.record_lesson(st, pid, s["ui"], s["li"], s["correct"], s["total"])
             bonus, notes = L.award_milestones(st, self._plan, s["ui"])
             gained += bonus
+            if first and self._plan.get("mode") == "map":
+                opened = L.unlocked_by(st, self._plan, s["ui"], s["li"])
+                if opened:
+                    notes.append("Unlocked: " + esc(", ".join(opened)))
         else:
             gained = L.record_practice(st, pid, s["correct"])
         L.note_results(st, pid, s["records"])
