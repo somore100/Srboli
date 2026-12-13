@@ -41,6 +41,9 @@ android.presplash_color = #14171c
 android.permissions = INTERNET,READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE,MANAGE_EXTERNAL_STORAGE,POST_NOTIFICATIONS,FOREGROUND_SERVICE,FOREGROUND_SERVICE_MEDIA_PLAYBACK,WAKE_LOCK
 
 android.manifest.intent_filters = intent_filters.xml
+
+# lets Speech find the phone's text-to-speech engine (Android 11+)
+android.extra_manifest_xml = extra_manifest.xml
 android.add_src = java
 
 android.api = 34
