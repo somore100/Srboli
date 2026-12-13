@@ -1,6 +1,6 @@
 # srboli.spec
 import os
-from PyInstaller.utils.hooks import collect_data_files
+from PyInstaller.utils.hooks import collect_data_files, collect_all
 # Screens are loaded with importlib (main.try_import), so PyInstaller's import
 # scan never sees them or the core.* modules only they use. List every module
 # in screens/ and core/ as a hidden import so they (and their own imports)
@@ -24,6 +24,9 @@ datas = [
 ]
 datas += collect_data_files('kivy')
 datas += collect_data_files('ffpyplayer')
+# Speech to text: vosk loads its own library, which PyInstaller cannot see
+vosk_datas, vosk_binaries, vosk_hidden = collect_all('vosk')
+datas += vosk_datas
 hiddenimports = ['screens', 'core', 'feedback_kit'] + _modules('screens') + _modules('core') + _modules('feedback_kit') + [
     'kivy',
     'kivy.core.window',
@@ -40,6 +43,9 @@ hiddenimports = ['screens', 'core', 'feedback_kit'] + _modules('screens') + _mod
     'send2trash',
     'tkinter',
 ]
+hiddenimports += vosk_hidden
+if os.name == 'nt' or os.uname().sysname == 'Darwin':
+    hiddenimports += ['sounddevice']
 # Global hotkeys (the Cover tool) are opt-in: keyboard-hook libraries inside a
 # PyInstaller exe are a common antivirus false positive on Windows. Build with
 # SROBOLI_HOTKEYS=1 and `pip install -r requirements-hotkeys.txt` to include them.
@@ -49,7 +55,7 @@ if os.environ.get('SROBOLI_HOTKEYS') == '1':
 a = Analysis(
     ['main.py'],
     pathex=['.'],
-    binaries=[],
+    binaries=vosk_binaries,
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],

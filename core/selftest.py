@@ -37,6 +37,10 @@ def check_data_files():
             problems.append("feedback.json missing or has no endpoint")
     except Exception as e:
         problems.append(f"feedback check: {e}")
+    if getattr(sys, "frozen", False):       # a package: is its library inside?
+        from core.dictation_core import engine_problem
+        if engine_problem():
+            problems.append(engine_problem())
     return problems
 
 

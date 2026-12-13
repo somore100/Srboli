@@ -1,7 +1,10 @@
-# screens/speech_screen.py - Speech: paste or open text and have it read aloud.
-# The voices are in core/speech_core.py; this file only lays it out.
+# screens/speech_screen.py - Speech: have text read aloud, or speak (or open a
+# recording) and get it as text. The voices are in core/speech_core.py,
+# recognition in core/dictation_core.py; this file only lays it out.
 
 import os
+import threading
+import time
 
 from kivy.clock import Clock
 from kivy.core.clipboard import Clipboard
@@ -14,6 +17,8 @@ from kivy.uix.popup import Popup
 from kivy.uix.slider import Slider
 from kivy.uix.textinput import TextInput
 
+from app_data import get_data_dir
+from core import dictation_core as dictation
 from core import speech_core as core
 from core import theme
 from screens.scaffold import ToolScreen
@@ -34,7 +39,11 @@ class SpeechScreen(ToolScreen):
     def __init__(self, **kw):
         super().__init__(**kw)
         self.speaker = core.Speaker()
-        self.input = TextInput(hint_text="Paste or type the text to read aloud",
+        self.listening = None       # the running Dictation
+        self.discarded = set()      # runs whose late words are not wanted
+        self.job = None             # downloading or transcribing: an Event to cancel
+        self.input = TextInput(hint_text="Type or paste text to hear it, or press "
+                                         "Dictate and speak",
                                font_size=sp(14))
         self.body.add_widget(self.input)
 
@@ -49,8 +58,13 @@ class SpeechScreen(ToolScreen):
         self._show_speed()
 
         self.body.add_widget(_row(("Read aloud", self.play), ("Stop", self.stop)))
-        self.body.add_widget(_row(("Open text file", self.open_file),
-                                  ("Paste", self.paste), ("Clear", self.clear)))
+        rec = _row(("Dictate", self.dictate),
+                   ("Transcribe a recording", self.open_audio))
+        self.dictate_btn = rec.children[1]
+        self.body.add_widget(rec)
+        self.body.add_widget(_row(("Open file", self.open_file), ("Paste", self.paste),
+                                  ("Copy", self.copy), ("Save", self.save),
+                                  ("Clear", self.clear)))
         self.status = Label(text="", size_hint_y=None, height=dp(48),
                             font_size=sp(12), color=theme.MUTED,
                             halign="center", valign="middle")
@@ -65,6 +79,7 @@ class SpeechScreen(ToolScreen):
 
     def play(self):
         """Reads the selected text, or everything when nothing is selected."""
+        self.stop_listening()           # the microphone would hear the voice
         text = self.input.selection_text or self.input.text
         try:
             self.speaker.speak(
@@ -75,13 +90,153 @@ class SpeechScreen(ToolScreen):
             self.say(str(e))
 
     def _later(self, message):
-        Clock.schedule_once(lambda dt: self.say(message))
+        self._on_main(lambda: self.say(message))
+
+    def _on_main(self, fn):
+        Clock.schedule_once(lambda dt: fn())
 
     def stop(self):
+        """Stops whatever is going on: reading, listening or a long job."""
         self.speaker.stop()
+        self.stop_listening()
+        if self.job:
+            self.job.set()
         # after any message the worker had already queued
         self._later("Stopped.")
 
+    # -- speech to text ----------------------------------------------------
+    def add_text(self, words):
+        """Put recognised words at the cursor."""
+        before = self.input.text[:self.input.cursor_index()]
+        space = " " if before and not before[-1].isspace() else ""
+        self.input.insert_text(space + words)
+
+    def dictate(self):
+        if self.listening:
+            self.stop_listening()
+            return
+        self.speaker.stop()
+        if dictation.is_android():
+            dictation.android_listen(
+                lambda words: self._on_main(lambda: self.add_text(words)),
+                self._later)
+            return
+        if self.job or not self._ready_to_recognise():
+            return
+        run = dictation.Dictation(
+            get_data_dir(),
+            on_text=lambda words: self._on_main(
+                lambda: run in self.discarded or self.add_text(words)),
+            on_partial=lambda words: words and self._later(words[-80:]),
+            on_done=lambda error: self._on_main(lambda: self._heard_all(run, error)))
+        self.listening = run
+        self.dictate_btn.text = "Stop dictating"
+        self.say("Listening... speak now.")
+        run.start()
+
+    def stop_listening(self):
+        if self.listening:
+            self.listening.stop()
+            self.listening = None
+            self.dictate_btn.text = "Dictate"
+
+    def _heard_all(self, run, error):
+        if self.listening is run:           # it ended by itself
+            self.listening = None
+            self.dictate_btn.text = "Dictate"
+        reading = self.speaker.thread and self.speaker.thread.is_alive()
+        if error or not (self.listening or reading):
+            self.say(error or "Stopped listening.")
+
+    def _ready_to_recognise(self):
+        problem = dictation.engine_problem()
+        if problem:
+            self.say(problem)
+            return False
+        if not dictation.has_model(get_data_dir()):
+            self.ask_download()
+            return False
+        return True
+
+    def ask_download(self):
+        lay = BoxLayout(orientation="vertical", padding=dp(10), spacing=dp(8))
+        text = Label(text=f"Speech to text works offline, with an English model "
+                          f"that is downloaded once (about {dictation.MODEL_MB} MB "
+                          f"from alphacephei.com).", halign="center", valign="middle")
+        text.bind(size=lambda w, v: setattr(w, "text_size", v))
+        lay.add_widget(text)
+        pop = Popup(title="Download the speech model?", content=lay,
+                    size_hint=(0.9, None), height=dp(230))
+
+        def yes():
+            pop.dismiss()
+            self.download_model()
+
+        lay.add_widget(_row(("Download", yes), ("Not now", pop.dismiss)))
+        pop.open()
+
+    def _start_job(self, work):
+        """work(cancelled event) -> closing message, in a thread."""
+        if self.job:
+            self.say("Still busy. Press Stop to cancel.")
+            return
+        self.job = cancel = threading.Event()
+
+        def run():
+            try:
+                done = work(cancel)
+            except Exception as e:
+                done = str(e)
+            self._on_main(lambda: done(cancel) if callable(done) else self.say(done))
+            self._on_main(lambda: setattr(self, "job", None))
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def download_model(self):
+        data_dir, shown = get_data_dir(), [-1]
+
+        def progress(done, total):
+            percent = int(done * 100 / total) if total else done >> 20
+            if percent != shown[0]:
+                shown[0] = percent
+                self._later(f"Downloading the speech model... {percent}"
+                            + ("%" if total else " MB"))
+
+        def work(cancel):
+            dictation.download_model(data_dir, progress, cancel.is_set)
+            return "Ready. Press Dictate and speak."
+
+        self._start_job(work)
+
+    def open_audio(self):
+        if dictation.is_android():
+            self.say("Recordings can be turned into text on a computer. "
+                     "On the phone, use Dictate.")
+        elif self._ready_to_recognise():
+            self._choose("Choose a recording", self.transcribe)
+
+    def transcribe(self, path):
+        data_dir, last = get_data_dir(), [0.0]
+
+        def progress(seconds):
+            if time.monotonic() - last[0] > 0.3:
+                last[0] = time.monotonic()
+                self._later(f"Listening to the recording... {int(seconds)} s")
+
+        def work(cancel):
+            words = dictation.transcribe_file(data_dir, path, progress, cancel.is_set)
+
+            def show(cancel):
+                if words and not cancel.is_set():
+                    self.add_text(words)
+                self.say("Stopped." if cancel.is_set() else
+                         "Done." if words else "No words were heard in it.")
+            return show
+
+        self.say("Reading the recording...")
+        self._start_job(work)
+
+    # -- text --------------------------------------------------------------
     def paste(self):
         text = Clipboard.paste() or ""
         if not text.strip():
@@ -89,32 +244,63 @@ class SpeechScreen(ToolScreen):
             return
         self.input.insert_text(text[:core.MAX_CHARS])
 
+    def copy(self):
+        if self.input.text:
+            Clipboard.copy(self.input.selection_text or self.input.text)
+            self.say("Copied.")
+
+    def save(self):
+        if not self.input.text.strip():
+            self.say("There is no text to save.")
+            return
+        home = self._home()
+        folder = os.path.join(home, "Documents")
+        folder = folder if os.path.isdir(folder) else home
+        name = time.strftime("Speech %Y-%m-%d %H.%M.%S")
+        path, n = os.path.join(folder, name + ".txt"), 2
+        while os.path.exists(path):
+            path, n = os.path.join(folder, f"{name} ({n}).txt"), n + 1
+        try:
+            with open(path, "x", encoding="utf-8") as f:
+                f.write(self.input.text)
+        except OSError as e:
+            self.say(f"Couldn't save: {e}")
+            return
+        self.say(f"Saved to {path}")
+
     def clear(self):
         self.speaker.stop()
+        if self.listening:
+            self.discarded.add(self.listening)
+        self.stop_listening()
         self.input.text = ""
         self.say("")
 
-    def open_file(self):
-        start = os.path.expanduser("~")
+    def _home(self):
         try:
             from core.android_storage import shared_storage_root
-            start = shared_storage_root() or start
+            return shared_storage_root() or os.path.expanduser("~")
         except Exception:
-            pass
-        chooser = FileChooserIconView(path=start)
+            return os.path.expanduser("~")
+
+    def _choose(self, title, then):
+        chooser = FileChooserIconView(path=self._home())
         use = Button(text="Open this file", size_hint_y=None, height=dp(44))
         lay = BoxLayout(orientation="vertical")
         lay.add_widget(chooser)
         lay.add_widget(use)
-        pop = Popup(title="Open a text file", content=lay, size_hint=(0.92, 0.92))
+        pop = Popup(title=title, content=lay, size_hint=(0.92, 0.92))
 
         def _use(*a):
             if chooser.selection:
                 pop.dismiss()
-                self.load(chooser.selection[0])
+                then(chooser.selection[0])
 
         use.bind(on_release=_use)
         pop.open()
+
+    def open_file(self):
+        self._choose("Open a text file", self.load)
 
     def load(self, path):
         try:
@@ -134,3 +320,4 @@ class SpeechScreen(ToolScreen):
 
     def on_leave(self, *a):
         self.speaker.stop()
+        self.stop_listening()
