@@ -45,7 +45,7 @@ PERMISSIONS_HELP = (
     "at any time in the same place.")
 REAL_STEPS = (
     "Android needs one switch from you; no app may turn it on itself.\n\n"
-    "1. Open Accessibility settings, find Srboli floating tools (often under "
+    "1. Press Open in Settings, tap Srboli floating tools (often under "
     "Installed apps) and switch it on.\n\n"
     "If Android says the setting is restricted (apps installed from a file): "
     "open app info, tap the three dots, choose Allow restricted settings, then "
@@ -1157,7 +1157,7 @@ class OverlaySandboxScreen(Screen):
                 real.show()
             refresh()
 
-        button("1. Open Accessibility settings", real.open_accessibility_settings)
+        button("1. Open in Settings", real.open_accessibility_settings)
         button("If it says \"restricted\": open app info", real.open_app_info)
         button("2. Show the floating button", show)
         button("Hide it", real.hide)
