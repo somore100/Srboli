@@ -11,7 +11,7 @@ _OPEN_FILES, sys.argv[:] = _lt.extract_files(sys.argv)
 # on flags it doesn't know. The boot log imports Kivy indirectly, so it only
 # runs for a normal app start.
 _HELPER_MODE = len(sys.argv) > 1 and sys.argv[1] in (
-    "--cover", "--cover-cmd", "--daemon", "--overlay", "--cursor", "--selftest", "--cli", "--mcp")
+    "--cover", "--cover-cmd", "--daemon", "--overlay", "--cursor", "--selftest", "--functest", "--cli", "--mcp")
 try:
     if _HELPER_MODE:
         raise ImportError("helper mode: no boot log")
@@ -28,6 +28,12 @@ app_dir = os.path.dirname(os.path.abspath(__file__))
 for p in (app_dir, os.path.join(app_dir, "_internal")):
     if os.path.isdir(p) and p not in sys.path:
         sys.path.insert(0, p)
+
+# `main.py --functest [report]` does real work with every tool, in a throw-away
+# home folder (core/checks).
+if len(sys.argv) > 1 and sys.argv[1] == "--functest":
+    from core.checks import main as _functest_main
+    sys.exit(_functest_main(sys.argv[2:]))
 
 # ── selftest dispatch ────────────────────────────────────────────────────────
 # `main.py --selftest [outfile]` imports every registered screen and exits 0/1

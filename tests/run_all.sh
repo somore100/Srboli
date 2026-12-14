@@ -29,6 +29,9 @@ rm -rf "$stub"
 fresh
 $PY main.py --selftest /tmp/srboli_st.txt >/dev/null 2>&1
 grep "screens load" /tmp/srboli_st.txt || fail=1
+fresh
+rm -f /tmp/srboli_ft.txt
+$PY main.py --functest /tmp/srboli_ft.txt >/dev/null 2>&1 || { grep -v "^PASS" /tmp/srboli_ft.txt; fail=1; }
 rm -rf "$iso" "$quiet"
 [ $fail = 0 ] && echo "ALL OK" || echo "PROBLEMS FOUND"
 exit $fail

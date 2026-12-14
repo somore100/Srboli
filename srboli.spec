@@ -44,6 +44,7 @@ hiddenimports = ['screens', 'core', 'feedback_kit'] + _modules('screens') + _mod
     'tkinter',
 ]
 hiddenimports += vosk_hidden
+hiddenimports += ['core.checks', 'core.checks.runner', 'core.checks.tools']
 if os.name == 'nt' or os.uname().sysname == 'Darwin':
     hiddenimports += ['sounddevice']
 # Global hotkeys (the Cover tool) are opt-in: keyboard-hook libraries inside a

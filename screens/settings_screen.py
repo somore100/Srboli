@@ -444,6 +444,7 @@ class SettingsScreen(Screen):
         action("Leave feedback", open_feedback, 42)
         action("Touch Test (are my taps arriving twice?)",
                self._open_touch_test, 42)
+        action("Run tests (does every tool still work?)", self._run_checks, 42)
         action("Overlay Sandbox (experimental floating tools)",
                self._open_overlay_sandbox, 42)
         self._adv_cb = check(
@@ -717,6 +718,43 @@ class SettingsScreen(Screen):
                              "Background preload OFF — restart Srboli to apply.")
 
     # ── keyboard reorder (Up/Down while this screen is active) ─────────────
+    def _run_checks(self):
+        """core/checks: real work on throw-away files; the report in a popup."""
+        import threading
+        from core import checks
+        if getattr(self, "_checking", False):
+            return
+        self._checking = True
+        self._status.text = "Running tests, this takes a little while..."
+
+        def work():
+            try:
+                text = checks.run_app()
+            except Exception as e:
+                text = f"The tests could not run: {e}\nFUNCTEST FAILED\n"
+            Clock.schedule_once(lambda dt: self._show_checks(text))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _show_checks(self, text):
+        from kivy.core.clipboard import Clipboard
+        self._checking, self._status.text = False, ""
+        lines = text.strip().splitlines()
+        # what went wrong or was skipped first; passes only as a number
+        shown = [l for l in lines if not l.startswith("PASS")]
+        box = BoxLayout(orientation="vertical", spacing=dp(6), padding=dp(6))
+        box.add_widget(TextInput(text="\n".join(shown), readonly=True, font_size=sp(12)))
+        row = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(6))
+        copy = Button(text="Copy full report")
+        copy.bind(on_release=lambda *a: Clipboard.copy(text))
+        close = Button(text="Close")
+        row.add_widget(copy)
+        row.add_widget(close)
+        box.add_widget(row)
+        pop = Popup(title="Test results", content=box, size_hint=(0.94, 0.8))
+        close.bind(on_release=pop.dismiss)
+        pop.open()
+
     def on_enter(self, *a):
         self._cfg = load_settings()     # the Dashboard / first-run setup may have changed it
         self._refresh_list()

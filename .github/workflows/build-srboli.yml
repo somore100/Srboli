@@ -77,6 +77,12 @@ jobs:
           for i in $(seq 90); do grep -q "^SELFTEST" selftest.txt 2>/dev/null && break; sleep 1; done
           cat selftest.txt
           grep -q "^SELFTEST OK" selftest.txt
+      - name: Functional test (every tool does real work)
+        shell: bash
+        run: |
+          timeout 600 xvfb-run -a dist/Srboli/Srboli --functest functest.txt || true
+          cat functest.txt
+          grep -q "^FUNCTEST OK" functest.txt
       - name: Prepare AppImage
         run: |
           mkdir -p Srboli.AppDir/usr/bin
