@@ -95,6 +95,11 @@ class VideoDlScreen(ToolScreen):
         page.bind(on_release=lambda *a: self.save_page())
         root.add_widget(page)
 
+        self.get_btn = Button(size_hint_y=None, height=0, font_size=sp(13),
+                              opacity=0, disabled=True)
+        self.get_btn.bind(on_release=lambda *a: self.get_program())
+        root.add_widget(self.get_btn)
+
         self.bar = ProgressBar(max=100, value=0, size_hint_y=None, height=dp(14))
         root.add_widget(self.bar)
         self.status = _wrap("", 12)
@@ -105,8 +110,51 @@ class VideoDlScreen(ToolScreen):
         self.refresh_backend()
 
     # ── state
+    def _offer_program(self, kind, where):
+        """A button to get yt-dlp, or to update the copy Srboli downloaded."""
+        text = ""
+        if core.asset_for():
+            if not kind:
+                text = "Download yt-dlp"
+            elif where == core.own_program():
+                text = "Update yt-dlp (try this if a site stops working)"
+        self.get_btn.text = text
+        self.get_btn.height = dp(40) if text else 0
+        self.get_btn.opacity = 1 if text else 0
+        self.get_btn.disabled = not text
+
+    def get_program(self):
+        if self._busy:
+            return
+        self._busy, self.get_btn.disabled = True, True
+        self._cancel.clear()
+        self.cancel_btn.disabled = False
+        self._say("Downloading yt-dlp...")
+
+        def progress(done, total):
+            if total:
+                Clock.schedule_once(lambda dt: setattr(self.bar, "value", done * 100 / total))
+
+        def work():
+            try:
+                core.install_program(progress, self._cancel.is_set)
+                error = None
+            except Exception as e:
+                error = str(e)
+            Clock.schedule_once(lambda dt: self._got_program(error))
+
+        self.program_thread = threading.Thread(target=work, daemon=True)
+        self.program_thread.start()
+
+    def _got_program(self, error):
+        self._busy, self.cancel_btn.disabled, self.bar.value = False, True, 0
+        self.refresh_backend()
+        if error:
+            self._say(error, (1, 0.6, 0.55, 1))
+
     def refresh_backend(self):
         kind, where = core.backend()
+        self._offer_program(kind, where)
         self.available = bool(kind)
         if not kind:
             self.go_btn.disabled = True

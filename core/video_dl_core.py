@@ -6,6 +6,7 @@
 # media, or sites whose terms allow it. Many sites (YouTube among them) forbid
 # downloading in their terms of service.
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -16,6 +17,8 @@ TERMS_NOTE = ("Only download videos you have the right to: your own, free-licens
               "YouTube among them, forbid downloading in their terms.")
 
 # label -> (yt-dlp format selector, extra postprocessing: "audio" or "")
+from core.fetch import FetchError, fetch
+
 FORMATS = {
     "Best (video + sound)": ("bv*+ba/b", ""),
     "Up to 1080p": ("bv*[height<=1080]+ba/b[height<=1080]/b", ""),
@@ -47,8 +50,59 @@ def module_version():
         return ""
 
 
+# The official program, for builds that have no yt-dlp. Sites change often, so
+# it is downloaded (and updated) on request instead of being packed into Srboli.
+RELEASE = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/"
+ASSETS = {("Linux", "x86_64"): "yt-dlp_linux", ("Linux", "aarch64"): "yt-dlp_linux_aarch64",
+          ("Windows", "AMD64"): "yt-dlp.exe", ("Darwin", "x86_64"): "yt-dlp_macos",
+          ("Darwin", "arm64"): "yt-dlp_macos"}
+
+
+def asset_for(system=None, machine=None):
+    """The download for this computer, or None (phones, unusual chips)."""
+    if "ANDROID_ARGUMENT" in os.environ:
+        return None
+    return ASSETS.get((system or platform.system(), machine or platform.machine()))
+
+
+def own_program():
+    """Where Srboli keeps the copy it downloaded."""
+    import app_data
+    name = "yt-dlp.exe" if os.name == "nt" else "yt-dlp"
+    return os.path.join(app_data.get_data_dir(), "tools", name)
+
+
 def program_path():
+    own = own_program()
+    if os.path.isfile(own):
+        return own
     return shutil.which("yt-dlp") or shutil.which("yt-dlp.exe") or ""
+
+
+def install_program(progress=None, cancelled=lambda: False, base=RELEASE, asset=None):
+    """Download the newest release, checked against its published checksum."""
+    asset = asset or asset_for()
+    if not asset:
+        raise RuntimeError("There is no yt-dlp program for this device.")
+    target = own_program()
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    part, sums = target + ".part", target + ".sums"
+    try:
+        fetch(base + "SHA2-256SUMS", sums, cancelled=cancelled)
+        with open(sums, encoding="utf-8") as f:
+            listed = {p[1].lstrip("*"): p[0] for p in map(str.split, f) if len(p) == 2}
+        if asset not in listed:
+            raise RuntimeError("The release has no checksum for this program.")
+        fetch(base + asset, part, listed[asset], progress, cancelled)
+        os.chmod(part, 0o755)
+        os.replace(part, target)
+    except (OSError, FetchError) as e:
+        raise RuntimeError(f"Couldn't download yt-dlp: {e}")
+    finally:
+        for leftover in (part, sums):
+            if os.path.exists(leftover):
+                os.remove(leftover)
+    return target
 
 
 def backend():
@@ -70,9 +124,9 @@ def install_hint(android=False):
     if android:
         return ("The video downloader needs yt-dlp, which isn't in the phone build. "
                 "Use the computer version of Srboli for now.")
-    return ("yt-dlp isn't installed. Install it with:\n  pip install yt-dlp\n"
-            "(or put the yt-dlp program on your PATH), then reopen this tool. "
-            "ffmpeg is also needed to join HD video and sound.")
+    return ("Videos need yt-dlp, a free program that does the downloading. Press "
+            "Download yt-dlp below (or: pip install yt-dlp). ffmpeg is also needed "
+            "to join HD video and sound.")
 
 
 def format_for(label, ffmpeg=True):
