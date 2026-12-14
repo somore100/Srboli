@@ -21,6 +21,7 @@ datas = [
     ('round.png', '.'),
     ('backrooms_data.json', '.'),
     ('backrooms_data.json', 'screens'),
+    ('voice_samples', 'voice_samples'),
 ]
 datas += collect_data_files('kivy')
 datas += collect_data_files('ffpyplayer')

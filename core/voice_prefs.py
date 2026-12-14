@@ -25,6 +25,12 @@ def save(data_dir, name):
     write_json_atomic(_path(data_dir), {"voice": name})
 
 
+def sample_path(name):
+    """A recording of the voice saying one sentence; comes with the app."""
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(here, "voice_samples", f"{KOKORO.index(name)}.wav")
+
+
 def factory(data_dir, name):
     """For speech_core.Speaker."""
     if name == SYSTEM:

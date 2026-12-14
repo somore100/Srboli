@@ -3,6 +3,7 @@
 # recognition in core/dictation_core.py; this file only lays it out.
 
 import os
+import subprocess
 import threading
 import time
 
@@ -44,6 +45,7 @@ class SpeechScreen(ToolScreen):
         super().__init__(**kw)
         self.speaker = core.Speaker()
         self.listening = None       # the running Dictation
+        self._sample = None         # a voice sample being played
         self.discarded = set()      # runs whose late words are not wanted
         self.job = None             # downloading or transcribing: an Event to cancel
         self.input = TextInput(hint_text="Type or paste text to hear it, or press "
@@ -110,7 +112,22 @@ class SpeechScreen(ToolScreen):
                   f"A more natural English voice that works offline: about "
                   f"{kokoro.DOWNLOAD_MB} MB from the sherpa-onnx project on GitHub. "
                   f"It needs a few seconds before it starts speaking.",
-                  lambda: self.download_voice(name))
+                  lambda: self.download_voice(name),
+                  extra=("Hear sample", lambda: self.play_sample(name)))
+
+    def play_sample(self, name):
+        self.stop_sample()
+        try:
+            self._sample = subprocess.Popen(
+                kokoro.play_command(voice_prefs.sample_path(name)),
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception as e:
+            self.say(f"Couldn't play the sample: {e}")
+
+    def stop_sample(self):
+        if self._sample and self._sample.poll() is None:
+            self._sample.kill()
+        self._sample = None
 
     def download_voice(self, name):
         data_dir, shown = get_data_dir(), [None]
@@ -173,9 +190,7 @@ class SpeechScreen(ToolScreen):
             return
         self.speaker.stop()
         if dictation.is_android():
-            dictation.android_listen(
-                lambda words: self._on_main(lambda: self.add_text(words)),
-                self._later)
+            self._dictate_android()
             return
         if self.job or not self._ready_to_recognise():
             return
@@ -189,6 +204,31 @@ class SpeechScreen(ToolScreen):
         self.dictate_btn.text = "Stop dictating"
         self.say("Listening... speak now.")
         run.start()
+
+    def _dictate_android(self):
+        """Keeps listening through pauses; the popup only if that can't work."""
+        def add(words):
+            self._on_main(lambda: self.add_text(words))
+
+        def popup():
+            self._on_main(lambda: dictation.android_listen(add, self._later))
+
+        def ready(run):
+            def show():
+                self.listening = run
+                self.dictate_btn.text = "Stop dictating"
+                self.say("Listening... pauses are fine. Press Stop dictating when done.")
+            self._on_main(show)
+
+        def done(error):
+            def show():
+                self.listening = None
+                self.dictate_btn.text = "Dictate"
+                self.say(error)
+            self._on_main(show)
+
+        dictation.android_dictate(add, lambda words: self._later(words[-80:]),
+                                  done, ready, popup)
 
     def stop_listening(self):
         if self.listening:
@@ -220,7 +260,7 @@ class SpeechScreen(ToolScreen):
                   f"downloaded once (about {dictation.MODEL_MB} MB from alphacephei.com).",
                   self.download_model)
 
-    def _ask(self, title, message, then):
+    def _ask(self, title, message, then, extra=None):
         lay = BoxLayout(orientation="vertical", padding=dp(10), spacing=dp(8))
         text = Label(text=message, halign="center", valign="middle")
         text.bind(size=lambda w, v: setattr(w, "text_size", v))
@@ -231,7 +271,9 @@ class SpeechScreen(ToolScreen):
             pop.dismiss()
             then()
 
-        lay.add_widget(_row(("Download", yes), ("Not now", pop.dismiss)))
+        buttons = [("Download", yes), ("Not now", pop.dismiss)]
+        lay.add_widget(_row(*([extra] if extra else []), *buttons))
+        pop.bind(on_dismiss=lambda *a: self.stop_sample())
         pop.open()
 
     def _start_job(self, work):

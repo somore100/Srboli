@@ -319,3 +319,159 @@ def android_listen(on_text, on_error):
         print(f"Srboli dictation (android): {e}")
         on_error("This phone has no speech recognition app. The Google app "
                  "provides one.")
+
+
+# Android's speech popup stops at the first pause. This listens without the
+# popup and starts again after every pause, until stop().
+class KeepListening:
+    """The restarting. `recognizer` has start() and close(); the Java side calls
+    results() / error() on it."""
+
+    QUIET = (6, 7)          # nothing said, or nothing understood: just go on
+    DENIED = 9
+    MAX_TROUBLE = 3
+
+    def __init__(self, make_recognizer, on_text, on_partial, on_done):
+        self.on_text, self.on_partial, self.on_done = on_text, on_partial, on_done
+        self._trouble, self.stopped = 0, False
+        self.recognizer = make_recognizer(self)
+
+    def start(self):
+        self.recognizer.start()
+
+    def stop(self):
+        if not self.stopped:
+            self.stopped = True
+            self.recognizer.close()
+
+    def results(self, words):
+        if self.stopped:
+            return
+        if words:
+            self._trouble = 0
+            self.on_text(words)
+        self.recognizer.start()
+
+    def error(self, code):
+        if self.stopped:
+            return
+        if code not in self.QUIET:
+            self._trouble += 1
+        if code == self.DENIED or self._trouble >= self.MAX_TROUBLE:
+            self.stop()
+            self.on_done("Listening stopped: the phone's speech service gave "
+                         f"error {code}.")
+        else:
+            self.recognizer.start()
+
+
+class _AndroidRecognizer:
+    """android.speech.SpeechRecognizer; it must be used on the UI thread."""
+
+    def __init__(self, owner):
+        from android.runnable import run_on_ui_thread
+        from jnius import PythonJavaClass, autoclass, java_method
+
+        activity = autoclass("org.kivy.android.PythonActivity").mActivity
+        Speech = autoclass("android.speech.SpeechRecognizer")
+        Recognizer = autoclass("android.speech.RecognizerIntent")
+        Intent = autoclass("android.content.Intent")
+        if not Speech.isRecognitionAvailable(activity):
+            raise DictationError("This phone has no speech recognition service.")
+
+        def first(bundle):
+            found = bundle.getStringArrayList(Speech.RESULTS_RECOGNITION)
+            return str(found.get(0)) if found and found.size() else ""
+
+        class Listener(PythonJavaClass):
+            __javainterfaces__ = ["android/speech/RecognitionListener"]
+            __javacontext__ = "app"
+
+            @java_method("(Landroid/os/Bundle;)V")
+            def onReadyForSpeech(self, params):
+                pass
+
+            @java_method("()V")
+            def onBeginningOfSpeech(self):
+                pass
+
+            @java_method("(F)V")
+            def onRmsChanged(self, level):
+                pass
+
+            @java_method("([B)V")
+            def onBufferReceived(self, data):
+                pass
+
+            @java_method("()V")
+            def onEndOfSpeech(self):
+                pass
+
+            @java_method("(I)V")
+            def onError(self, code):
+                owner.error(code)
+
+            @java_method("(Landroid/os/Bundle;)V")
+            def onResults(self, bundle):
+                owner.results(first(bundle))
+
+            @java_method("(Landroid/os/Bundle;)V")
+            def onPartialResults(self, bundle):
+                words = first(bundle)
+                if words:
+                    owner.on_partial(words)
+
+            @java_method("(ILandroid/os/Bundle;)V")
+            def onEvent(self, kind, params):
+                pass
+
+        intent = Intent(Recognizer.ACTION_RECOGNIZE_SPEECH)
+        intent.putExtra(Recognizer.EXTRA_LANGUAGE_MODEL,
+                        Recognizer.LANGUAGE_MODEL_FREE_FORM)
+        intent.putExtra(Recognizer.EXTRA_PARTIAL_RESULTS, True)
+        intent.putExtra(Recognizer.EXTRA_CALLING_PACKAGE, activity.getPackageName())
+        self._listener = Listener()         # kept, or Java calls a freed object
+        self._speech = None
+
+        @run_on_ui_thread
+        def start():
+            if owner.stopped:
+                return
+            if self._speech is None:
+                self._speech = Speech.createSpeechRecognizer(activity)
+                self._speech.setRecognitionListener(self._listener)
+            self._speech.startListening(intent)
+
+        @run_on_ui_thread
+        def close():
+            if self._speech is not None:
+                self._speech.destroy()
+                self._speech = None
+
+        self.start, self.close = start, close
+
+
+def android_dictate(on_text, on_partial, on_done, ready, unavailable):
+    """Ask for the microphone, then ready(KeepListening) (already listening), or
+    unavailable() to fall back to the popup."""
+    try:
+        from android.permissions import Permission, check_permission, request_permissions
+
+        def go(permissions=None, granted=(True,)):
+            if not all(granted):
+                return unavailable()
+            try:
+                run = KeepListening(_AndroidRecognizer, on_text, on_partial, on_done)
+                run.start()
+            except Exception as e:
+                print(f"Srboli dictation (android): {e}")
+                return unavailable()
+            ready(run)
+
+        if check_permission(Permission.RECORD_AUDIO):
+            go()
+        else:
+            request_permissions([Permission.RECORD_AUDIO], go)
+    except Exception as e:
+        print(f"Srboli dictation (android): {e}")
+        unavailable()
