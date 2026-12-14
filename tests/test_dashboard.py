@@ -74,11 +74,11 @@ d2._toggle_section("fun"); assert "Minesweeper" in tool_labels(d2)
 print("collapse + persistence OK")
 
 # search
-d2._search.text = "edit"
+d2._search.text = "edit"; d2._fill_list()
 assert tool_labels(d2) == ["Text Editor", "Srboli Studio"], tool_labels(d2)
-d2._search.text = "zzzz"
+d2._search.text = "zzzz"; d2._fill_list()
 assert any("No tool matches" in getattr(w, "text", "") for w in d2._grid.children)
-d2._search.text = ""
+d2._search.text = ""; d2._fill_list()
 assert "Minesweeper" in tool_labels(d2)
 print("search OK")
 

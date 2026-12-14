@@ -15,6 +15,7 @@ from kivy.uix.label import Label
 from kivy.uix.layout import Layout
 from kivy.uix.screenmanager import Screen
 from kivy.uix.scrollview import ScrollView
+from kivy.effects.scroll import ScrollEffect
 from kivy.uix.textinput import TextInput
 
 import app_data
@@ -164,15 +165,22 @@ class Dashboard(Screen):
         self._search = TextInput(hint_text="Search tools...  (Ctrl+K)",
                                  multiline=False, size_hint_y=None,
                                  height=dp(40), font_size=sp(14))
-        self._search.bind(text=lambda *a: self._fill_list())
+        # wait for a pause in typing: building the list on every key stalled it
+        search_later = Clock.create_trigger(lambda dt: self._fill_list(), 0.12)
+        self._search.bind(text=lambda *a: search_later())
         self._search.bind(on_text_validate=self._open_first_hit)
         root.add_widget(self._search)
 
-        sv = ScrollView(do_scroll_x=False)
+        # no overscroll bounce: it left the list hanging part way down the page
+        sv = self._sv = ScrollView(do_scroll_x=False, effect_cls=ScrollEffect)
+        self._tile_cache = {}
         self._grid = GridLayout(cols=1, spacing=GAP, size_hint_y=None,
                                 padding=(dp(6), dp(6)))
         self._grid.bind(minimum_height=self._grid.setter("height"))
         sv.add_widget(self._grid)
+        for prop in ("height",):
+            sv.bind(**{prop: self._stay_on_top})
+            self._grid.bind(**{prop: self._stay_on_top})
         root.add_widget(sv)
         self._list_sig = None
         self._fill_list()
@@ -183,6 +191,15 @@ class Dashboard(Screen):
         anchor.add_widget(root)
         self.add_widget(anchor)
         self._sig = self._signature()
+
+    def _stay_on_top(self, *a):
+        if self._grid.height <= self._sv.height:    # short lists sat at the bottom
+            self._sv.scroll_y = 1
+
+    def _scroll_top(self):
+        self._sv.effect_y.velocity = 0
+        self._sv.scroll_y = 1
+        self._sv.update_from_scroll()
 
     def focus_search(self):
         self._search.focus = True
@@ -214,15 +231,26 @@ class Dashboard(Screen):
         place()
         return btn
 
-    def _tiles(self, items, cols, font_size=14, pinned=()):
+    def _cached_button(self, slot, route, label, font_size, pinned):
+        """Tiles are kept and moved, not rebuilt for every search."""
+        key = (slot, route, label, font_size, pinned)
+        btn = self._tile_cache.get(key)
+        if btn is None:
+            btn = self._tile_cache[key] = self._tool_button(route, label,
+                                                            font_size, pinned)
+        elif btn.parent:
+            btn.parent.remove_widget(btn)
+        return btn
+
+    def _tiles(self, items, cols, font_size=14, pinned=(), slot="list"):
         """The tools as a grid of `cols` tiles per row."""
         cols = max(1, min(cols, len(items)))
         rows = -(-len(items) // cols)
         box = EvenRows(cols=cols, spacing=GAP, size_hint_y=None,
                        height=rows * TILE_H + (rows - 1) * GAP)
         for route, label in items:
-            box.add_widget(self._tool_button(route, label, font_size,
-                                             route in pinned))
+            box.add_widget(self._cached_button(slot, route, label, font_size,
+                                               route in pinned))
         return box
 
     def _section_title(self, text):
@@ -245,6 +273,9 @@ class Dashboard(Screen):
                tuple(cfg["collapsed"]), cols, tuple(sorted(cfg["group_overrides"].items())))
         if sig == getattr(self, "_list_sig", None) and not force:
             return                      # nothing changed: no flash on Back
+        old = getattr(self, "_list_sig", None)
+        if old is None or old[1] != query:
+            Clock.schedule_once(lambda dt: self._scroll_top())
         self._list_sig = sig
         grid = self._grid
         grid.clear_widgets()
@@ -264,10 +295,10 @@ class Dashboard(Screen):
 
         if pinned:
             grid.add_widget(self._section_title("Pinned"))
-            grid.add_widget(self._tiles(pinned, cols, pinned=pin_set))
+            grid.add_widget(self._tiles(pinned, cols, pinned=pin_set, slot="pinned"))
         if recent:
             grid.add_widget(self._section_title("Recent"))
-            grid.add_widget(self._tiles(recent, len(recent), 12, pin_set))
+            grid.add_widget(self._tiles(recent, len(recent), 12, pin_set, slot="recent"))
 
         for key, title, members in dash.group_menu(menu, GROUPS, cfg["group_overrides"]):
             folded = key in cfg["collapsed"]

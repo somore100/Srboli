@@ -143,7 +143,9 @@ class AndroidEngine:
         if cancelled():
             return
         self._tts.setSpeechRate(clamp_rate(rate))
-        if self._tts.speak(text, 0, None, "srboli") != 0:
+        # the (String, int, HashMap) form: pyjnius cannot match the newer one,
+        # whose text is a CharSequence
+        if self._tts.speak(text, 0, None) != 0:
             raise SpeechError("Android could not speak this text.")
         deadline = time.monotonic() + 5     # it starts a moment later
         while not self._tts.isSpeaking() and time.monotonic() < deadline:

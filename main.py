@@ -29,6 +29,9 @@ for p in (app_dir, os.path.join(app_dir, "_internal")):
     if os.path.isdir(p) and p not in sys.path:
         sys.path.insert(0, p)
 
+from core import certs as _certs
+_certs.install()        # before anything downloads
+
 # `main.py --functest [report]` does real work with every tool, in a throw-away
 # home folder (core/checks).
 if len(sys.argv) > 1 and sys.argv[1] == "--functest":
@@ -120,10 +123,11 @@ else:
     # file pickers: click selects, double-click opens; Kivy's default 250 ms
     # is shorter than most people's double-click
     Config.set("postproc", "double_tap_time", "400")
-    try:
-        Config.remove_option("input", "hid_%(name)s")
-    except Exception:
-        pass
+    # "%(name)s = probesysfs" makes Kivy read /dev/input itself: a laptop
+    # touchpad then counts as a touchscreen, and moving one finger dragged the
+    # page. SDL already handles mice, touchpads and real touchscreens.
+    for option in ("%(name)s", "hid_%(name)s"):
+        Config.remove_option("input", option)
 Config.set("kivy", "exit_on_escape", "0")
 # Scrolling: start a scroll after ~10sp of travel and give a slow drag 350 ms
 # to get there before the touch is handed to the button under the finger

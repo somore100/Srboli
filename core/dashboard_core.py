@@ -47,9 +47,16 @@ def search(menu, query, aliases=None):
     if not words:
         return []
     aliases = aliases or {}
+
+    def found(word, text):
+        # one letter means "starts a word": anywhere, it matched nearly all
+        if len(word) == 1:
+            return any(part.startswith(word) for part in text.split())
+        return word in text
+
     hits = [(r, l) for r, l in menu
-            if all(w in l.lower() or w in r.lower().replace("_", " ")
-                   or any(w in a.lower() for a in aliases.get(r, ()))
+            if all(found(w, l.lower()) or found(w, r.lower().replace("_", " "))
+                   or any(found(w, a.lower()) for a in aliases.get(r, ()))
                    for w in words)]
     return sorted(hits, key=lambda rl: not rl[1].lower().startswith(words[0]))
 
