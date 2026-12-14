@@ -45,6 +45,8 @@ android.manifest.intent_filters = intent_filters.xml
 # lets Speech find the phone's text-to-speech engine (Android 11+)
 android.extra_manifest_xml = extra_manifest.xml
 android.add_src = java
+# the floating tools' accessibility description (res/xml)
+android.res_xml = res_xml/srboli_accessibility.xml
 
 android.api = 34
 android.minapi = 24

@@ -25,6 +25,16 @@
      ends the overlay-player activity below instead. Sounds opened with Srboli
      go to the small overlay player (java/org/somore100/srboli). -->
 </activity>
+<service android:name="org.somore100.srboli.OverlayService"
+    android:label="Srboli floating tools"
+    android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+    android:exported="true">
+    <intent-filter>
+        <action android:name="android.accessibilityservice.AccessibilityService" />
+    </intent-filter>
+    <meta-data android:name="android.accessibilityservice"
+        android:resource="@xml/srboli_accessibility" />
+</service>
 <service android:name="org.somore100.srboli.PlayerService"
     android:exported="false"
     android:foregroundServiceType="mediaPlayback" />

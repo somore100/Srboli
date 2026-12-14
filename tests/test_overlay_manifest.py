@@ -17,6 +17,11 @@ import xml.dom.minidom
 xml.dom.minidom.parseString('<a xmlns:android="x"><activity>' + x + '</activity></a>')
 spec = rd("buildozer.spec")
 assert "android.add_src = java" in spec and "FOREGROUND_SERVICE_MEDIA_PLAYBACK" in spec
-for f in ("PlayerService", "MiniPlayerActivity", "VideoActivity"):
+assert "BIND_ACCESSIBILITY_SERVICE" in x and "@xml/srboli_accessibility" in x
+assert "android.res_xml = res_xml/srboli_accessibility.xml" in spec
+acc = xml.dom.minidom.parseString(rd("res_xml/srboli_accessibility.xml")).documentElement
+assert acc.getAttribute("android:canPerformGestures") == "true"
+assert acc.getAttribute("android:canRetrieveWindowContent") == "false"
+for f in ("PlayerService", "MiniPlayerActivity", "VideoActivity", "OverlayService"):
     assert os.path.exists(os.path.join(ROOT, "java/org/somore100/srboli", f + ".java"))
 print("overlay manifest OK")
