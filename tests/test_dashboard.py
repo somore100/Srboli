@@ -125,10 +125,10 @@ assert st.load_settings()["pinned"] == ["learn"]
 print("pins OK")
 
 # search by alias, Enter opens the first hit
-d3._search.text = "base64"
+d3._search.text = "base64"; d3._fill_list()
 assert tool_labels(d3) == ["File Converter"], tool_labels(d3)
 visited.clear(); d3._open_first_hit(); assert visited == ["converter"]
-d3._search.text = ""
+d3._search.text = ""; d3._fill_list()
 print("alias search + Enter OK")
 
 # long press / right click pin; a normal tap opens
