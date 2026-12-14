@@ -20,15 +20,12 @@ from kivy.uix.textinput import TextInput
 
 from app_data import get_data_dir
 from core import dictation_core as dictation
-from core import jsonio
 from core import kokoro_core as kokoro
 from core import speech_core as core
 from core import theme
+from core import voice_prefs
+from core.voice_prefs import KOKORO, SYSTEM as SYSTEM_VOICE
 from screens.scaffold import ToolScreen
-
-
-SYSTEM_VOICE = "System voice"
-KOKORO = [f"Kokoro: {name}" for name in kokoro.VOICES]
 
 
 def _row(*buttons):
@@ -93,21 +90,12 @@ class SpeechScreen(ToolScreen):
         self.speed_label.text = f"Speed {self.speed.value:.1f}x"
 
     # -- voices ------------------------------------------------------------
-    def _voice_file(self):
-        return os.path.join(get_data_dir(), "speech", "voice.json")
-
     def _saved_voice(self):
-        saved = jsonio.read_json(self._voice_file(), {})
-        name = saved.get("voice") if isinstance(saved, dict) else None
-        return name if name in KOKORO and kokoro.installed(get_data_dir()) else SYSTEM_VOICE
+        return voice_prefs.saved(get_data_dir())
 
     def _use_voice(self, name):
         self.voice.text = name
-        if name == SYSTEM_VOICE:
-            self.speaker.set_engine(core.default_engine)
-        else:
-            data_dir, number = get_data_dir(), KOKORO.index(name)
-            self.speaker.set_engine(lambda: kokoro.KokoroEngine(data_dir, number))
+        self.speaker.set_engine(voice_prefs.factory(get_data_dir(), name))
 
     def _voice_picked(self, name):
         if name != SYSTEM_VOICE and not kokoro.installed(get_data_dir()):
@@ -115,7 +103,7 @@ class SpeechScreen(ToolScreen):
             self.ask_voice_download(name)
             return
         self._use_voice(name)
-        jsonio.write_json_atomic(self._voice_file(), {"voice": name})
+        voice_prefs.save(get_data_dir(), name)
 
     def ask_voice_download(self, name):
         self._ask("Download the Kokoro voices?",

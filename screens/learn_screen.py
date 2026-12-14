@@ -1,6 +1,7 @@
 # screens/learn_screen.py - Learn: import an AI-written course (JSON) and
 # study it Duolingo-style. Engine lives in core/learn_core.py.
 import json
+import re
 
 from kivy.clock import Clock
 from kivy.core.clipboard import Clipboard
@@ -23,6 +24,9 @@ from kivy.utils import escape_markup as esc
 from core import demo_course
 from core import demo_map
 from core import learn_core as L
+from core import speech_core
+from core import voice_prefs
+from app_data import get_data_dir
 from core.keyboard_inset import KeyboardLift, PopupLift
 from screens.learn_map import KnowledgeMap
 
@@ -224,6 +228,19 @@ def _btn(text, cb, h=44, color=None, **kw):
     return b
 
 
+def spoken(parts):
+    """Lesson text as a voice should get it: no markup or bullet signs, and a
+    pause after every part."""
+    out = []
+    for part in parts:
+        text = re.sub(r"\[/?(b|i|u|color)[^\]]*\]", "", part or "")
+        for line in text.replace("&bl;", "[").replace("&br;", "]").replace("&amp;", "&").split("\n"):
+            line = re.sub(r"^\s*[-*•]\s+", "", line.replace("**", "").replace("`", "")).strip()
+            if line:
+                out.append(line if line[-1] in ".!?:;" else line + ".")
+    return " ".join(out)
+
+
 class LearnScreen(Screen):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -240,13 +257,65 @@ class LearnScreen(Screen):
         self._stash = None          # the lesson page, kept while looking back
         self._peek = None           # which earlier step is on screen
         self._step_shown = None     # the top bar of the lesson step
+        self._reader = speech_core.Speaker()
+        self._voice_name = None     # the voice the reader is set to
+        self._read_btn = None       # "Stop" while something is being read
 
     def on_pre_enter(self, *a):
         self._show_home()
 
     # ---- helpers ---------------------------------------------------------
     def _clear(self):
+        self._stop_reading()        # the page being read is going away
         self._root.clear_widgets()
+
+    def on_leave(self, *a):
+        self._stop_reading()
+
+    # ---- read aloud --------------------------------------------------------
+    def _reader_button(self, words, **kw):
+        """A "Read" button for the text `words()` returns when it is pressed."""
+        b = _btn("Read", lambda: self._read(b, words), **kw)
+        return b
+
+    def _read(self, button, words):
+        if button is self._read_btn:
+            return self._stop_reading()
+        self._stop_reading()
+        try:
+            name = voice_prefs.saved(get_data_dir())
+            if name != self._voice_name:
+                self._reader.set_engine(voice_prefs.factory(get_data_dir(), name))
+                self._voice_name = name
+
+            def done(error):
+                Clock.schedule_once(lambda dt: self._read_done(button, error))
+
+            self._reader.speak(spoken(words()), on_done=done)
+        except Exception as e:
+            self._toast(str(e))
+            return
+        self._read_btn, button.text = button, "Stop"
+
+    def _read_done(self, button, error):
+        if button is self._read_btn:
+            self._read_btn, button.text = None, "Read"
+            if error:
+                self._toast(error)
+
+    def _stop_reading(self):
+        if self._read_btn is not None:
+            self._reader.stop()
+            self._read_btn.text, self._read_btn = "Read", None
+
+    def _step_words(self, item):
+        """What the lesson step says: and, once answered, the verdict."""
+        if item["type"] == "info":
+            return [item["text"]]
+        words = [item["q"]] + list(item.get("options", []))
+        if getattr(self, "_locked", False):
+            words.append(self._feedback.text)
+        return words
 
     # ---- looking back ------------------------------------------------------
     # The page being worked on is set aside as it is (picked options, feedback,
@@ -294,9 +363,12 @@ class LearnScreen(Screen):
             if item.get("explain"):
                 col.add_widget(_wrap_label(item["explain"], 14))
         row = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(8))
+        said = ([item["text"]] if item["type"] == "info" else
+                [item["q"], "Answer: " + L.answer_text(item), item.get("explain", "")])
         earlier = _btn("< Earlier", lambda: self._look_back(i - 1))
         earlier.disabled = i == 0
         row.add_widget(earlier)
+        row.add_widget(self._reader_button(lambda: said))
         row.add_widget(_btn("Later >", lambda: self._look_back(i + 1)))
         self._root.add_widget(row)
         self._root.add_widget(_btn("Back to where I was", self._put_back, h=50,
@@ -996,6 +1068,8 @@ class LearnScreen(Screen):
         top.add_widget(self._progress)
         top.add_widget(Label(text=f"{s['pos'] + 1} / {len(s['steps'])}", font_size=sp(12),
                              color=(0.7, 0.7, 0.8, 1), size_hint_x=None, width=dp(54)))
+        top.add_widget(self._reader_button(lambda: self._step_words(item), h=30,
+                                           size_hint_x=None, width=dp(56)))
         self._root.add_widget(top)
         title = Label(text=s["title"], font_size=sp(12), color=(0.6, 0.62, 0.72, 1),
                       size_hint_y=None, height=dp(16), halign="left", valign="middle",
@@ -1474,6 +1548,9 @@ class LearnScreen(Screen):
         for q in questions:
             col.add_widget(_wrap_label(
                 f"{esc(q['q'])}\n[color=80ee90]{esc(L.answer_text(q))}[/color]", 14, markup=True))
+        said = [les["title"]] + points + [
+            t for q in questions for t in (q["q"], "Answer: " + L.answer_text(q))]
+        self._root.add_widget(self._reader_button(lambda: said, h=44))
         if questions:
             self._root.add_widget(_btn(
                 "Quiz me on these again",
