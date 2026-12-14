@@ -4,6 +4,7 @@
 
 | Screen | What it does |
 |---|---|
+| **Volume Splitter** | Pack many files into folders or zips no bigger than an upload limit (or into a set number of volumes). Larger files are cut into parts. **Join** rebuilds everything and checks it against the originals. Keep one set per folder |
 | **Speech** | Read text aloud with the system voice or, on computers, an optional Kokoro voice (hear a sample first). Dictate, or turn a recording into text (computer: offline English model, downloaded once; Android: the phone's speech service) |
 | **Text Compressor** | Shorten long logs while keeping them readable: exact, similar and repeated-block folding, fold by minute, error lines only |
 | **File Explorer** | Browse, open, copy, rename and delete files; give folders a colour |

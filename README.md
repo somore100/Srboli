@@ -1,6 +1,6 @@
 # Srboli
 
-A pocket swiss-army knife: **50 small tools in one app**, for Linux, Windows,
+A pocket swiss-army knife: **51 small tools in one app**, for Linux, Windows,
 macOS and Android. Built with Python and Kivy.
 
 ![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20Android-lightgrey)
@@ -24,8 +24,6 @@ fails with "Failed to load Python DLL".
 
 - **Text Editor**: Notes, Markdown, JSON
 - **Srboli Studio**: Canvas for docs, slides, diagrams
-- **Text Workbench**: Lines, regex, JSON, diff
-- **Text Compressor**: Shrink long logs and repeated text
 - **Teleprompter & Chunk Copy**: Copy a long text chunk by chunk
 - **Clipboard History**: Everything you copied
 
@@ -39,8 +37,14 @@ fails with "Failed to load Python DLL".
 - **Learn**: Courses and quizzes, AI optional
 - **Math Steps**: Solve equations step by step
 - **Function Plotter**: Graph functions, zoom, trace
-- **Number Bases (Bin / Hex)**: Text to binary, hex, decimal
 - **Morse Code**: Text to Morse and back
+
+### Developer
+
+- **Text Workbench**: Lines, regex, JSON, diff
+- **Text Compressor**: Shrink long logs and repeated text
+- **Script Builder**: Build scripts from blocks
+- **Number Bases (Bin / Hex)**: Text to binary, hex, decimal
 
 ### Files
 
@@ -48,6 +52,7 @@ fails with "Failed to load Python DLL".
 - **File Rules**: Sort and rename files by rules
 - **File Inspector**: Hashes, type, metadata
 - **File Converter**: Images, PDF tools, Base64
+- **Volume Splitter**: Split files to fit upload limits
 - **Fast Copy**: Copy many small files quickly
 - **Backup**: Full or incremental backups
 - **Folder Sync**: Mirror one folder to another
@@ -83,7 +88,6 @@ fails with "Failed to load Python DLL".
 - **Privacy Cover**: Hide parts of the screen
 - **Cursor Overlay**: Highlight the mouse pointer
 - **Desktop Shortcut Maker**: Make app menu launchers
-- **Script Builder**: Build scripts from blocks
 
 ### Fun
 
@@ -99,7 +103,7 @@ What each one can do in detail: [docs/TOOLS.md](docs/TOOLS.md).
 Good to know:
 
 - **Find a tool** with the search box (Ctrl+K), or pin the ones you use.
-- **Too many tools?** Settings has presets (Student, Casual, everything). They only
+- **Too many tools?** Settings has presets (Student, Casual, Developer, everything). They only
   hide tools.
 - **Something broken?** Settings, "Run tests", checks the tools on your device.
 - **AI is optional** and off until you turn it on in Settings.

@@ -63,5 +63,9 @@ if os.environ.get("DISPLAY"):
     assert "sync" in load_settings()["hidden"] and "music" not in load_settings()["hidden"]
     scr.apply_preset("all", "Everything")
     assert load_settings()["hidden"] == []
+    scr.set_category_visible(["chess", "minesweeper"], False, "Fun")
+    assert set(load_settings()["hidden"]) == {"chess", "minesweeper"}
+    scr.set_category_visible(["chess", "minesweeper"], True, "Fun")
+    assert load_settings()["hidden"] == []
 
 print("presets, alarm, page: OK")

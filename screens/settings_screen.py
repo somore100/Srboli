@@ -492,7 +492,19 @@ class SettingsScreen(Screen):
                          halign="left", size_hint_y=None, height=dp(26),
                          color=(0.55, 0.8, 1, 1))
             head.bind(size=head.setter("text_size"))
-            self._grid.add_widget(head)
+            head.valign = "middle"
+            # hide or show the whole category at once
+            routes = [r for r, _l in members]
+            shown = any(r not in hidden for r in routes)
+            line = BoxLayout(size_hint_y=None, height=dp(34), spacing=dp(6))
+            head.height = dp(34)
+            line.add_widget(head)
+            both = Button(text="Hide all" if shown else "Show all", font_size=sp(11),
+                          size_hint_x=None, width=dp(84))
+            both.bind(on_release=lambda w, rs=routes, on=not shown, t=title:
+                      self.set_category_visible(rs, on, t))
+            line.add_widget(both)
+            self._grid.add_widget(line)
             for route, label in members:
                 row = _Row(route, label, visible=(route not in hidden),
                            selected=(route == self._selected),
@@ -529,6 +541,17 @@ class SettingsScreen(Screen):
                     stop()
         except Exception:
             pass
+
+    def set_category_visible(self, routes, visible, title):
+        hidden = set(self._cfg["hidden"])
+        hidden = hidden - set(routes) if visible else hidden | set(routes)
+        self._cfg["hidden"] = list(hidden)
+        save_settings(self._cfg)
+        if not visible:
+            for route in routes:
+                self._stop_tool(route)
+        self._refresh_list()
+        self._status.text = f"{'Shown' if visible else 'Hidden'}: all of {title}."
 
     def apply_preset(self, key, name):
         before = set(self._cfg["hidden"])

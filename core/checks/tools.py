@@ -510,3 +510,16 @@ def draw_guess(ctx):
     from core import draw_guess_core as g
     word = g.pick_word()
     assert g.is_correct(word.upper(), word) and "_" in g.mask(word)
+
+
+@check("volumes")
+def volumes(ctx):
+    from core import volume_core as v
+    big = ctx.write("in/big.txt", "0123456789" * 30000)
+    ctx.write("in/small.txt", "hi")
+    plan = v.make_plan([ctx.path("in")], limit=100_000)
+    out = v.write(plan, ctx.folder, "normal", 100_000)
+    joined, count = v.join(out, ctx.folder)
+    _eq(count, 2, "files back")
+    with open(os.path.join(joined, "big.txt"), "rb") as a, open(big, "rb") as b:
+        assert a.read() == b.read()

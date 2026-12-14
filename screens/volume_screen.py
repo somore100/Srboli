@@ -1,0 +1,196 @@
+# screens/volume_screen.py - Volume Splitter: many files into volumes under an
+# upload limit, and back. The packing is in core/volume_core.py.
+import os
+import threading
+
+from kivy.clock import Clock
+from kivy.metrics import dp, sp
+from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.button import Button
+from kivy.uix.filechooser import FileChooserListView
+from kivy.uix.label import Label
+from kivy.uix.popup import Popup
+from kivy.uix.spinner import Spinner
+from kivy.uix.textinput import TextInput
+
+from core import theme
+from core import volume_core as core
+from core.explorer_core import human
+from screens.scaffold import ToolScreen
+
+BY_SIZE, BY_COUNT = "Max MB per volume", "Number of volumes"
+
+
+def _row(*widgets, height=42):
+    row = BoxLayout(size_hint_y=None, height=dp(height), spacing=theme.PAD["s"])
+    for w in widgets:
+        row.add_widget(w)
+    return row
+
+
+def _button(text, fn, **kw):
+    b = Button(text=text, font_size=sp(13), **kw)
+    b.bind(on_release=lambda *a: fn())
+    return b
+
+
+def _home():
+    try:
+        from core.android_storage import shared_storage_root
+        return shared_storage_root() or os.path.expanduser("~")
+    except Exception:
+        return os.path.expanduser("~")
+
+
+class VolumeScreen(ToolScreen):
+    title = "Volume Splitter"
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.paths = []
+        self.thread = None
+        self._cancel = threading.Event()
+        self.body.add_widget(_row(_button("Add files", self.pick_files),
+                                  _button("Add folder", self.pick_folder),
+                                  _button("Clear", self.clear)))
+        self.listing = TextInput(readonly=True, font_size=sp(12),
+                                 hint_text="The files to share appear here")
+        self.body.add_widget(self.listing)
+
+        self.mode = Spinner(text=BY_SIZE, values=[BY_SIZE, BY_COUNT], font_size=sp(13))
+        self.amount = TextInput(text="25", multiline=False, input_filter="float",
+                                size_hint_x=0.35, font_size=sp(15))
+        self.body.add_widget(_row(self.mode, self.amount))
+        names = [n for _k, n in core.PACKINGS]
+        self.packing = Spinner(text=names[2], values=names, size_hint_y=None,
+                               height=dp(42), font_size=sp(13))
+        self.body.add_widget(self.packing)
+        for w in (self.mode, self.amount):
+            w.bind(text=lambda *a: self.preview())
+
+        self.split_btn = _button("Split into volumes", self.split,
+                                 background_color=theme.ACCENT)
+        self.body.add_widget(_row(self.split_btn,
+                                  _button("Cancel", self._cancel.set, size_hint_x=0.3)))
+        self.body.add_widget(_row(_button("Join volumes back into files", self.pick_join)))
+        self.status = Label(size_hint_y=None, height=dp(70), font_size=sp(12),
+                            halign="center", valign="middle", color=theme.MUTED)
+        self.status.bind(size=lambda w, v: setattr(w, "text_size", v))
+        self.body.add_widget(self.status)
+
+    def say(self, text):
+        self.status.text = text
+
+    def add(self, paths):
+        have = {os.path.realpath(p) for p in self.paths}
+        self.paths += [p for p in core.files_in(paths) if os.path.realpath(p) not in have]
+        self.preview()
+
+    def clear(self):
+        self.paths = []
+        self.preview()
+        self.say("")
+
+    def _plan(self):
+        try:
+            value = float(self.amount.text)
+        except ValueError:
+            raise core.VolumeError("Type a number.")
+        if self.mode.text == BY_COUNT:
+            return core.make_plan(self.paths, count=int(value)), None
+        limit = int(value * 1_000_000)      # upload limits are counted this way
+        return core.make_plan(self.paths, limit=limit), limit
+
+    def preview(self):
+        if not self.paths:
+            self.listing.text = ""
+            return
+        total = sum(os.path.getsize(p) for p in self.paths if os.path.isfile(p))
+        try:
+            plan, _limit = self._plan()
+        except (core.VolumeError, OSError) as e:
+            self.listing.text = "\n".join(os.path.basename(p) for p in self.paths[:200])
+            self.say(str(e))
+            return
+        lines = []
+        for n, volume in enumerate(plan["volumes"][:100], 1):
+            size = sum(p["length"] for p in volume)
+            lines.append(f"Volume {n}  ({human(size)})")
+            lines += [f"    {core.piece_name(p)}" for p in volume[:100]]
+        self.listing.text = "\n".join(lines)
+        self.listing.cursor = (0, 0)
+        cut = sum(f["parts"] > 1 for f in plan["files"])
+        self.say(f"{len(plan['files'])} files, {human(total)}: {len(plan['volumes'])} volume(s)"
+                 + (f", {cut} file(s) cut into parts" if cut else "") + ".")
+
+    # -- working -----------------------------------------------------------
+    def _run(self, work):
+        if self.thread and self.thread.is_alive():
+            self.say("Still busy. Press Cancel to stop.")
+            return
+        self._cancel.clear()
+
+        def job():
+            try:
+                message = work()
+            except Exception as e:
+                message = str(e)
+            Clock.schedule_once(lambda dt: self.say(message))
+
+        self.thread = threading.Thread(target=job, daemon=True)
+        self.thread.start()
+
+    def _progress(self, verb):
+        return lambda done, total: Clock.schedule_once(
+            lambda dt: self.say(f"{verb} {done} of {total}..."))
+
+    def split(self):
+        if not self.paths:
+            self.say("Add some files first.")
+            return
+        try:
+            plan, limit = self._plan()
+        except (core.VolumeError, OSError) as e:
+            self.say(str(e))
+            return
+        packing = next(k for k, n in core.PACKINGS if n == self.packing.text)
+        parent = os.path.dirname(os.path.abspath(self.paths[0]))
+        self.say("Reading the files...")
+        self._run(lambda: "Done. The volumes are in " + core.write(
+            plan, parent, packing, limit, self._progress("Volume"), self._cancel.is_set))
+
+    def join(self, folder):
+        self.say("Joining...")
+
+        def work():
+            out, count = core.join(folder, folder, self._progress("File"), self._cancel.is_set)
+            return f"Done. {count} file(s), checked against the originals, are in {out}"
+
+        self._run(work)
+
+    # -- picking -----------------------------------------------------------
+    def _choose(self, title, button, then, folders=False):
+        chooser = FileChooserListView(path=_home(), multiselect=not folders,
+                                      dirselect=folders)
+        lay = BoxLayout(orientation="vertical")
+        lay.add_widget(chooser)
+        pop = Popup(title=title, content=lay, size_hint=(0.94, 0.92))
+
+        def use():
+            picked = list(chooser.selection) or ([chooser.path] if folders else [])
+            if picked:
+                pop.dismiss()
+                then(picked)
+
+        lay.add_widget(_row(_button(button, use), _button("Cancel", pop.dismiss)))
+        pop.open()
+
+    def pick_files(self):
+        self._choose("Pick files (tap several)", "Add these", self.add)
+
+    def pick_folder(self):
+        self._choose("Open the folder to add", "Add this folder", self.add, folders=True)
+
+    def pick_join(self):
+        self._choose("Open the folder holding the volumes", "Join this folder",
+                     lambda picked: self.join(picked[0]), folders=True)

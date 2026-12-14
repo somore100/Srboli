@@ -2,7 +2,8 @@
 # tools; nothing is deleted, and "Everything" shows them all again.
 
 _BASICS = ["text_editor", "basic_tools", "reminders", "loading_timer",
-           "explorer", "converter", "qr"]
+           "explorer", "converter", "qr",
+           "volumes"]
 
 PRESETS = [
     ("student", "Student", _BASICS + [
@@ -14,6 +15,10 @@ PRESETS = [
         "gallery", "music", "video", "video_dl", "drawing", "image_tools",
         "speech", "cleanup", "chess", "minesweeper", "random_tools",
         "draw_guess"]),
+    ("developer", "Developer", _BASICS + [
+        "text_workbench", "compressor", "script_builder", "binary", "ai_chat",
+        "clipboard", "file_inspector", "volumes", "backup", "sync", "disk_space",
+        "system_stats", "quickswitcher", "shortcut"]),
     ("all", "Power user (everything)", None),
 ]
 
