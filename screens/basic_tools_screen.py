@@ -2,6 +2,7 @@
 # Basic Tools: Clock, Stopwatch, Alarm, Real Calculator — all in one screen
 
 from core.safe_math import arith
+import datetime
 import time
 import math
 
@@ -282,6 +283,12 @@ class BasicToolsScreen(Screen):
         ctrl.add_widget(self._al_stop_btn)
         layout.add_widget(ctrl)
 
+        at = Button(text="Ring at this clock time (hour and minute)",
+                    size_hint_y=None, height=dp(40), font_size=sp(13))
+        at.bind(on_release=self._start_alarm_at)
+        self._al_at_btn = at
+        layout.add_widget(at)
+
         self._al_display = Label(text="—", font_size=sp(40), bold=True,
                                  size_hint_y=None, height=dp(70))
         self._al_status  = Label(text="", font_size=sp(13),
@@ -298,6 +305,26 @@ class BasicToolsScreen(Screen):
         self._al_m.text = str(m) if m else ""
         self._al_s.text = str(s) if s else ""
 
+    @staticmethod
+    def seconds_until(hour, minute, now=None):
+        """Seconds from `now` to the next time the clock shows hour:minute."""
+        now = now or datetime.datetime.now()
+        when = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+        if when <= now:
+            when += datetime.timedelta(days=1)
+        return math.ceil((when - now).total_seconds())
+
+    def _start_alarm_at(self, *a):
+        try:
+            hour = int(self._al_h.text)
+            minute = int(self._al_m.text or 0)
+            total = self.seconds_until(hour, minute)
+        except ValueError:
+            self._al_status.text = "Enter an hour (0-23) and minutes (0-59)."
+            return
+        self._run_alarm(total, f"Alarm at {hour:02d}:{minute:02d}. "
+                               "Keep Srboli open.")
+
     def _start_alarm(self, *a):
         try:
             h = int(self._al_h.text) if self._al_h.text.strip() else 0
@@ -310,11 +337,17 @@ class BasicToolsScreen(Screen):
         if total <= 0:
             self._al_status.text = "Enter a time > 0."
             return
+        self._run_alarm(total, f"Alarm set for {self._fmt_alarm(total)}")
+
+    def _run_alarm(self, total, message):
         self._alarm_secs   = total
         self._alarm_remain = total
+        # by the clock: a sleeping computer or phone must not push it back
+        self._alarm_end = time.time() + total
         self._al_start_btn.disabled = True
         self._al_stop_btn.disabled  = False
-        self._al_status.text = f"Alarm set for {self._fmt_alarm(total)}"
+        self._al_at_btn.disabled = True
+        self._al_status.text = message
         if self._alarm_ev:
             self._alarm_ev.cancel()
         self._alarm_ev = Clock.schedule_interval(self._alarm_tick, 1.0)
@@ -327,9 +360,10 @@ class BasicToolsScreen(Screen):
         self._al_status.text        = "Alarm stopped."
         self._al_start_btn.disabled = False
         self._al_stop_btn.disabled  = True
+        self._al_at_btn.disabled = False
 
     def _alarm_tick(self, dt):
-        self._alarm_remain -= 1
+        self._alarm_remain = max(0, math.ceil(self._alarm_end - time.time()))
         self._al_display.text = self._fmt_alarm(self._alarm_remain)
         if self._alarm_remain <= 0:
             if self._alarm_ev:
@@ -340,6 +374,7 @@ class BasicToolsScreen(Screen):
             self._al_display.text = "🔔"
             self._al_start_btn.disabled = False
             self._al_stop_btn.disabled  = True
+            self._al_at_btn.disabled = False
             # beep 3 times
             for i in range(3):
                 Clock.schedule_once(lambda dt: _beep(), i * 0.6)

@@ -15,6 +15,7 @@ from kivy.uix.spinner import Spinner
 from kivy.uix.textinput import TextInput
 
 import app_data
+from core import page_save
 from core import theme
 from core import video_dl_core as core
 from core.jsonio import read_json, write_json_atomic
@@ -89,6 +90,11 @@ class VideoDlScreen(ToolScreen):
         brow.add_widget(self.cancel_btn)
         root.add_widget(brow)
 
+        page = Button(text="Save the page itself (HTML)", size_hint_y=None,
+                      height=dp(40), font_size=sp(13))
+        page.bind(on_release=lambda *a: self.save_page())
+        root.add_widget(page)
+
         self.bar = ProgressBar(max=100, value=0, size_hint_y=None, height=dp(14))
         root.add_widget(self.bar)
         self.status = _wrap("", 12)
@@ -124,6 +130,25 @@ class VideoDlScreen(ToolScreen):
             write_json_atomic(_settings_path(), {"folder": self.folder, "format": self.fmt.text})
         except OSError:
             pass
+
+    def save_page(self):
+        url = core.clean_url(self.url_in.text)
+        if not url:
+            self._say("Paste a page link first.", (1, 0.6, 0.55, 1))
+            return
+        folder = self.folder
+        self._say("Saving the page...")
+
+        def work():
+            try:
+                os.makedirs(folder, exist_ok=True)
+                message, color = f"Saved {page_save.save_page(url, folder)}", (0.6, 0.9, 0.6, 1)
+            except (page_save.PageError, OSError) as e:
+                message, color = str(e), (1, 0.6, 0.55, 1)
+            Clock.schedule_once(lambda dt: self._say(message, color))
+
+        self.page_thread = threading.Thread(target=work, daemon=True)
+        self.page_thread.start()
 
     def paste(self):
         url = core.clean_url(Clipboard.paste() or "")

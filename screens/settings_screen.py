@@ -50,6 +50,7 @@ from core.jsonio import read_json, write_json_atomic
 from screens.registry import SCREENS, LABELS, GROUPS, default_route_order
 from core import dashboard_core as dash
 from core import tool_removal
+from core import presets
 from core.daemon_ipc import send_command, daemon_launch_cmd, spawn_detached
 import core.autostart as autostart
 
@@ -344,6 +345,17 @@ class SettingsScreen(Screen):
                               self._cfg.get("tile_descriptions", True),
                               self._toggle_descriptions)
         content.add_widget(wrapped(
+            "Presets show just the tools one kind of user needs. Nothing is "
+            "deleted, and you can still tick others below.", 11, _theme.MUTED))
+        pre_row = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(6))
+        for key, name, _tools in presets.PRESETS:
+            b = Button(text=name, font_size=sp(12), halign="center")
+            b.valign = "middle"
+            b.bind(size=lambda w, v: setattr(w, "text_size", v))
+            b.bind(on_release=lambda w, k=key, n=name: self.apply_preset(k, n))
+            pre_row.add_widget(b)
+        content.add_widget(pre_row)
+        content.add_widget(wrapped(
             "Tap a tool to select it, then move it up or down inside its "
             "section. Hidden tools stay reachable through Quick Switcher.",
             11, _theme.MUTED))
@@ -517,6 +529,16 @@ class SettingsScreen(Screen):
                     stop()
         except Exception:
             pass
+
+    def apply_preset(self, key, name):
+        before = set(self._cfg["hidden"])
+        self._cfg["hidden"] = presets.hidden_for(key, self._cfg["order"])
+        save_settings(self._cfg)
+        for route in set(self._cfg["hidden"]) - before:
+            self._stop_tool(route)
+        self._refresh_list()
+        self._status.text = (f"{name}: {len(self._cfg['order']) - len(self._cfg['hidden'])} "
+                             "tools shown.")
 
     def _move_selected(self, direction):
         if self._selected is None:
