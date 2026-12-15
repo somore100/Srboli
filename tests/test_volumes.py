@@ -103,4 +103,25 @@ with tempfile.TemporaryDirectory() as tmp:
         Clock.tick()
         assert "29 file(s)" in scr.status.text, scr.status.text
 
+# batches: "at most N files, under L bytes each"
+with tempfile.TemporaryDirectory() as tmp:
+    for i in range(45):
+        with open(os.path.join(tmp, f"s{i:02d}.dat"), "wb") as fh:
+            fh.write(rng.randbytes(3 * KB))
+    capped = v.make_plan([tmp], limit=400 * KB, max_files=20)
+    counts = [len(vol) for vol in capped["volumes"]]
+    assert sorted(counts, reverse=True) == [20, 20, 5], counts
+    assert len(v.make_plan([tmp], limit=400 * KB)["volumes"]) == 1
+    tight = v.make_plan([tmp], limit=70 * KB, max_files=20)         # size binds first
+    assert all(len(vol) <= 20 for vol in tight["volumes"])
+    assert all(len(vol) <= 8 for vol in v.make_plan([tmp], count=6, max_files=8)["volumes"])
+    for bad in (0, -3):
+        try:
+            v.make_plan([tmp], limit=400 * KB, max_files=bad); raise AssertionError
+        except v.VolumeError:
+            pass
+    try:
+        v.make_plan([tmp], count=2, max_files=5); raise AssertionError
+    except v.VolumeError:
+        pass
 print("volumes: OK")

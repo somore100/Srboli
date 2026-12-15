@@ -61,11 +61,17 @@ class VolumeScreen(ToolScreen):
         self.amount = TextInput(text="25", multiline=False, input_filter="float",
                                 size_hint_x=0.35, font_size=sp(15))
         self.body.add_widget(_row(self.mode, self.amount))
+        self.files_cap = TextInput(text="", multiline=False, input_filter="int",
+                                   hint_text="any", size_hint_x=0.35, font_size=sp(15))
+        cap_label = Label(text="Most files in one volume (empty = no limit)",
+                          font_size=sp(12), halign="left", valign="middle")
+        cap_label.bind(size=lambda w, v: setattr(w, "text_size", v))
+        self.body.add_widget(_row(cap_label, self.files_cap))
         names = [n for _k, n in core.PACKINGS]
         self.packing = Spinner(text=names[2], values=names, size_hint_y=None,
                                height=dp(42), font_size=sp(13))
         self.body.add_widget(self.packing)
-        for w in (self.mode, self.amount):
+        for w in (self.mode, self.amount, self.files_cap):
             w.bind(text=lambda *a: self.preview())
 
         self.split_btn = _button("Split into volumes", self.split,
@@ -96,10 +102,11 @@ class VolumeScreen(ToolScreen):
             value = float(self.amount.text)
         except ValueError:
             raise core.VolumeError("Type a number.")
+        cap = int(self.files_cap.text) if self.files_cap.text.strip() else None
         if self.mode.text == BY_COUNT:
-            return core.make_plan(self.paths, count=int(value)), None
+            return core.make_plan(self.paths, count=int(value), max_files=cap), None
         limit = int(value * 1_000_000)      # upload limits are counted this way
-        return core.make_plan(self.paths, limit=limit), limit
+        return core.make_plan(self.paths, limit=limit, max_files=cap), limit
 
     def preview(self):
         if not self.paths:

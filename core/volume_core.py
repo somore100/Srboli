@@ -60,9 +60,13 @@ def _cost(size, name):
     return size + size // 100 + 512 + 2 * len(name.encode())
 
 
-def make_plan(paths, limit=None, count=None):
+def make_plan(paths, limit=None, count=None, max_files=None):
     """{"files": [...], "volumes": [[piece, ...], ...]}. Give `limit` (bytes per
-    volume) or `count` (number of volumes, files kept whole)."""
+    volume) or `count` (number of volumes, files kept whole). `max_files` also caps how
+    many files (or parts of files) one volume holds: "20 files, under 20 MB each"."""
+    if max_files is not None and not 1 <= int(max_files) <= 100000:
+        raise VolumeError("Files per volume must be a whole number, 1 or more.")
+    max_files = int(max_files) if max_files else None
     paths = files_in(paths)
     if not paths:
         raise VolumeError("Pick at least one file.")
@@ -79,6 +83,9 @@ def make_plan(paths, limit=None, count=None):
             i = loads.index(min(loads))
             volumes[i].append({"file": f, "part": 0, "offset": 0, "length": f["size"]})
             loads[i] += f["size"]
+        if max_files and any(len(v) > max_files for v in volumes):
+            raise VolumeError(f"That puts more than {max_files} files in one volume; "
+                              "ask for more volumes.")
         return {"files": files, "volumes": volumes}
 
     if not limit or limit < MIN_LIMIT:
@@ -102,7 +109,7 @@ def make_plan(paths, limit=None, count=None):
     for piece in sorted(pieces, key=lambda p: -p["length"]):
         cost = _cost(piece["length"], piece_name(piece))
         for i, load in enumerate(loads):        # first volume with room
-            if load + cost <= room:
+            if load + cost <= room and (not max_files or len(volumes[i]) < max_files):
                 volumes[i].append(piece)
                 loads[i] += cost
                 break
