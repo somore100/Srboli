@@ -245,7 +245,7 @@ class MusicScreen(Screen):
                                   size_hint_x=None, width=dp(130), font_size=sp(13)))
         self._pl_name_input = TextInput(
             hint_text="Playlist name", multiline=False, font_size=sp(13))
-        save_btn = Button(text="Save Save", size_hint_x=None, width=dp(80),
+        save_btn = Button(text="Save", size_hint_x=None, width=dp(80),
                           font_size=sp(13))
         save_btn.bind(on_release=self._save_current_playlist)
         save_row.add_widget(self._pl_name_input)

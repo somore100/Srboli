@@ -113,7 +113,7 @@ class UnhelpfulCalcScreen(Screen):
 
         # ── copy & back ──
         bot = BoxLayout(size_hint_y=None, height=dp(42), spacing=8)
-        copy_btn = Button(text="Copy Copy", font_size=sp(13))
+        copy_btn = Button(text="Copy", font_size=sp(13))
         copy_btn.bind(on_release=lambda *a: Clipboard.copy(self.display.text))
         back_btn = Button(text="< Back", font_size=sp(13))
         back_btn.bind(on_release=self._go_back)

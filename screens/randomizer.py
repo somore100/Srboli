@@ -211,7 +211,7 @@ class UtilityToolsScreen(Screen):
                                 size_hint_y=None, height=dp(48))
         layout.add_widget(self.num_result)
 
-        copy_btn = Button(text="Copy Copy", size_hint_y=None, height=dp(38))
+        copy_btn = Button(text="Copy", size_hint_y=None, height=dp(38))
         copy_btn.bind(on_release=lambda *a: self._copy_popup(self.num_result.text))
         layout.add_widget(copy_btn)
 
@@ -327,7 +327,7 @@ class UtilityToolsScreen(Screen):
 
         # ── copy + wordlist import ──
         bot = BoxLayout(size_hint_y=None, height=dp(38), spacing=dp(6))
-        copy_btn = Button(text="Copy Copy", font_size=sp(13))
+        copy_btn = Button(text="Copy", font_size=sp(13))
         copy_btn.bind(on_release=lambda *a: self._copy_popup(self.pw_result.text))
         import_btn = Button(text="Import Wordlist .txt", font_size=sp(12))
         import_btn.bind(on_release=self._import_wordlist)
@@ -520,7 +520,7 @@ class UtilityToolsScreen(Screen):
                                  size_hint_y=None, height=dp(40))
         layout.add_widget(self.list_result)
 
-        copy_btn = Button(text="Copy Copy result", size_hint_y=None, height=dp(36))
+        copy_btn = Button(text="Copy result", size_hint_y=None, height=dp(36))
         copy_btn.bind(on_release=lambda *a: self._copy_popup(self.list_result.text))
         layout.add_widget(copy_btn)
 

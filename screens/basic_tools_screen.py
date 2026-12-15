@@ -7,6 +7,7 @@ import time
 import math
 
 from kivy.uix.screenmanager import Screen
+from kivy.uix.anchorlayout import AnchorLayout
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.gridlayout import GridLayout
 from kivy.uix.tabbedpanel import TabbedPanel, TabbedPanelItem
@@ -159,11 +160,11 @@ class BasicToolsScreen(Screen):
         ctrl = BoxLayout(size_hint_y=None, height=dp(48), spacing=8)
         self._sw_start_btn = Button(text="> Start", font_size=sp(16))
         self._sw_start_btn.bind(on_release=self._sw_toggle)
-        lap_btn   = Button(text="Lap Lap",   font_size=sp(16))
+        lap_btn   = Button(text="Lap",   font_size=sp(16))
         lap_btn.bind(on_release=self._sw_lap)
         reset_btn = Button(text="↺ Reset",  font_size=sp(16))
         reset_btn.bind(on_release=self._sw_reset)
-        copy_btn  = Button(text="Copy Copy",  font_size=sp(14),
+        copy_btn  = Button(text="Copy",  font_size=sp(14),
                            size_hint_x=None, width=dp(80))
         copy_btn.bind(on_release=lambda *a: Clipboard.copy(self._sw_lbl.text))
         for b in (self._sw_start_btn, lap_btn, reset_btn, copy_btn):
@@ -389,7 +390,18 @@ class BasicToolsScreen(Screen):
     # ════════════════════════════════════════════════════════════════════════
     def _calc_tab(self):
         tab = TabbedPanelItem(text=" Calc")
-        layout = BoxLayout(orientation="vertical", padding=8, spacing=6)
+        layout = BoxLayout(orientation="vertical", padding=8, spacing=6,
+                           size_hint=(None, None))
+        # a calculator is not meant to fill a big window: keep it phone-sized
+        # in the middle, with the numbers sized to the keys
+        holder = AnchorLayout(anchor_x="center", anchor_y="top")
+
+        def fit(w, size):
+            layout.width = min(size[0], dp(560))
+            layout.height = min(size[1], dp(800))
+            scale = layout.width / dp(360)
+            self._calc_disp.font_size = max(sp(34), min(sp(52), sp(34) * scale))
+        holder.bind(size=fit)
 
         # expression display
         self._calc_expr_lbl = Label(
@@ -447,7 +459,7 @@ class BasicToolsScreen(Screen):
             ("=", self._calc_equals,  (0.2, 0.65, 0.25, 1)),
         ]
         for text, cb, color in calc_btns:
-            kw = {"text": text, "font_size": 18}
+            kw = {"text": text, "font_size": sp(20)}
             if color:
                 kw["background_color"] = color
             b = Button(**kw)
@@ -455,12 +467,13 @@ class BasicToolsScreen(Screen):
             grid.add_widget(b)
         layout.add_widget(grid)
 
-        copy_btn = Button(text="Copy Copy result", size_hint_y=None,
+        copy_btn = Button(text="Copy result", size_hint_y=None,
                           height=dp(36), font_size=sp(13))
         copy_btn.bind(on_release=lambda *a: Clipboard.copy(self._calc_disp.text))
         layout.add_widget(copy_btn)
 
-        tab.add_widget(layout)
+        holder.add_widget(layout)
+        tab.add_widget(holder)
         return tab
 
     def _calc_digit(self, d):
