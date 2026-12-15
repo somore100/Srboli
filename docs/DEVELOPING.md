@@ -45,6 +45,17 @@ xvfb-run -a pytest               # everything, including the screen tests (Linux
 A screen can bring its own check: a `self_check(ctx)` function in its module
 (see `core/checks/`).
 
+Three kinds of check, because they answer different questions:
+
+- **Does the app work?** `core/checks/tools.py` - every tool doing real work
+  (`./tests.sh tools`, Settings > Run tests).
+- **Will it work on this device?** `core/checks/device.py` - memory, graphics, sound,
+  microphone, certificates, permissions (Settings > Check this device).
+- **Does it fit the window?** `core/checks/layout.py` + `tests/test_layout_sizes.py` -
+  every screen at phone, tablet and desktop sizes. Findings are warnings; the test
+  keeps `tests/layout_baseline.json` and fails only when a count goes up
+  (refresh it with `SRBOLI_LAYOUT_UPDATE=1 xvfb-run -a python3 tests/test_layout_sizes.py`).
+
 ## Building an executable
 
 Uses PyInstaller via the included `srboli.spec` (a one-folder build).

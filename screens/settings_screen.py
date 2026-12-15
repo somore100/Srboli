@@ -484,6 +484,7 @@ class SettingsScreen(Screen):
         action("Touch Test (are my taps arriving twice?)",
                self._open_touch_test, 42)
         action("Run tests (does every tool still work?)", self._run_checks, 42)
+        action("Check this device (will Srboli work here?)", self._run_device_check, 42)
         action("Overlay Sandbox (experimental floating tools)",
                self._open_overlay_sandbox, 42)
         self._adv_cb = check(
@@ -884,12 +885,31 @@ class SettingsScreen(Screen):
 
         threading.Thread(target=work, daemon=True).start()
 
-    def _show_checks(self, text):
+    def _run_device_check(self, *a):
+        """core/checks/device: memory, graphics, sound, microphone, network, certificates."""
+        import threading
+        from app_data import get_data_dir
+        from core.checks import device
+        if getattr(self, "_checking", False):
+            return
+        self._checking = True
+        self._status.text = "Checking this device..."
+        # screen and graphics must be read on this thread; only the network waits
+        results = device.run(get_data_dir(), online=False)
+
+        def work():
+            results.append(device.network())
+            text = device.report(results)
+            Clock.schedule_once(lambda dt: self._show_checks(text, "This device", None))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _show_checks(self, text, title="Test results", hide="PASS"):
         from kivy.core.clipboard import Clipboard
         self._checking, self._status.text = False, ""
         lines = text.strip().splitlines()
         # what went wrong or was skipped first; passes only as a number
-        shown = [l for l in lines if not l.startswith("PASS")]
+        shown = [l for l in lines if not (hide and l.startswith(hide))]
         box = BoxLayout(orientation="vertical", spacing=dp(6), padding=dp(6))
         box.add_widget(TextInput(text="\n".join(shown), readonly=True, font_size=sp(12)))
         row = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(6))
@@ -899,7 +919,7 @@ class SettingsScreen(Screen):
         row.add_widget(copy)
         row.add_widget(close)
         box.add_widget(row)
-        pop = Popup(title="Test results", content=box, size_hint=(0.94, 0.8))
+        pop = Popup(title=title, content=box, size_hint=(0.94, 0.8))
         close.bind(on_release=pop.dismiss)
         pop.open()
 

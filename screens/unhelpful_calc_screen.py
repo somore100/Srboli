@@ -3,6 +3,7 @@
 
 import random
 from kivy.uix.screenmanager import Screen
+from kivy.uix.anchorlayout import AnchorLayout
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.gridlayout import GridLayout
 from kivy.uix.button import Button
@@ -52,7 +53,11 @@ class UnhelpfulCalcScreen(Screen):
         self._anim_ev = None
         self._anim_frame = 0
 
-        root = BoxLayout(orientation="vertical", padding=10, spacing=8)
+        root = BoxLayout(orientation="vertical", padding=10, spacing=8, size_hint=(None, None))
+        # phone-sized in the middle of a big window, as in Clock & Calculator
+        holder = AnchorLayout(anchor_x="center", anchor_y="top")
+        holder.bind(size=lambda w, s: (setattr(root, "width", min(s[0], dp(560))),
+                                       setattr(root, "height", min(s[1], dp(800)))))
 
         root.add_widget(Label(
             text="[b]Unhelpful Calculator[/b]", markup=True,
@@ -121,7 +126,8 @@ class UnhelpfulCalcScreen(Screen):
         bot.add_widget(back_btn)
         root.add_widget(bot)
 
-        self.add_widget(root)
+        holder.add_widget(root)
+        self.add_widget(holder)
 
     # ── input handlers ────────────────────────────────────────────────────────
     def _press(self, key):
