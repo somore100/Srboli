@@ -850,21 +850,21 @@ class PrecisionCanvasScreen(Screen):
         bar = BoxLayout(size_hint_y=None, height=dp(34), spacing=dp(3))
         self.cursor_label = _label("x 0   y 0", 11, theme.MUTED, h=dp(34))
         self.cursor_label.size_hint_x = None
-        self.cursor_label.width = dp(130)
+        self.cursor_label.width = dp(104)
         self.hint_label = _label("", 11, theme.MUTED, h=dp(34))
         self.hint_label.shorten = True
         self.hint_label.shorten_from = "right"
         self.mode_sp = Spinner(text="Strict", values=list(MODES), font_size=sp(11),
-                               size_hint_x=None, width=dp(84))
+                               size_hint_x=None, width=dp(76))
         self.mode_sp.bind(text=lambda w, t: self._set_setting("mode", MODES[t]))
-        self.grid_btn = Button(text="Grid", font_size=sp(11), size_hint_x=None, width=dp(52))
+        self.grid_btn = Button(text="Grid", font_size=sp(11), size_hint_x=None, width=dp(46))
         self.grid_btn.bind(on_release=lambda *a: self._set_setting("grid", not self.doc.settings["grid"]))
-        self.snap_btn = Button(text="Snap", font_size=sp(11), size_hint_x=None, width=dp(52))
+        self.snap_btn = Button(text="Snap", font_size=sp(11), size_hint_x=None, width=dp(46))
         self.snap_btn.bind(on_release=lambda *a: self._set_setting(
             "snap_grid", not self.doc.settings["snap_grid"]))
         self.zoom_status = _label("", 11, theme.MUTED, h=dp(34))
         self.zoom_status.size_hint_x = None
-        self.zoom_status.width = dp(60)
+        self.zoom_status.width = dp(52)
         for w in (self.cursor_label, self.hint_label, self.zoom_status, self.mode_sp,
                   self.grid_btn, self.snap_btn):
             bar.add_widget(w)

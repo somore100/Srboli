@@ -289,43 +289,43 @@ class ShapeGeneratorScreen(Screen):
 
         root = BoxLayout(orientation="vertical", padding=6, spacing=5)
 
-        # ── controls ──────────────────────────────────────────────────────
+        # ── controls: two rows, so a phone's width is enough ────────────────
         ctrl = BoxLayout(size_hint_y=None, height=dp(40), spacing=5)
         ctrl.add_widget(Label(text="Style(s):", size_hint_x=None,
                               width=dp(58), font_size=sp(13)))
 
-        # style checkboxes
+        # style checkboxes (the names share what is left of the row)
         self._style_cbs = {}
-        for s in STYLES:
-            cb = CheckBox(active=(s == "geometric"),
+        for s_ in STYLES:
+            cb = CheckBox(active=(s_ == "geometric"),
                           size_hint_x=None, size=(dp(22), dp(22)))
             ctrl.add_widget(cb)
-            ctrl.add_widget(Label(text=s.capitalize(), size_hint_x=None,
-                                  width=dp(78), font_size=sp(12)))
-            self._style_cbs[s] = cb
+            ctrl.add_widget(Label(text=s_.capitalize(), font_size=sp(12)))
+            self._style_cbs[s_] = cb
+        root.add_widget(ctrl)
 
-        ctrl.add_widget(Label(text="Cmplx:", size_hint_x=None,
-                              width=dp(50), font_size=sp(12)))
-        self._complexity = Slider(min=0.1, max=1.0, value=0.5,
-                                  size_hint_x=None, width=dp(110))
-        ctrl.add_widget(self._complexity)
+        ctrl2 = BoxLayout(size_hint_y=None, height=dp(40), spacing=5)
+        ctrl2.add_widget(Label(text="Cmplx:", size_hint_x=None,
+                               width=dp(50), font_size=sp(12)))
+        self._complexity = Slider(min=0.1, max=1.0, value=0.5)
+        ctrl2.add_widget(self._complexity)
 
         self._seed_input = TextInput(hint_text="Seed", multiline=False,
                                      input_filter="int", size_hint_x=None,
-                                     width=dp(90), font_size=sp(12))
-        ctrl.add_widget(self._seed_input)
+                                     width=dp(80), font_size=sp(12))
+        ctrl2.add_widget(self._seed_input)
 
-        gen_btn = Button(text=" Generate", size_hint_x=None, width=dp(110),
+        gen_btn = Button(text="Generate", size_hint_x=None, width=dp(100),
                          font_size=sp(14))
         gen_btn.bind(on_release=self._generate)
-        ctrl.add_widget(gen_btn)
-        root.add_widget(ctrl)
+        ctrl2.add_widget(gen_btn)
+        root.add_widget(ctrl2)
 
         # ── canvas ──────────────────────────────────────────────────────────
         self._canvas_w = ShapeCanvas()
         root.add_widget(self._canvas_w)
 
-        # ── bottom ──────────────────────────────────────────────────────────
+        # ── bottom: history and saving, then the seed and Back ───────────────
         bot = BoxLayout(size_hint_y=None, height=dp(44), spacing=5)
         prev_btn = Button(text="<", size_hint_x=None, width=dp(44))
         prev_btn.bind(on_release=self._hist_back)
@@ -333,17 +333,21 @@ class ShapeGeneratorScreen(Screen):
                                font_size=sp(12))
         next_btn = Button(text=">", size_hint_x=None, width=dp(44))
         next_btn.bind(on_release=self._hist_fwd)
-        png_btn = Button(text="Save PNG", size_hint_x=None, width=dp(80))
+        png_btn = Button(text="Save PNG")
         png_btn.bind(on_release=self._save_png)
-        svg_btn = Button(text="Save SVG", size_hint_x=None, width=dp(80))
+        svg_btn = Button(text="Save SVG")
         svg_btn.bind(on_release=self._save_svg)
+        for w in (prev_btn, self._hist_lbl, next_btn, png_btn, svg_btn):
+            bot.add_widget(w)
+        root.add_widget(bot)
+
+        bot2 = BoxLayout(size_hint_y=None, height=dp(44), spacing=5)
         self._seed_lbl = Label(text="Seed: —", font_size=sp(11))
         back_btn = Button(text="< Back", size_hint_x=None, width=dp(90))
         back_btn.bind(on_release=self._go_back)
-        for w in (prev_btn, self._hist_lbl, next_btn,
-                  png_btn, svg_btn, self._seed_lbl, back_btn):
-            bot.add_widget(w)
-        root.add_widget(bot)
+        bot2.add_widget(self._seed_lbl)
+        bot2.add_widget(back_btn)
+        root.add_widget(bot2)
         self.add_widget(root)
 
         Clock.schedule_once(lambda dt: self._generate(), 0.4)

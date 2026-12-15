@@ -105,6 +105,33 @@ def custom_preset(hexes):
 def set_custom(hexes):
     PRESETS["custom"] = custom_preset(hexes)
 
+def fit_text(button, floor=9):
+    """Shrink a button's text (down to `floor` sp) when it is wider than the button, so
+    a label never runs past the edge on a narrow phone. Buttons that wrap, shorten or
+    hold other widgets are left alone."""
+    if getattr(button, "_fitting", False) or button.children:
+        return
+    text = getattr(button, "text", "")
+    if not isinstance(text, str) or not text or button.width < 20:
+        return
+    if getattr(button, "shorten", False) or getattr(button, "text_size", (None, None))[0]:
+        return
+    button._fitting = True
+    try:
+        base = getattr(button, "_base_font", None)
+        if base is None or getattr(button, "_font_set", None) != button.font_size:
+            base = button._base_font = button.font_size      # the size the screen asked for
+        button.font_size = base
+        button.texture_update()
+        room = button.width - 2 * (button.padding_x if hasattr(button, "padding_x") else dp(4)) - dp(4)
+        wide = button.texture_size[0]
+        if wide > room > 0:
+            button.font_size = max(sp(floor), base * room / wide * 0.97)
+        button._font_set = button.font_size
+    finally:
+        button._fitting = False
+
+
 # Rounded buttons: a white rounded-rectangle picture, tinted by each button's
 # background_color (so screens that pass their own colour stay rounded).
 ROUND_PNG = os.path.join(os.path.dirname(os.path.dirname(
@@ -177,6 +204,8 @@ KV = """
     color: T.TEXT
 
 <Button>:
+    on_size: T.fit_text(self)
+    on_text: T.fit_text(self)
     background_normal: T.BTN_IMG
     background_down: T.BTN_IMG
     background_disabled_normal: T.BTN_IMG

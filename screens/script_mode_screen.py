@@ -59,7 +59,7 @@ class ScriptModeScreen(Screen):
             text="Enter (blank line)",
             values=("Enter (blank line)", "Lines", "Characters",
                     "Sentences", "Paragraphs"),
-            size_hint_x=None, width=dp(170), font_size=sp(12))
+            font_size=sp(12))
         # See main.py's Window.softinput_mode comment: if the text input
         # above still has focus (and the keyboard is up), the very tap
         # that opens this dropdown can double as the tap that closes it.

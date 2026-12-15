@@ -72,6 +72,8 @@ def scan(sizes=SIZES, routes=None, log=None):
     from kivy.uix.screenmanager import NoTransition, ScreenManager
     from screens.registry import SCREENS
     EventLoop.ensure_window()
+    from core import theme
+    theme.install()                     # the real look: its rules change button sizes
     manager = ScreenManager(transition=NoTransition())
     Window.add_widget(manager)
     built, out = {}, {}
@@ -88,7 +90,7 @@ def scan(sizes=SIZES, routes=None, log=None):
                         built[route] = getattr(importlib.import_module(module), cls)(name=route)
                         manager.add_widget(built[route])
                     manager.current = route
-                    for _ in range(6):
+                    for _ in range(12):
                         Clock.tick()
                     found = inspect(built[route], size)
                 except Exception as e:

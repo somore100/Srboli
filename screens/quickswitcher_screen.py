@@ -329,11 +329,14 @@ class QuickSwitcherScreen(Screen):
         hdr.add_widget(self._enable_btn)
         root.add_widget(hdr)
 
-        root.add_widget(Label(
+        intro = Label(
             text="Assign keyboard shortcuts to jump to a screen or launch "
-                 "an external app/script.\n"
+                 "an external app/script. "
                  "Shortcuts work from any screen when Quick Switcher is enabled.",
-            size_hint_y=None, height=dp(36), font_size=sp(11), halign="left"))
+            size_hint_y=None, height=dp(48), font_size=sp(11), halign="left",
+            valign="middle")
+        intro.bind(size=lambda w, v: setattr(w, "text_size", v))    # wrap, don't run off
+        root.add_widget(intro)
 
         # ── target type ───────────────────────────────────────────────────
         self._target_type = "screen"
@@ -364,6 +367,8 @@ class QuickSwitcherScreen(Screen):
                                size_hint_x=None, width=dp(72), font_size=sp(12))
         add_box.add_widget(self._key_sp)
 
+        root.add_widget(add_box)
+        add_box = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(5))   # second row
         add_box.add_widget(Label(text="->", size_hint_x=None,
                                  width=dp(22), font_size=sp(14)))
 
@@ -416,17 +421,17 @@ class QuickSwitcherScreen(Screen):
 
         # ── special: log out / go home bind ──────────────────────────────
         logout_box = BoxLayout(size_hint_y=None, height=dp(38), spacing=dp(5))
-        logout_box.add_widget(Label(text="Log out / Home bind:",
-                                    size_hint_x=None, width=dp(150),
+        logout_box.add_widget(Label(text="Log out bind:",
+                                    size_hint_x=None, width=dp(86),
                                     font_size=sp(12)))
         self._logout_mod = Spinner(text="ctrl", values=MODIFIERS,
-                                   size_hint_x=None, width=dp(100),
+                                   size_hint_x=None, width=dp(80),
                                    font_size=sp(12))
         logout_box.add_widget(self._logout_mod)
         logout_box.add_widget(Label(text="+", size_hint_x=None,
                                     width=dp(12), font_size=sp(14)))
         self._logout_key = Spinner(text="q", values=ALL_KEYS,
-                                   size_hint_x=None, width=dp(66),
+                                   size_hint_x=None, width=dp(58),
                                    font_size=sp(12))
         logout_box.add_widget(self._logout_key)
         set_lo = Button(text="Set", size_hint_x=None, width=dp(54),
