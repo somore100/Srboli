@@ -107,9 +107,15 @@ if os.environ.get("DISPLAY"):
 
     scr = SpeechScreen()
     Clock.tick()                    # an undrawn text box takes no typing
+    scr.punct_on = False
     scr.add_text("hello")
     scr.add_text("world")
     assert scr.input.text == "hello world"
+    scr.clear()
+    scr.punct_on = True
+    scr.add_text("hello there")
+    scr.add_text("how are you")
+    assert scr.input.text == "Hello there. How are you?", scr.input.text
 
     class Run:
         def stop(self):

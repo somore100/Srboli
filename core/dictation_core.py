@@ -429,6 +429,8 @@ class _AndroidRecognizer:
         intent.putExtra(Recognizer.EXTRA_LANGUAGE_MODEL,
                         Recognizer.LANGUAGE_MODEL_FREE_FORM)
         intent.putExtra(Recognizer.EXTRA_PARTIAL_RESULTS, True)
+        # Android 13+: the recogniser adds commas, full stops and capitals
+        intent.putExtra("android.speech.extra.ENABLE_FORMATTING", "quality")
         intent.putExtra(Recognizer.EXTRA_CALLING_PACKAGE, activity.getPackageName())
         self._listener = Listener()         # kept, or Java calls a freed object
         self._speech = None

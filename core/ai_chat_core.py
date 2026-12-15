@@ -40,6 +40,44 @@ def save_state(keep, messages, profile):
         return False
 
 
+ATTACH_ROOM = ai_core.MAX_TEXT - 1500       # what files may use of one request
+
+
+def read_attachment(path, room=ATTACH_ROOM):
+    """(name, text) of a text file, cut to `room` characters. Raises ValueError with
+    something to show the user when it isn't text."""
+    import os
+    try:
+        with open(path, "rb") as f:
+            data = f.read(room * 4 + 1)
+    except OSError as e:
+        raise ValueError(f"Couldn't read that file: {e}")
+    if b"\x00" in data[:4000]:
+        raise ValueError("That is not a text file. Text, code, CSV and similar files work; "
+                         "pictures and PDFs can't be sent yet.")
+    text = data.decode("utf-8", errors="replace")
+    if len(text) > room:
+        text = text[:room] + "\n[... the rest of the file was left out ...]"
+    return os.path.basename(path), text
+
+
+def with_files(text, files):
+    """The message the AI receives: the question, then each file in a block."""
+    parts = [text]
+    for name, body in files:
+        parts.append(f"File: {name}\n```\n{body}\n```")
+    return "\n\n".join(parts)
+
+
+def shown(message):
+    """What the chat window shows for a message (not the file contents)."""
+    names = message.get("files")
+    if not names:
+        return message["content"]
+    return message.get("text", "") + ("\n" if message.get("text") else "") + \
+        "Attached: " + ", ".join(names)
+
+
 def window(messages, limit=ai_core.MAX_TEXT):
     """The newest user/assistant messages that fit in `limit` characters (the last
     one is always kept), error notes left out, starting on a user turn."""
@@ -63,13 +101,18 @@ class Chat:
     def clear(self):
         self.messages = []
 
-    def ask(self, text, profile=None, cfg=None, system=SYSTEM):
+    def ask(self, text, profile=None, cfg=None, system=SYSTEM, files=()):
         """Add the user's message, ask the AI, add and return its answer. On a
         failure the question stays, an 'error' note is added, and AIError is raised."""
         text = (text or "").strip()
-        if not text:
+        if not text and not files:
             raise ai_core.AIError("Type a message first.")
-        self.messages.append({"role": "user", "content": text})
+        content = with_files(text or "Please look at the attached file.", files)
+        msg = {"role": "user", "content": content}
+        if files:
+            msg["text"], msg["files"] = text, [name for name, _ in files]
+        self.messages.append(msg)
+        text = content
         try:
             if len(text) > ai_core.MAX_TEXT:
                 raise ai_core.AIError(f"That message is too long ({len(text)} characters; "
@@ -87,7 +130,8 @@ class Chat:
         while self.messages and self.messages[-1]["role"] == "error":
             self.messages.pop()
         if self.messages and self.messages[-1]["role"] == "user":
-            return self.messages.pop()["content"]
+            last = self.messages.pop()
+            return last.get("text", last["content"]) if last.get("files") else last["content"]
         return ""
 
     def as_text(self):

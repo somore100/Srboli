@@ -233,7 +233,8 @@ class SettingsScreen(Screen):
         # the settings are taller than the screen, and the screen list used to
         # be squeezed to nothing. The list keeps its own fixed-height scroll.
         scroll = ScrollView(do_scroll_x=False)
-        content = BoxLayout(orientation="vertical", spacing=8, size_hint_y=None)
+        content = BoxLayout(orientation="vertical", spacing=8, size_hint_y=None,
+                            padding=(0, 0, dp(10), 0))   # clear of the scroll bar
         content.bind(minimum_height=content.setter("height"))
         scroll.add_widget(content)
         root.add_widget(scroll)
@@ -296,26 +297,31 @@ class SettingsScreen(Screen):
             content.add_widget(b)
             return b
 
+        top_perm = Button(text="Set up permissions (storage, microphone, floating tools)...",
+                          size_hint_y=None, height=0, opacity=0, disabled=True,
+                          font_size=sp(13))
+        content.add_widget(top_perm)
+
         # ══ Appearance ═══════════════════════════════════════════════════
         head("Appearance", "Changes here apply after you restart Srboli.")
         self._theme_btns = {}
         choice("Theme", [(k, p["label"]) for k, p in _theme.PRESETS.items()],
                self._set_theme, self._theme_btns, None)
-        content.add_widget(wrapped("Custom colours (#rrggbb)", 13))
+        content.add_widget(wrapped("Custom colours (tap one to choose)", 13))
         self._custom_in, self._custom_sw = {}, {}
         saved = self._cfg.get("custom_colors") or {}
         base = _theme.PRESETS["custom"]
         for key, label in _theme.CUSTOM_FIELDS:
             row = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(6))
             row.add_widget(wrapped(label, 12))
-            ti = TextInput(text=saved.get(key) or _theme.to_hex(base[key]), multiline=False,
-                           font_size=sp(13), size_hint_x=None, width=dp(110))
-            sw = Widget(size_hint_x=None, width=dp(40))
-            self._custom_in[key], self._custom_sw[key] = ti, sw
-            sw.bind(pos=self._swatch_move, size=self._swatch_move)
+            # a coloured button showing its code: tap it to choose a colour
+            ti = Button(text=saved.get(key) or _theme.to_hex(base[key]), font_size=sp(13),
+                        size_hint_x=None, width=dp(150), background_normal="",
+                        background_down="")
+            self._custom_in[key] = ti
             ti.bind(text=lambda *_a: self._custom_preview())
+            ti.bind(on_release=lambda b, k=key, lab=label: self._pick_colour(k, lab))
             row.add_widget(ti)
-            row.add_widget(sw)
             content.add_widget(row)
         self._custom_msg = wrapped("", 11, _theme.MUTED)
         content.add_widget(self._custom_msg)
@@ -396,12 +402,14 @@ class SettingsScreen(Screen):
         head("Your data and permissions")
         from screens.data_location import DataLocation
         content.add_widget(DataLocation())
-        from core.android_storage import ON_ANDROID
+        from screens import permissions_block
         self._perm_block = None
-        if ON_ANDROID:
-            from screens.permissions_block import PermissionsBlock
-            self._perm_block = PermissionsBlock()
+        if permissions_block.available():
+            self._perm_block = permissions_block.PermissionsBlock()
             content.add_widget(self._perm_block)
+            self._scroll = scroll
+            top_perm.bind(on_release=lambda *a: scroll.scroll_to(self._perm_block))
+            top_perm.height, top_perm.opacity, top_perm.disabled = dp(42), 1, False
 
         # ══ AI ═══════════════════════════════════════════════════════════
         head("AI (optional)", "Off by default. Nothing is sent anywhere until you turn it on.")
@@ -655,8 +663,10 @@ class SettingsScreen(Screen):
         """Colour swatches next to the fields, and a warning for unreadable text."""
         from core import theme as _theme
         cols = {k: _theme.parse_hex(ti.text) for k, ti in self._custom_in.items()}
-        for sw in self._custom_sw.values():
-            self._swatch_move(sw)
+        for k, b in self._custom_in.items():
+            c = cols[k]
+            b.background_color = c or (0.5, 0.1, 0.1, 1)
+            b.color = (0, 0, 0, 1) if c and _theme._lum(c) > 0.4 else (1, 1, 1, 1)
         bad = [lab for k, lab in _theme.CUSTOM_FIELDS if cols[k] is None]
         if bad:
             self._custom_msg.text = "Not a colour: " + ", ".join(bad) + " (use #rrggbb)."
@@ -667,15 +677,10 @@ class SettingsScreen(Screen):
         else:
             self._custom_msg.text = "Looks fine. Saved colours apply after you restart Srboli."
 
-    def _swatch_move(self, sw, *a):
-        from core import theme as _theme
-        from kivy.graphics import Color, Rectangle
-        key = next((k for k, w in self._custom_sw.items() if w is sw), None)
-        c = _theme.parse_hex(self._custom_in[key].text) if key else None
-        sw.canvas.clear()
-        with sw.canvas:
-            Color(*(c or (0.5, 0.1, 0.1, 1)))
-            Rectangle(pos=sw.pos, size=sw.size)
+    def _pick_colour(self, key, label):
+        from screens.color_picker import pick_color
+        pick_color(label, self._custom_in[key].text,
+                   lambda hx: setattr(self._custom_in[key], "text", hx))
 
     def _use_custom(self):
         from core import theme as _theme

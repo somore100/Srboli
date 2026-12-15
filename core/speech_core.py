@@ -71,6 +71,56 @@ def command(kind, text, rate):
     raise SpeechError(f"Unknown voice engine: {kind}")
 
 
+def render_command(kind, text, rate, path, which=shutil.which):
+    """(argv, stdin text, environment) that write `text` to the WAV file `path`."""
+    rate = clamp_rate(rate)
+    if kind == "spd-say":
+        kind = "espeak-ng" if which("espeak-ng") else ("espeak" if which("espeak") else "")
+        if not kind:
+            raise SpeechError("Saving speech needs espeak-ng (for example: sudo dnf "
+                              "install espeak-ng) or the Kokoro voice.")
+    if kind in ("espeak-ng", "espeak"):
+        return [kind, "-s", str(round(175 * rate)), "-w", path, "--stdin"], text, None
+    if kind == "say":
+        return ["say", "-r", str(round(175 * rate)), "-o", path,
+                "--data-format=LEI16@22050", "-f", "-"], text, None
+    if kind == "sapi":
+        script = (
+            "[Console]::InputEncoding = [Text.Encoding]::UTF8; "
+            "Add-Type -AssemblyName System.Speech; "
+            "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+            f"$s.Rate = {max(-10, min(10, round((rate - 1) * 10)))}; "
+            "$s.SetOutputToWaveFile($env:SRBOLI_WAV); "
+            "$s.Speak([Console]::In.ReadToEnd()); $s.Dispose()")
+        return (["powershell", "-NoProfile", "-NonInteractive", "-Command", script], text,
+                {**os.environ, "SRBOLI_WAV": path})
+    raise SpeechError(f"Unknown voice engine: {kind}")
+
+
+def join_wavs(paths, out):
+    """The WAV files one after another in `out` (all made by one voice)."""
+    import wave
+    with wave.open(out, "wb") as dest:
+        for i, p in enumerate(paths):
+            with wave.open(p, "rb") as src:
+                if i == 0:
+                    dest.setparams(src.getparams())
+                dest.writeframes(src.readframes(src.getnframes()))
+
+
+def to_mp3(wav, mp3, which=shutil.which, run=subprocess.run):
+    """True when ffmpeg made the smaller .mp3."""
+    if not which("ffmpeg"):
+        return False
+    try:
+        done = run(["ffmpeg", "-y", "-v", "error", "-i", wav, "-codec:a", "libmp3lame",
+                    "-q:a", "4", mp3], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                   stdin=subprocess.DEVNULL, timeout=600)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return done.returncode == 0 and os.path.isfile(mp3)
+
+
 def desktop_kind(system=None, which=shutil.which):
     system = system or platform.system()
     if system == "Windows":
@@ -99,6 +149,21 @@ class CommandEngine:
         proc.communicate(data.encode("utf-8") if data else None)
         if proc.returncode and not cancelled():
             raise SpeechError(f"{argv[0]} failed (exit {proc.returncode}).")
+
+    def render(self, text, rate, path, cancelled):
+        """Speech to a WAV file with the same program (spd-say cannot, so
+        espeak-ng does it)."""
+        argv, data, env = render_command(self.kind, text, rate, path)
+        with self._lock:
+            if cancelled():
+                return
+            self._proc = proc = self._popen(
+                argv, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, env=env,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        proc.communicate(data.encode("utf-8"))
+        if (proc.returncode or not os.path.isfile(path)) and not cancelled():
+            raise SpeechError(f"{argv[0]} could not make a sound file.")
 
     def stop(self):
         with self._lock:
@@ -135,11 +200,73 @@ class AndroidEngine:
         TextToSpeech = autoclass("android.speech.tts.TextToSpeech")
         activity = autoclass("org.kivy.android.PythonActivity").mActivity
         self._tts = TextToSpeech(activity, self._listener)
+        self._voices = {}
+        self._wanted = saved_android_voice()
 
-    def say(self, text, rate, cancelled):
+    export_chunk = 900
+
+    def _start(self):
         if not self._ready.wait(10) or self._status[0] != 0:
             raise SpeechError("Android's voice engine did not start. Check "
                               "Settings > Text-to-speech output.")
+
+    def voices(self):
+        """[(label, name)] of the phone's voices in the phone's language and English."""
+        from jnius import autoclass
+        self._start()
+        mine = str(autoclass("java.util.Locale").getDefault().getLanguage())
+        found, listing = [], self._tts.getVoices()
+        it = listing.iterator() if listing is not None else None
+        while it is not None and it.hasNext():
+            v = it.next()
+            language = str(v.getLocale().getLanguage())
+            if language in (mine, "en"):
+                name = str(v.getName())
+                self._voices[name] = v
+                found.append((name, str(v.getLocale().getDisplayName()),
+                              bool(v.isNetworkConnectionRequired())))
+        return voice_labels(found)
+
+    def set_voice(self, name, remember=True):
+        self._wanted = name
+        voice = self._voices.get(name)
+        if voice is not None:
+            self._tts.setVoice(voice)
+        if remember:
+            save_android_voice(name)
+
+    def _use_wanted(self):
+        wanted, known = getattr(self, "_wanted", ""), getattr(self, "_voices", {})
+        if wanted and not known:
+            self.voices()
+        if wanted and wanted in known:
+            self._tts.setVoice(self._voices[wanted])
+
+    def render(self, text, rate, path, cancelled):
+        """Speech to a WAV file (written by the phone's engine; its header is
+        only filled in once it has finished)."""
+        self._start()
+        self._use_wanted()
+        self._tts.setSpeechRate(clamp_rate(rate))
+        if os.path.exists(path):
+            os.remove(path)
+        if self._tts.synthesizeToFile(text, None, path) != 0:
+            raise SpeechError("Android could not make that sound file.")
+        deadline = time.monotonic() + 30 + len(text) / 8
+        while time.monotonic() < deadline and not cancelled():
+            try:
+                with open(path, "rb") as f:
+                    if f.read(4) == b"RIFF" and os.path.getsize(path) > 44:
+                        return
+            except OSError:
+                pass
+            time.sleep(0.2)
+        if not cancelled():
+            raise SpeechError("The phone's voice did not finish the sound file.")
+
+    def say(self, text, rate, cancelled):
+        self._start()
+        self._use_wanted()
         if cancelled():
             return
         self._tts.setSpeechRate(clamp_rate(rate))
@@ -163,6 +290,38 @@ class AndroidEngine:
     def thread_done(self):
         from jnius import detach
         detach()
+
+
+def android_voice_file():
+    import app_data
+    return os.path.join(app_data.get_data_dir(), "speech", "android_voice.txt")
+
+
+def saved_android_voice():
+    try:
+        with open(android_voice_file(), encoding="utf-8") as f:
+            return f.read().strip()
+    except Exception:
+        return ""
+
+
+def save_android_voice(name):
+    path = android_voice_file()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(name)
+
+
+def voice_labels(found):
+    """[(label, name)] from [(name, language name, needs internet)]: "English (United
+    States) voice 2 (iol)", the code being what tells voices of one engine apart."""
+    counts, out = {}, []
+    for name, language, online in sorted(found):
+        counts[language] = n = counts.get(language, 0) + 1
+        code = name.split("-x-")[1].split("-")[0] if "-x-" in name else ""
+        label = f"{language} voice {n}" + (f" ({code})" if code else "")
+        out.append((label + (" - needs internet" if online else ""), name))
+    return out
 
 
 def default_engine():
@@ -216,6 +375,54 @@ class Speaker:
                 getattr(engine, "thread_done", lambda: None)()
             if on_done and not cancelled():
                 on_done(error)
+
+        self.thread = threading.Thread(target=work, daemon=True)
+        self.thread.start()
+
+    def export(self, text, rate, out_path, on_piece=None, on_done=None):
+        """Save the speech as a sound file: .mp3 when out_path ends so and ffmpeg is
+        there, else .wav (the actual path is passed to on_done(error, path))."""
+        if not chunks(text):
+            raise SpeechError("There is no text to save.")
+        self.stop()
+        if self._engine is None:
+            self._engine = self._factory()
+        engine, run_id = self._engine, self._run_id
+        if not hasattr(engine, "render"):
+            raise SpeechError("This voice can't save sound files.")
+        parts = chunks(text, getattr(engine, "export_chunk", getattr(engine, "chunk", CHUNK)))
+
+        def cancelled():
+            return run_id != self._run_id
+
+        def work():
+            import tempfile
+            error, final = None, out_path
+            try:
+                with tempfile.TemporaryDirectory(prefix="srboli-export-") as tmp:
+                    made = []
+                    for n, part in enumerate(parts, 1):
+                        if cancelled():
+                            return
+                        if on_piece:
+                            on_piece(n, len(parts))
+                        made.append(os.path.join(tmp, f"{n}.wav"))
+                        engine.render(part, rate, made[-1], cancelled)
+                    if cancelled():
+                        return
+                    wav = os.path.join(tmp, "all.wav")
+                    join_wavs(made, wav)
+                    if out_path.endswith(".mp3") and to_mp3(wav, out_path):
+                        pass
+                    else:
+                        final = os.path.splitext(out_path)[0] + ".wav"
+                        shutil.copyfile(wav, final)
+            except Exception as e:
+                error = str(e)
+            finally:
+                getattr(engine, "thread_done", lambda: None)()
+            if on_done and not cancelled():
+                on_done(error, final)
 
         self.thread = threading.Thread(target=work, daemon=True)
         self.thread.start()

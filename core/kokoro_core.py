@@ -178,6 +178,12 @@ class KokoroEngine:
         argv = synth_command(self.data_dir, text, self.voice, rate, path)
         return path if self._run(argv, cancelled) else None
 
+    def render(self, text, rate, path, cancelled):
+        """Speech to a WAV file."""
+        self._run(synth_command(self.data_dir, text, self.voice, rate, path), cancelled)
+        if not os.path.isfile(path) and not cancelled():
+            raise SpeechError("The voice program made no sound file.")
+
     def prefetch(self, current, upcoming, rate, cancelled):
         """Note what comes next; say() starts making it before it plays."""
         self._upcoming = (upcoming, rate, cancelled)

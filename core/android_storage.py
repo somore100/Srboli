@@ -149,3 +149,23 @@ def has_notification_permission():
         return ctx.checkSelfPermission("android.permission.POST_NOTIFICATIONS") == 0
     except Exception:
         return False
+
+
+def has_microphone():
+    if not ON_ANDROID:
+        return True
+    try:
+        from android.permissions import Permission, check_permission
+        return bool(check_permission(Permission.RECORD_AUDIO))
+    except Exception:
+        return False
+
+
+def request_microphone():
+    if not ON_ANDROID:
+        return
+    try:
+        from android.permissions import Permission, request_permissions
+        request_permissions([Permission.RECORD_AUDIO])
+    except Exception as exc:
+        print(f"!! request_microphone failed: {exc}")

@@ -30,26 +30,25 @@ FOLDER = "macros"
 LONG_PRESS_MS = 400
 PERMISSIONS_HELP = (
     "[b]Why this matters[/b]\n"
-    "This sandbox needs no permission. The real floating bubble, the macro tool and the screen "
-    "recorder will need Android's \"Display over other apps\", and the macro tool also needs "
-    "Accessibility (that is what lets it tap and drag for you).\n\n"
+    "This sandbox needs no permission. The real floating button and the macro tool need one "
+    "switch: [b]Accessibility > Srboli floating tools[/b] (that is what lets it appear over "
+    "other apps and tap and swipe for you). It does not read your screen.\n\n"
     "[b]If Android says the setting is restricted[/b] (apps installed from a file, not a store):\n"
-    "1. Try to switch the permission on once, so Android notes the attempt.\n"
-    "2. Open Settings > Apps > Srboli.\n"
-    "3. Tap the three dots (top right) and choose [b]Allow restricted settings[/b].\n"
-    "4. Confirm with your fingerprint or PIN, then go back and switch the permission on.\n\n"
-    "[b]Display over other apps:[/b] Settings > Apps > Srboli > Display over other apps "
-    "(sometimes under Special access).\n"
-    "[b]Accessibility:[/b] Settings > Accessibility > Installed apps > Srboli.\n\n"
-    "Menus differ a little between phone brands. You can switch either permission off again "
-    "at any time in the same place.")
+    "1. Press [b]Use it for real[/b], then [b]Open in Settings[/b], and try to switch it on "
+    "once. Android blocks it and notes the attempt.\n"
+    "2. Press [b]App info[/b] (or Settings > Apps > Srboli).\n"
+    "3. Tap the [b]three dots at the top right of that page[/b], above the app's name. They "
+    "only appear after the blocked attempt. Choose [b]Allow restricted settings[/b].\n"
+    "4. Confirm with your fingerprint or PIN, then switch it on again.\n\n"
+    "On Samsung phones the three dots are on the Srboli page itself, not in the list of "
+    "all apps. Menus differ a little between brands. You can switch it off again at any time.")
 REAL_STEPS = (
     "Android needs one switch from you; no app may turn it on itself.\n\n"
     "1. Press Open in Settings, tap Srboli floating tools (often under "
     "Installed apps) and switch it on.\n\n"
     "If Android says the setting is restricted (apps installed from a file): "
-    "open app info, tap the three dots, choose Allow restricted settings, then "
-    "do step 1 again.\n\n"
+    "press App info, tap the three dots at the top right (they appear only after "
+    "that blocked attempt), choose Allow restricted settings, then do step 1 again.\n\n"
     "It can only tap and swipe for you. It does not read your screen.")
 BLUE = (0.25, 0.55, 1.0)
 GREEN = (0.2, 0.8, 0.4)
@@ -1158,7 +1157,7 @@ class OverlaySandboxScreen(Screen):
             refresh()
 
         button("1. Open in Settings", real.open_accessibility_settings)
-        button("If it says \"restricted\": open app info", real.open_app_info)
+        button("App info (for \"restricted\")", real.open_app_info)
         button("2. Show the floating button", show)
         button("Hide it", real.hide)
         button("Close", pop.dismiss, needs_phone=False)

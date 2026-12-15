@@ -24,6 +24,8 @@ from core import dictation_core as dictation
 from core import kokoro_core as kokoro
 from core import speech_core as core
 from core import theme
+from core.punctuate import punctuate
+from core.jsonio import read_json, write_json_atomic
 from core import voice_prefs
 from core.voice_prefs import KOKORO, SYSTEM as SYSTEM_VOICE
 from screens.scaffold import ToolScreen
@@ -43,7 +45,14 @@ class SpeechScreen(ToolScreen):
 
     def __init__(self, **kw):
         super().__init__(**kw)
-        self.speaker = core.Speaker()
+        self.android = None
+        if dictation.is_android():
+            try:
+                self.android = core.AndroidEngine()
+            except Exception as e:
+                print(f"Srboli speech: phone voice engine: {e}")
+        self.speaker = core.Speaker((lambda: self.android) if self.android else
+                                    core.default_engine)
         self.listening = None       # the running Dictation
         self._sample = None         # a voice sample being played
         self.discarded = set()      # runs whose late words are not wanted
@@ -71,14 +80,26 @@ class SpeechScreen(ToolScreen):
             self.voice.bind(text=lambda w, v: self._voice_picked(v))
             self.body.add_widget(self.voice)
 
+        if self.android:
+            self.phone_voice = Spinner(text="Phone voice: loading...", values=[],
+                                       size_hint_y=None, height=dp(40), font_size=sp(13))
+            self.body.add_widget(self.phone_voice)
+            threading.Thread(target=self._load_phone_voices, daemon=True).start()
+
         self.body.add_widget(_row(("Read aloud", self.play), ("Stop", self.stop)))
         rec = _row(("Dictate", self.dictate),
                    ("Transcribe a recording", self.open_audio))
         self.dictate_btn = rec.children[1]
         self.body.add_widget(rec)
+        self.punct_on = bool((read_json(self._prefs_path(), {}) or {}).get("punctuate", True))
+        punct = _row(("", self.toggle_punctuation))
+        self.punct_btn = punct.children[0]
+        self._show_punct()
+        self.body.add_widget(punct)
         self.body.add_widget(_row(("Open file", self.open_file), ("Paste", self.paste),
-                                  ("Copy", self.copy), ("Save", self.save),
-                                  ("Clear", self.clear)))
+                                  ("Copy", self.copy), ("Clear", self.clear)))
+        self.body.add_widget(_row(("Save the text", self.save),
+                                  ("Save as a sound file", self.save_audio)))
         self.status = Label(text="", size_hint_y=None, height=dp(48),
                             font_size=sp(12), color=theme.MUTED,
                             halign="center", valign="middle")
@@ -87,6 +108,47 @@ class SpeechScreen(ToolScreen):
 
     def say(self, message):
         self.status.text = message
+
+    # -- punctuation -------------------------------------------------------
+    def _prefs_path(self):
+        return os.path.join(get_data_dir(), "speech", "dictation.json")
+
+    def _show_punct(self):
+        self.punct_btn.text = ("Punctuation: on (say \"comma\", \"question mark\", \"new line\")"
+                               if self.punct_on else "Punctuation: off (words only)")
+
+    def toggle_punctuation(self):
+        self.punct_on = not self.punct_on
+        self._show_punct()
+        try:
+            write_json_atomic(self._prefs_path(), {"punctuate": self.punct_on})
+        except Exception as e:
+            self.say(f"Couldn't keep that setting: {e}")
+
+    # -- the phone's own voices --------------------------------------------
+    def _load_phone_voices(self):
+        try:
+            found = self.android.voices()
+        except Exception as e:
+            found = []
+            print(f"Srboli speech: voices: {e}")
+        self._on_main(lambda: self._show_phone_voices(found))
+
+    def _show_phone_voices(self, found):
+        if not found:
+            self.phone_voice.text = "Phone voice: the phone's default"
+            self.phone_voice.disabled = True
+            return
+        self.phone_voice.values = [label for label, _ in found]
+        names = dict(found)
+        wanted = core.saved_android_voice()
+        self.phone_voice.text = next((l for l, n in found if n == wanted), "Phone voice: default")
+
+        def picked(widget, label):
+            if label in names:
+                self.android.set_voice(names[label])
+                self.say("Voice changed. Press Read aloud to hear it.")
+        self.phone_voice.bind(text=picked)
 
     def _show_speed(self, *a):
         self.speed_label.text = f"Speed {self.speed.value:.1f}x"
@@ -181,7 +243,10 @@ class SpeechScreen(ToolScreen):
     def add_text(self, words):
         """Put recognised words at the cursor."""
         before = self.input.text[:self.input.cursor_index()]
-        space = " " if before and not before[-1].isspace() else ""
+        words = punctuate(words, before, self.punct_on)
+        if not words:
+            return
+        space = " " if before and not before[-1].isspace() and words[0] not in ",.?!;:\n" else ""
         self.input.insert_text(space + words)
 
     def dictate(self):
@@ -350,17 +415,44 @@ class SpeechScreen(ToolScreen):
             Clipboard.copy(self.input.selection_text or self.input.text)
             self.say("Copied.")
 
-    def save(self):
-        if not self.input.text.strip():
-            self.say("There is no text to save.")
-            return
+    def _new_path(self, extension):
         home = self._home()
         folder = os.path.join(home, "Documents")
         folder = folder if os.path.isdir(folder) else home
         name = time.strftime("Speech %Y-%m-%d %H.%M.%S")
-        path, n = os.path.join(folder, name + ".txt"), 2
+        path, n = os.path.join(folder, name + extension), 2
         while os.path.exists(path):
-            path, n = os.path.join(folder, f"{name} ({n}).txt"), n + 1
+            path, n = os.path.join(folder, f"{name} ({n}){extension}"), n + 1
+        return path
+
+    def save_audio(self):
+        """The text, spoken by the chosen voice, saved as a sound file."""
+        text = self.input.selection_text or self.input.text
+        if not text.strip():
+            self.say("There is no text to turn into sound.")
+            return
+        if self.job:
+            self.say("Still busy. Press Stop to cancel.")
+            return
+        self.stop_listening()
+        path = self._new_path(".mp3")
+
+        def done(error, saved):
+            self._later(error or f"Saved to {saved}")
+        try:
+            self.say("Making the sound file...")
+            self.speaker.export(
+                text[:core.MAX_CHARS], self.speed.value, path,
+                on_piece=lambda n, total: self._later(f"Making the sound file... {n} of {total}"),
+                on_done=done)
+        except Exception as e:
+            self.say(str(e))
+
+    def save(self):
+        if not self.input.text.strip():
+            self.say("There is no text to save.")
+            return
+        path = self._new_path(".txt")
         try:
             with open(path, "x", encoding="utf-8") as f:
                 f.write(self.input.text)

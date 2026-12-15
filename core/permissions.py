@@ -43,7 +43,52 @@ TITLES = {"storage": "Files on the phone (all files access)",
           "notify": "Notifications"}
 
 
-def rows(has_storage, has_notify):
-    """[(kind, title, granted, used_by)] for the Settings block."""
-    return [("storage", TITLES["storage"], bool(has_storage), TOOLS["storage"]),
-            ("notify", TITLES["notify"], bool(has_notify), TOOLS["notify"])]
+TOOLS["mic"] = "Speech (dictation)"
+TOOLS["floating"] = "Floating button and macro tool (Overlay Sandbox > Use it for real)"
+TITLES["mic"] = "Microphone"
+TITLES["floating"] = "Floating tools over other apps (Accessibility)"
+
+
+def rows(has_storage, has_notify, has_mic=None, floating=None):
+    """[(kind, title, granted, used_by)] for the Settings block. The microphone and
+    floating tools rows are only there when their state is given."""
+    out = [("storage", TITLES["storage"], bool(has_storage), TOOLS["storage"]),
+           ("notify", TITLES["notify"], bool(has_notify), TOOLS["notify"])]
+    if has_mic is not None:
+        out.append(("mic", TITLES["mic"], bool(has_mic), TOOLS["mic"]))
+    if floating is not None:
+        out.append(("floating", TITLES["floating"], bool(floating), TOOLS["floating"]))
+    return out
+
+
+RESTRICTED_HELP = (
+    "If Android calls the Accessibility switch \"restricted\" (apps installed from a file): "
+    "first try to switch Srboli on, so Android blocks it once. Then press App info, tap the "
+    "three dots at the top right of that page, choose Allow restricted settings, and "
+    "switch it on again. The three dots only appear after the first blocked attempt.")
+
+# Windows and macOS: there is no popup to answer, only a settings page to open.
+DESKTOP_PAGES = {
+    "Windows": [("Microphone", "Speech (dictation)", "ms-settings:privacy-microphone"),
+                ("Notifications", "Reminders", "ms-settings:notifications")],
+    "Darwin": [("Microphone", "Speech (dictation)",
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"),
+               ("Notifications", "Reminders",
+                "x-apple.systempreferences:com.apple.preference.notifications")],
+}
+
+
+def desktop_pages(system=None):
+    import platform
+    return DESKTOP_PAGES.get(system or platform.system(), [])
+
+
+def open_page(uri, system=None):
+    import platform
+    import subprocess
+    system = system or platform.system()
+    if system == "Windows":
+        import os
+        os.startfile(uri)
+    elif system == "Darwin":
+        subprocess.Popen(["open", uri])

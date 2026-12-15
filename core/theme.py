@@ -193,6 +193,7 @@ KV = """
 
 <TextInput>:
     background_normal: T.BTN_IMG
+    background_disabled_normal: T.BTN_IMG
     background_active: T.BTN_IMG
     border: T.BTN_BORDER
     background_color: T.SURFACE

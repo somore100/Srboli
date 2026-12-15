@@ -9,8 +9,10 @@ from kivy.core.clipboard import Clipboard
 from kivy.metrics import dp, sp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
+from kivy.uix.filechooser import FileChooserIconView
 from kivy.uix.gridlayout import GridLayout
 from kivy.uix.label import Label
+from kivy.uix.popup import Popup
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.spinner import Spinner
 from kivy.uix.textinput import TextInput
@@ -88,11 +90,20 @@ class AIChatScreen(ToolScreen):
         self.status.bind(size=lambda w, v: setattr(w, "text_size", v))
         self.body.add_widget(self.status)
 
-        row = BoxLayout(size_hint_y=None, height=dp(84), spacing=dp(4))
-        self.input = TextInput(hint_text="Message", multiline=True, font_size=sp(14))
-        self.send_btn = Button(text="Send", size_hint_x=None, width=dp(72),
+        self.attached = []          # [(name, text)] going with the next message
+        self._last_files = []
+        row = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(6))
+        self.row = row
+        self.attach_btn = Button(text="+", size_hint=(None, None), size=(dp(44), dp(44)),
+                                 font_size=sp(20), pos_hint={"y": 0})
+        self.attach_btn.bind(on_release=lambda *a: self.choose_file())
+        self.input = TextInput(hint_text="Message", multiline=True, font_size=sp(14),
+                               padding=[dp(14), dp(13), dp(14), dp(8)])
+        self.input.bind(minimum_height=self._fit_input)
+        self.send_btn = Button(text="Send", size_hint=(None, None), size=(dp(64), dp(44)),
                                font_size=sp(13), background_color=ON)
         self.send_btn.bind(on_release=lambda *a: self.send())
+        row.add_widget(self.attach_btn)
         row.add_widget(self.input)
         row.add_widget(self.send_btn)
         self.body.add_widget(row)
@@ -101,6 +112,57 @@ class AIChatScreen(ToolScreen):
         self._sync_keep()
         self.refresh_profiles()
         self.render()
+
+    def _fit_input(self, *a):
+        """One line to start with, growing as you type (up to about five lines)."""
+        self.row.height = max(dp(48), min(dp(130), self.input.minimum_height + dp(4)))
+
+    # ----- attaching a file -----
+    def choose_file(self):
+        if self.attached:                       # the button is an "x" now
+            self.attached = []
+            self._show_attached()
+            self.status.text = "Attachment removed."
+            return
+        if self.input.disabled:
+            return
+        try:
+            from core.android_storage import shared_storage_root
+            start = shared_storage_root()
+        except Exception:
+            start = "."
+        chooser = FileChooserIconView(path=start)
+        use = Button(text="Attach this file", size_hint_y=None, height=dp(44))
+        lay = BoxLayout(orientation="vertical")
+        lay.add_widget(chooser)
+        lay.add_widget(use)
+        pop = Popup(title="Choose a text file", content=lay, size_hint=(0.94, 0.92))
+
+        def chosen(*a):
+            if not chooser.selection:
+                return
+            pop.dismiss()
+            self.attach(chooser.selection[0])
+        use.bind(on_release=chosen)
+        pop.open()
+
+    def attach(self, path):
+        try:
+            name, text = C.read_attachment(path, max(2000, C.ATTACH_ROOM // 2))
+        except ValueError as e:
+            self.status.color = (1, 0.6, 0.5, 1)
+            self.status.text = str(e)
+            return
+        self.attached = [(name, text)]       # one at a time keeps the request small
+        self._show_attached()
+
+    def _show_attached(self):
+        if self.attached:
+            self.status.color = theme.SUCCESS
+            self.status.text = "Attached: " + ", ".join(n for n, _ in self.attached)
+            self.attach_btn.text = "x"
+        else:
+            self.attach_btn.text = "+"
 
     # ----- the AI picker -----
     def _cfg(self):
@@ -121,6 +183,7 @@ class AIChatScreen(ToolScreen):
         ready = bool(cfg["enabled"] and self._labels)
         self.send_btn.disabled = not ready
         self.input.disabled = not ready
+        self.attach_btn.disabled = not ready
         if not cfg["enabled"]:
             self.status.color = (1, 0.8, 0.5, 1)
             self.status.text = "AI is off. Turn it on in Settings > AI."
@@ -150,14 +213,14 @@ class AIChatScreen(ToolScreen):
                          height=dp(40))
             self.grid.add_widget(hint)
         for m in self.chat.messages:
-            self.grid.add_widget(_bubble(m["role"], m["content"]))
+            self.grid.add_widget(_bubble(m["role"], C.shown(m)))
         Clock.schedule_once(lambda dt: setattr(self.sv, "scroll_y", 0), 0.05)
 
     def send(self, text=None):
         if self._busy:
             return
         text = (self.input.text if text is None else text).strip()
-        if not text:
+        if not text and not self.attached:
             return
         if self.input.disabled:
             return
@@ -168,13 +231,18 @@ class AIChatScreen(ToolScreen):
         self.status.text = "Waiting for the AI..."
         profile = self._profile
         # show the question right away
-        self.grid.add_widget(_bubble("user", text))
+        files, self._last_files = self.attached, self.attached
+        self.attached = []
+        self._show_attached()
+        self.status.text = "Waiting for the AI..."
+        self.grid.add_widget(_bubble("user", C.shown(
+            {"content": text, "text": text, "files": [n for n, _ in files]})))
         Clock.schedule_once(lambda dt: setattr(self.sv, "scroll_y", 0), 0.05)
 
         def run():
             err = None
             try:
-                self.chat.ask(text, profile=profile)
+                self.chat.ask(text, profile=profile, files=files)
             except ai_core.AIError as e:
                 err = str(e)
             except Exception as e:                       # never crash the app
@@ -194,6 +262,8 @@ class AIChatScreen(ToolScreen):
             self.status.color = (1, 0.6, 0.5, 1)
             self.status.text = "Failed. Press Send to ask again, or switch AI."
             self.input.text = self.chat.retry_text()
+            self.attached = self._last_files
+            self._show_attached()
             self.render()
 
     def new_chat(self):
