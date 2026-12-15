@@ -54,14 +54,14 @@ def install(environ=os.environ, paths=None, bundles=BUNDLES, stores=ANDROID_STOR
     Returns the file chosen, or None when nothing had to be done."""
     if environ.get("SSL_CERT_FILE"):
         return None
-    paths = paths or ssl.get_default_verify_paths()
-    if paths.cafile and os.path.isfile(paths.cafile):
-        return None
     if "ANDROID_ARGUMENT" in environ:
         bundle = android_bundle(environ, stores)
         if bundle:
             environ["SSL_CERT_FILE"] = bundle
             return bundle
+    paths = paths or ssl.get_default_verify_paths()
+    if paths.cafile and os.path.isfile(paths.cafile):
+        return None
     for bundle in bundles:
         if os.path.isfile(bundle):
             environ["SSL_CERT_FILE"] = bundle
