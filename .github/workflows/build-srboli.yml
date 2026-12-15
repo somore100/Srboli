@@ -189,6 +189,9 @@ jobs:
 
       - name: Install system packages
         run: |
+          # Microsoft's package repository on the runner sometimes answers 403, which
+          # failed the whole job; nothing here needs it
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/azure-cli.list
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             autoconf automake build-essential ccache gettext git libffi-dev \
