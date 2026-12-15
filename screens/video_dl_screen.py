@@ -3,6 +3,7 @@
 # screen explains how to get it. Downloads run in a thread and can be cancelled.
 import os
 import threading
+import time
 
 from kivy.clock import Clock
 from kivy.core.clipboard import Clipboard
@@ -224,40 +225,66 @@ class VideoDlScreen(ToolScreen):
             self._say("Paste a link that starts with https:// first.", (1, 0.6, 0.55, 1))
             return
         self._busy = True
-        self._cancel.clear()
+        self._cancel = cancel = threading.Event()       # one per run: an old run keeps its own
+        self._run = token = getattr(self, "_run", 0) + 1
+        self._started, self._progress_seen = time.monotonic(), False
         self.go_btn.disabled = True
         self.cancel_btn.disabled = False
         self.bar.value = 0
         self._say("Starting... (looking up the video)")
-        threading.Thread(target=self._worker, args=(url, self.folder, self.fmt.text),
-                         daemon=True).start()
+        self._ticker = Clock.schedule_interval(self._tick, 1)
+        self.job_thread = threading.Thread(
+            target=self._worker, args=(url, self.folder, self.fmt.text, token, cancel),
+            daemon=True)
+        self.job_thread.start()
+
+    def _tick(self, dt):
+        """Someone watching a silent screen cannot tell waiting from hanging."""
+        if not self._busy or self._progress_seen:
+            return
+        seconds = int(time.monotonic() - self._started)
+        text = f"Looking up the video... {seconds} s. Press Cancel to stop."
+        if seconds >= 45:
+            text += ("\nThe site is slow or is not answering. Some sites need yt-dlp "
+                     "updated (Update yt-dlp).")
+        self._say(text)
 
     def cancel(self):
+        """Stops at once. A lookup that is stuck cannot be interrupted inside yt-dlp,
+        so the screen lets go of it and ignores whatever it says later."""
         if self._busy:
             self._cancel.set()
-            self._say("Cancelling...")
+            self._run += 1
+            self._done("", "Cancelled.")
 
-    def _worker(self, url, folder, label):
+    def _worker(self, url, folder, label, token, cancel):
+        def current():
+            return token == self._run
+
         def prog(p):
-            Clock.schedule_once(lambda dt: self._on_progress(p), 0)
+            Clock.schedule_once(lambda dt: current() and self._on_progress(p), 0)
 
         def line(t):
-            Clock.schedule_once(lambda dt: self._say(t), 0)
+            Clock.schedule_once(lambda dt: current() and self._say(t), 0)
         try:
-            path = core.download(url, folder, label, on_progress=prog, cancel=self._cancel,
+            path = core.download(url, folder, label, on_progress=prog, cancel=cancel,
                                  on_line=line)
-            Clock.schedule_once(lambda dt: self._done(path, None), 0)
+            Clock.schedule_once(lambda dt: current() and self._done(path, None), 0)
         except core.Cancelled:
-            Clock.schedule_once(lambda dt: self._done("", "Cancelled."), 0)
+            Clock.schedule_once(lambda dt: current() and self._done("", "Cancelled."), 0)
         except Exception as e:
             msg = str(e) or type(e).__name__
-            Clock.schedule_once(lambda dt: self._done("", msg), 0)
+            Clock.schedule_once(lambda dt: current() and self._done("", msg), 0)
 
     def _on_progress(self, p):
+        self._progress_seen = True
         self.bar.value = p.get("percent", 0)
         self._say("Downloading  " + core.progress_text(p))
 
     def _done(self, path, error):
+        ticker = getattr(self, "_ticker", None)
+        if ticker:
+            ticker.cancel()
         self._busy = False
         self.cancel_btn.disabled = True
         self.go_btn.disabled = not self.available

@@ -152,6 +152,8 @@ def module_options(out_dir, label, hook, ffmpeg=True, playlist=False):
         "restrictfilenames": False,
         "windowsfilenames": sys.platform.startswith("win"),
         "continuedl": True,
+        "socket_timeout": 30,       # a dead connection must end, not wait for ever
+        "retries": 3,
     }
     if mode == "audio" and ffmpeg:
         opts["postprocessors"] = [{"key": "FFmpegExtractAudio", "preferredcodec": "m4a"}]
@@ -162,7 +164,7 @@ def module_options(out_dir, label, hook, ffmpeg=True, playlist=False):
 
 def program_args(path, url, out_dir, label, ffmpeg=True, playlist=False):
     sel, mode = format_for(label, ffmpeg)
-    args = [path, "--newline", "--no-warnings", "-f", sel,
+    args = [path, "--newline", "--no-warnings", "--socket-timeout", "30", "-f", sel,
             "-o", os.path.join(out_dir, OUT_TEMPLATE),
             "--print", "after_move:SRBOLI_FILE %(filepath)s",
             "--no-playlist" if not playlist else "--yes-playlist"]
