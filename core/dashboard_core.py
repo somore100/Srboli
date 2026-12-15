@@ -39,13 +39,94 @@ def group_menu(menu, groups, overrides=None):
     return out
 
 
-def search(menu, query, aliases=None):
+STOPWORDS = {"a", "an", "the", "to", "my", "me", "i", "we", "it", "is", "are", "of", "in",
+             "on", "at", "for", "with", "and", "or", "some", "any", "up", "out", "how",
+             "do", "does", "can", "could", "want", "need", "like", "please", "make",
+             "use", "get", "that", "this", "just", "using", "from", "into"}
+GENERIC = {"file", "tool", "app", "thing", "stuff", "folder", "data"}   # weigh little
+
+
+def stem(word):
+    """files -> file, sorting -> sort, compressed -> compress (good enough to match)."""
+    if word.endswith("ies") and len(word) > 4:
+        return word[:-3] + "y"
+    for end in ("ing", "ed", "sses", "xes", "ches", "shes"):
+        if word.endswith(end) and len(word) - len(end) >= 3:
+            return word[:-(len(end) - (2 if end in ("sses", "xes", "ches", "shes") else 0))]
+    if word.endswith("s") and not word.endswith(("ss", "us", "is")) and len(word) > 3:
+        return word[:-1]
+    return word
+
+
+def _content_words(query):
+    return [stem(w) for w in query.lower().replace(",", " ").replace("?", " ").split()
+            if w not in STOPWORDS and len(w) > 1]
+
+
+def smart_search(menu, query, aliases=None, intents=()):
+    """Plain-language search: "sort files", "free up space", "compres photos".
+    Scores every tool: a name word counts most, then an alias, then part of a word;
+    common words (file, tool) count little; phrases in `intents` put their tools first;
+    a misspelt word is matched to the nearest known word. Best first; [] if nothing
+    matches at all."""
+    import difflib
+    words = _content_words(query)
+    if not words:
+        return []
+    aliases = aliases or {}
+    labels = {r: l.lower() for r, l in menu}
+    vocab = {}                                  # route -> {word: weight}
+    for r, l in menu:
+        v = vocab.setdefault(r, {})
+        for part in (l.lower().replace("&", " ") + " " + r.replace("_", " ")).split():
+            v[stem(part)] = max(v.get(stem(part), 0), 3)
+        for a in aliases.get(r, ()):
+            for part in a.lower().split():
+                v[stem(part)] = max(v.get(stem(part), 0), 2)
+    known = sorted({w for v in vocab.values() for w in v})
+    scores = {}
+    for word in words:
+        weight = 0.3 if word in GENERIC else 1.0
+        use = [word]
+        if len(word) >= 4 and word not in known and not any(word in k for k in known):
+            use = difflib.get_close_matches(word, known, n=2, cutoff=0.8) or use
+        for r, v in vocab.items():
+            best = max((v[w] for w in use if w in v), default=0)
+            if not best:
+                best = max((1 for w in use for k in v if len(w) >= 3 and (w in k or k in w)),
+                           default=0)
+            if best:
+                scores[r] = scores.get(r, 0) + best * weight
+    present = set(words)
+    for need, routes in intents:
+        if set(need) <= present:
+            for i, r in enumerate(routes):
+                if r in vocab:
+                    scores[r] = scores.get(r, 0) + 20 - i
+    order = {r: i for i, (r, _l) in enumerate(menu)}
+    ranked = sorted(scores, key=lambda r: (-scores[r], order[r]))
+    return [(r, dict(menu)[r]) for r in ranked]
+
+
+def search(menu, query, aliases=None, intents=()):
     """Tools whose name (or alias, see registry.ALIASES) contains every word of
     `query` (case-insensitive). Names that START with the first word come
-    first. [] for an empty query."""
+    first. When nothing matches every word, the plain-language search (smart_search)
+    ranks the closest tools instead. [] for an empty query."""
     words = query.lower().split()
     if not words:
         return []
+    strict = _strict_search(menu, words, aliases)
+    # a phrase we know ("sort files") is better than a lucky substring match
+    phrase = [h for h in smart_search(menu, query, aliases, intents)
+              if any(set(need) <= set(_content_words(query)) and h[0] in routes
+                     for need, routes in intents)] if intents else []
+    if phrase:
+        return phrase + [h for h in strict if h not in phrase]
+    return strict or smart_search(menu, query, aliases, intents)
+
+
+def _strict_search(menu, words, aliases=None):
     aliases = aliases or {}
 
     def found(word, text):

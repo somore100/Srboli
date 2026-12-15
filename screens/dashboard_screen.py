@@ -23,7 +23,7 @@ from core import dashboard_core as dash
 from core import theme
 from core import tap_slop
 from core.toast import toast
-from screens.registry import ALIASES, DESCRIPTIONS, GROUPS, LABELS
+from screens.registry import ALIASES, DESCRIPTIONS, GROUPS, INTENTS, LABELS
 from screens.settings_screen import (effective_menu_order, load_settings,
                                      update_dashboard_state)
 
@@ -282,7 +282,7 @@ class Dashboard(Screen):
         pin_set = {r for r, _l in pinned}
 
         if query:
-            hits = dash.search(menu, query, ALIASES)
+            hits = dash.search(menu, query, ALIASES, INTENTS)
             self._hits = hits
             if not hits:
                 grid.add_widget(Label(text=f"No tool matches '{query}'.",

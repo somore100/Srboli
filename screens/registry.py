@@ -234,6 +234,56 @@ ALIASES = {
 }
 
 
+# Phrases people use, by their content words (stemmed, no filler like "to" or "my"):
+# every word of a phrase in the search puts its tools first, in this order.
+INTENTS = [
+    (("sort", "file"), ["file_sorter", "gallery", "explorer"]),
+    (("organize", "file"), ["file_sorter", "gallery", "explorer"]),
+    (("organise", "file"), ["file_sorter", "gallery", "explorer"]),
+    (("tidy", "file"), ["file_sorter", "cleanup", "explorer"]),
+    (("rename",), ["file_sorter"]),
+    (("free", "space"), ["cleanup", "disk_space"]),
+    (("disk", "full"), ["disk_space", "cleanup"]),
+    (("clean",), ["cleanup", "file_sorter"]),
+    (("slow", "computer"), ["cleanup", "startup", "system_stats"]),
+    (("big", "file"), ["disk_space", "volumes"]),
+    (("large", "file"), ["volumes", "disk_space"]),
+    (("split", "file"), ["volumes", "converter"]),
+    (("send", "large"), ["volumes"]),
+    (("zip",), ["volumes", "converter"]),
+    (("pdf",), ["converter"]),
+    (("resize", "photo"), ["image_tools"]),
+    (("resize", "image"), ["image_tools"]),
+    (("compress", "photo"), ["image_tools"]),
+    (("compress", "image"), ["image_tools"]),
+    (("compress", "text"), ["compressor"]),
+    (("download", "video"), ["video_dl"]),
+    (("save", "video"), ["video_dl"]),
+    (("read", "aloud"), ["speech"]),
+    (("dictate",), ["speech"]),
+    (("speech",), ["speech"]),
+    (("back",), ["backup", "sync"]),
+    (("backup",), ["backup", "sync"]),
+    (("copy", "folder"), ["sync", "fast_transfer", "backup"]),
+    (("sync",), ["sync"]),
+    (("set", "timer"), ["loading_timer", "pomodoro", "reminders", "basic_tools"]),
+    (("shut", "down"), ["loading_timer"]),
+    (("remind",), ["reminders"]),
+    (("note",), ["text_editor"]),
+    (("pick", "colour"), ["color_picker"]),
+    (("pick", "color"), ["color_picker"]),
+    (("qr",), ["qr"]),
+    (("learn",), ["learn"]),
+    (("study",), ["learn", "pomodoro"]),
+    (("play", "music"), ["music"]),
+    (("watch", "video"), ["video"]),
+    (("draw",), ["drawing", "precision_canvas"]),
+    (("calculator",), ["basic_tools"]),
+    (("check", "file"), ["file_inspector"]),
+    (("checksum",), ["file_inspector"]),
+]
+
+
 # The Dashboard shows the tools in these sections, in this order (inside a
 # section the user's own order from Settings applies). Each tool is in exactly
 # one section; a tool missing here (e.g. a screen added later) lands in an
