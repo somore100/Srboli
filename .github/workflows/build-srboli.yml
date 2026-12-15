@@ -357,6 +357,9 @@ jobs:
           mkdir -p release
           cd artifacts
           ls -R | head -40
+          if [ -d Srboli-Windows ]; then
+            printf '%s\r\n' "Srboli for Windows" "" "1. Extract the WHOLE zip (right-click > Extract All). Do not run Srboli.exe from inside the zip." "2. Keep Srboli.exe and the _internal folder next to each other. Srboli.exe cannot start without _internal." "   Move or copy the whole Srboli folder if you want it elsewhere." "3. For a shortcut, right-click Srboli.exe > Send to > Desktop." "" "Your settings and files are kept in your user folder, not here, so deleting or replacing this folder (for an update) loses nothing." > "Srboli-Windows/READ ME FIRST.txt"
+          fi
           [ -d Srboli-Windows ] && (cd Srboli-Windows && zip -qr "../../release/Srboli-${TAG}-Windows.zip" .)
           [ -d Srboli-macOS ] && (cd Srboli-macOS && zip -qr "../../release/Srboli-${TAG}-macOS.zip" .)
           [ -f Srboli-Linux-AppImage/Srboli.AppImage ] && cp Srboli-Linux-AppImage/Srboli.AppImage "../release/Srboli-${TAG}-x86_64.AppImage"

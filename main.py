@@ -422,6 +422,12 @@ class SrboliApp(App):
             print(f"Reminder tick failed: {e}")
 
     def build(self):
+        try:                    # the window's own icon (not Kivy's)
+            here = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.abspath(__file__))
+            if os.path.isfile(os.path.join(here, "logo.png")):
+                Window.icon = os.path.join(here, "logo.png")
+        except Exception as e:
+            print(f"window icon skipped: {e}")
         if _bl:
             _bl.log("App.build start")
             _bl.start_watchdog()

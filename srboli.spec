@@ -19,6 +19,7 @@ datas = [
     ('presplash.png', '.'),
     ('loading.png', '.'),
     ('round.png', '.'),
+    ('logo.png', '.'),
     ('backrooms_data.json', '.'),
     ('backrooms_data.json', 'screens'),
     ('voice_samples', 'voice_samples'),
@@ -83,6 +84,7 @@ exe = EXE(
     strip=False,
     upx=False,
     console=False,
+    icon=os.path.join(SPECPATH, 'logo.ico') if os.name == 'nt' else None,
 )
 coll = COLLECT(
     exe,

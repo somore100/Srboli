@@ -79,6 +79,12 @@ def _raw_settings():
     return copy.deepcopy(_cache["data"])
 
 
+def wrapped_label(text):
+    lab = Label(text=text, font_size=sp(12), halign="left", valign="middle")
+    lab.bind(size=lambda w, v: setattr(w, "text_size", v))
+    return lab
+
+
 def load_settings():
     data = _raw_settings()
     order  = data.get("order")  or default_route_order()
@@ -120,6 +126,7 @@ def load_settings():
     data["theme"] = data.get("theme") if data.get("theme") in _theme.PRESETS \
         else _theme.DEFAULT_THEME
     data["custom_colors"] = _theme.clean_custom(data.get("custom_colors"))
+    data["custom_presets"] = presets.clean_custom(data.get("custom_presets"), known)
     return data
 
 
@@ -361,6 +368,18 @@ class SettingsScreen(Screen):
             b.bind(on_release=lambda w, k=key, n=name: self.apply_preset(k, n))
             pre_row.add_widget(b)
         content.add_widget(pre_row)
+        self._custom_grid = GridLayout(cols=3, spacing=dp(6), size_hint_y=None,
+                                       row_default_height=dp(40), row_force_default=True)
+        self._custom_grid.bind(minimum_height=self._custom_grid.setter("height"))
+        content.add_widget(self._custom_grid)
+        own_row = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(6))
+        for text, fn in (("Save my layout as a preset...", self._save_preset_popup),
+                         ("Delete a preset...", self._delete_preset_popup)):
+            b = Button(text=text, font_size=sp(12))
+            b.bind(on_release=lambda w, f=fn: f())
+            own_row.add_widget(b)
+        content.add_widget(own_row)
+        self._fill_custom_presets()
         content.add_widget(wrapped(
             "Tap a tool to select it, then move it up or down inside its "
             "section. Hidden tools stay reachable through Quick Switcher.",
@@ -560,6 +579,85 @@ class SettingsScreen(Screen):
                 self._stop_tool(route)
         self._refresh_list()
         self._status.text = f"{'Shown' if visible else 'Hidden'}: all of {title}."
+
+    def _fill_custom_presets(self):
+        self._custom_grid.clear_widgets()
+        for name in self._cfg.get("custom_presets", {}):
+            b = Button(text=name, font_size=sp(12))
+            b.bind(on_release=lambda w, n=name: self.apply_custom_preset(n))
+            self._custom_grid.add_widget(b)
+
+    def apply_custom_preset(self, name):
+        preset = self._cfg.get("custom_presets", {}).get(name)
+        if not preset:
+            return
+        before = set(self._cfg["hidden"])
+        presets.apply_custom(self._cfg, preset, set(default_route_order()))
+        save_settings(self._cfg)
+        for route in set(self._cfg["hidden"]) - before:
+            self._stop_tool(route)
+        self._refresh_list()
+        self._status.text = f"{name}: your layout is back."
+
+    def save_preset(self, name):
+        """Keep the current layout under `name`. Returns the message to show."""
+        name = presets.clean_name(name)
+        if not name:
+            return "Give the preset a name."
+        mine = self._cfg.setdefault("custom_presets", {})
+        if name not in mine and len(mine) >= presets.MAX_CUSTOM:
+            return f"That is the most presets ({presets.MAX_CUSTOM}). Delete one first."
+        mine[name] = presets.capture(self._cfg)
+        save_settings(self._cfg)
+        self._fill_custom_presets()
+        return f"Saved \"{name}\": which tools are shown, their order and categories."
+
+    def delete_preset(self, name):
+        if self._cfg.get("custom_presets", {}).pop(name, None) is not None:
+            save_settings(self._cfg)
+            self._fill_custom_presets()
+        return f"Deleted \"{name}\"."
+
+    def _save_preset_popup(self):
+        box = BoxLayout(orientation="vertical", spacing=dp(8), padding=dp(10))
+        box.add_widget(wrapped_label("Saves what is hidden, the order of the tools and the "
+                                     "category each is in, as it is now."))
+        name = TextInput(hint_text="Name, e.g. Work", multiline=False, size_hint_y=None,
+                         height=dp(42), font_size=sp(14))
+        box.add_widget(name)
+        row = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(6))
+        save, cancel = Button(text="Save"), Button(text="Cancel")
+        row.add_widget(save)
+        row.add_widget(cancel)
+        box.add_widget(row)
+        pop = Popup(title="Save my layout", content=box, size_hint=(0.9, None), height=dp(260))
+
+        def go(*a):
+            self._status.text = self.save_preset(name.text)
+            if self._status.text.startswith("Saved"):
+                pop.dismiss()
+        save.bind(on_release=go)
+        name.bind(on_text_validate=go)
+        cancel.bind(on_release=pop.dismiss)
+        pop.open()
+
+    def _delete_preset_popup(self):
+        names = list(self._cfg.get("custom_presets", {}))
+        if not names:
+            self._status.text = "You have not saved any presets yet."
+            return
+        box = BoxLayout(orientation="vertical", spacing=dp(6), padding=dp(10))
+        pop = Popup(title="Delete which preset?", content=box, size_hint=(0.9, None),
+                    height=dp(110 + 48 * len(names)))
+        for n in names:
+            b = Button(text=n, size_hint_y=None, height=dp(42))
+            b.bind(on_release=lambda w, n=n: (setattr(self._status, "text",
+                                                      self.delete_preset(n)), pop.dismiss()))
+            box.add_widget(b)
+        close = Button(text="Cancel", size_hint_y=None, height=dp(42))
+        close.bind(on_release=pop.dismiss)
+        box.add_widget(close)
+        pop.open()
 
     def apply_preset(self, key, name):
         before = set(self._cfg["hidden"])
@@ -768,7 +866,7 @@ class SettingsScreen(Screen):
                              "Background preload OFF — restart Srboli to apply.")
 
     # ── keyboard reorder (Up/Down while this screen is active) ─────────────
-    def _run_checks(self):
+    def _run_checks(self, *a):
         """core/checks: real work on throw-away files; the report in a popup."""
         import threading
         from core import checks
