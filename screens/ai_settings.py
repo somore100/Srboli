@@ -43,6 +43,13 @@ class AISettings(BoxLayout):
                                (1, 1, 1, 1), dp(44)))
         self.add_widget(head)
 
+        from core import srboliai_core
+        if srboliai_core.engine_for():
+            own = Button(text="SrboliAI: set up the model that runs on this computer...",
+                         font_size=sp(12), size_hint_y=None, height=dp(42))
+            own.bind(on_release=lambda *a: self._srboliai())
+            self.add_widget(own)
+
         self.body = BoxLayout(orientation="vertical", size_hint_y=None,
                               spacing=dp(6))
         self.body.bind(minimum_height=self.body.setter("height"))
@@ -181,13 +188,16 @@ class AISettings(BoxLayout):
         self.provider.text = ai_core.PROVIDER_LABELS[pr["provider"]]
         self.url.text = pr["url"]
         self.model.text = pr["model"]
-        self.key.text = pr["api_key"] if pr["provider"] != "ollama" else ""
+        self.key.text = pr["api_key"] if pr["provider"] not in ("ollama", "srboliai") else ""
+        own = pr["provider"] == "srboliai"
+        self.url.disabled = self.model.disabled = own
         self._loading = was
-        local = pr["provider"] == "ollama"
+        local = pr["provider"] in ("ollama", "srboliai")
         self.key_box.opacity = 0 if local else 1
         self.key_box.disabled = local
         self.key_box.height = 0 if local else dp(24 + 36 + 6)
         self.privacy.text = (
+            "Your text never leaves this computer." if own else
             "Your text stays on the computer that runs Ollama. If that is "
             "another PC, anything sent to it crosses your network as plain "
             "http." if local else
@@ -202,7 +212,7 @@ class AISettings(BoxLayout):
         pr["name"] = self.name.text.strip() or ai_core.PROVIDER_LABELS[p]
         pr["url"] = self.url.text.strip()
         pr["model"] = self.model.text.strip()
-        pr["api_key"] = self.key.text.strip() if p != "ollama" else ""
+        pr["api_key"] = self.key.text.strip() if p not in ("ollama", "srboliai") else ""
 
     def _on_tool_profile(self, tool, text):
         if self._loading:
@@ -316,6 +326,43 @@ class AISettings(BoxLayout):
             Clock.schedule_once(show)
 
         threading.Thread(target=run, daemon=True).start()
+
+    # ── SrboliAI ─────────────────────────────────────────────────────────
+    def _srboliai(self):
+        from screens.srboliai_popup import SrboliAIPopup
+        pop = SrboliAIPopup(on_use=self.use_srboliai)
+        pop.open()
+        return pop
+
+    def use_srboliai(self, model_id):
+        """Make SrboliAI the default AI, on, for every tool."""
+        import json
+        cfg = self._collect()
+        pr = next((p for p in cfg["profiles"] if p["provider"] == "srboliai"), None)
+        if pr is None:
+            pr = ai_core.new_profile("srboliai")
+            cfg["profiles"].append(pr)
+        pr.update(name=ai_core.PROVIDER_LABELS["srboliai"], model=model_id,
+                  url=ai_core.DEFAULT_URLS["srboliai"], api_key="")
+        cfg["active"] = pr["id"]
+        cfg["enabled"] = True
+        cfg["tools"] = {t: True for t in ai_core.TOOLS}
+        cfg["tool_profiles"] = {}
+        ai_core.set_view(cfg)
+        if not ai_core.save(cfg):
+            self.status.text = "Couldn't save the settings."
+            return
+        self._cfg = json.loads(json.dumps(cfg))
+        self._pid = pr["id"]
+        self._loading = True
+        self.master.active = True
+        for tool, box in self.tool_boxes.items():
+            box.active = True
+        self._refresh_profiles()
+        self._fill()
+        self._loading = False
+        self._apply_master()
+        self.status.text = "SrboliAI is now your AI."
 
     # ── Ollama set-up guide ──────────────────────────────────────────────
     def _guide(self):

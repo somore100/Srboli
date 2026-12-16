@@ -70,3 +70,9 @@
 ## Pin and hover messages (desktop)
 
 **Pin**, beside Back on every screen (and beside Settings on the Dashboard), keeps Srboli above other windows. Resting the mouse on a common button or a Dashboard tile says what it does. Both are on by default; Settings > Appearance switches them off.
+
+## SrboliAI (desktop)
+
+Settings > AI > **SrboliAI** downloads a small model and the llama.cpp engine after you press Download, checks both, and runs them on this computer only. It suggests a model from your memory and processor. **Use this model** turns it on for File Rules, Text Editor, Learn, Script Builder and Dashboard search (a sentence of three words or more shows **Ask the AI which tool fits**).
+
+In Learn, a typed answer that is nearly right turns yellow and gets a second try; no AI is needed for that, and numbers must be exact.

@@ -22,11 +22,13 @@ from urllib.parse import urlparse
 import app_data
 from core.jsonio import read_json, write_json_atomic
 
-PROVIDERS = ["ollama", "openai", "anthropic"]
-PROVIDER_LABELS = {"ollama": "Ollama (local model)",
+PROVIDERS = ["srboliai", "ollama", "openai", "anthropic"]
+PROVIDER_LABELS = {"srboliai": "SrboliAI (on this computer)",
+                   "ollama": "Ollama (local model)",
                    "openai": "OpenAI-compatible API",
                    "anthropic": "Anthropic API"}
-DEFAULT_URLS = {"ollama": "http://localhost:11434",
+DEFAULT_URLS = {"srboliai": "http://127.0.0.1",
+                "ollama": "http://localhost:11434",
                 "openai": "https://api.openai.com/v1",
                 "anthropic": "https://api.anthropic.com"}
 
@@ -36,13 +38,14 @@ TOOLS = {
     "text_editor": "Text Editor - fix, shorten or rewrite text",
     "learn": "Learn - write a whole course from a topic",
     "script_builder": "Script Builder - draft the steps from plain words",
+    "search": "Search - find a tool from a plain sentence on the Dashboard",
 }
 
 DEFAULTS = {
     "enabled": False,
     "provider": "ollama",
     "urls": dict(DEFAULT_URLS),
-    "models": {"ollama": "", "openai": "", "anthropic": ""},
+    "models": {p: "" for p in PROVIDERS},
     "api_key": "",
     "tools": {k: False for k in TOOLS},
     "timeout": 120,
@@ -198,6 +201,9 @@ def save(cfg):
 def problem(cfg):
     """Why this setup can't be used yet, or None."""
     p = cfg["provider"]
+    if p == "srboliai":                 # Srboli runs it: no address or key to fill in
+        from core import srboliai_core
+        return None if srboliai_core.ready() else "Set SrboliAI up first (Settings > AI)."
     url = (cfg["urls"].get(p) or "").strip()
     if not url:
         return "Fill in the address."
@@ -310,11 +316,18 @@ def converse(system, messages, cfg=None, timeout=None, max_tokens=2048, tool=Non
             "messages": sysmsg + messages,
             "options": {"temperature": 0.2}}, timeout=timeout)
         text = (out.get("message") or {}).get("content")
-    elif p == "openai":
+    elif p in ("openai", "srboliai"):
+        key = cfg["api_key"]
+        if p == "srboliai":
+            from core import srboliai_core
+            try:
+                url, key = srboliai_core.ensure_running(model or None)
+            except srboliai_core.SrboliAIError as e:
+                raise AIError(str(e))
         out = _http(_join(url, "/chat/completions"), {
-            "model": model, "max_tokens": max_tokens, "temperature": 0.2,
+            "model": model or "srboliai", "max_tokens": max_tokens, "temperature": 0.2,
             "messages": sysmsg + messages},
-            {"Authorization": "Bearer " + cfg["api_key"]}, timeout)
+            {"Authorization": "Bearer " + key}, timeout)
         try:
             text = out["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError):

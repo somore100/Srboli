@@ -260,6 +260,29 @@ class Dashboard(Screen):
         lbl.bind(size=lbl.setter("text_size"))
         return lbl
 
+    def _offer_ai(self, grid, menu, query):
+        """A sentence, and an AI that may search: offer to ask it."""
+        from core import ai_core
+        if len(query.split()) < 3 or not ai_core.enabled("search"):
+            return
+        ask = Button(text="Ask the AI which tool fits", size_hint_y=None, height=dp(40),
+                     font_size=sp(13), background_color=theme.ACCENT)
+
+        def go(*a):
+            from core import ai_search
+            from screens import ai_ui
+
+            def done(found, error):
+                if error:
+                    return ai_ui.show_error(error)
+                if not found:
+                    return ai_ui.show_error("The AI found no tool that fits.")
+                self._ai_answer = (query, found)
+                self._fill_list(force=True)
+            ai_ui.work(lambda: ai_search.ask(query, menu, DESCRIPTIONS), done)
+        ask.bind(on_release=go)
+        grid.add_widget(ask)
+
     def _fill_list(self, force=False):
         menu = effective_menu_order()
         query = self._search.text.strip()
@@ -283,7 +306,11 @@ class Dashboard(Screen):
 
         if query:
             hits = dash.search(menu, query, ALIASES, INTENTS)
+            asked = getattr(self, "_ai_answer", None)
+            if asked and asked[0] == query:          # SrboliAI's picks go first
+                hits = asked[1] + [h for h in hits if h not in asked[1]]
             self._hits = hits
+            self._offer_ai(grid, menu, query)
             if not hits:
                 grid.add_widget(Label(text=f"No tool matches '{query}'.",
                                       size_hint_y=None, height=dp(40),

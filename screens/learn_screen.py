@@ -1321,6 +1321,13 @@ class LearnScreen(Screen):
         else:
             given = next(iter(self._picked))
         ok = L.check_answer(item, given)
+        hint = "" if ok else L.close_hint(item, given)
+        if hint and getattr(self, "_near_item", None) is not item:
+            # nearly right: yellow, what was typed stays, one more go
+            self._near_item = item
+            self._feedback.color = (1, 0.82, 0.3, 1)
+            self._feedback.text = "Close! " + hint + " Fix it and check again."
+            return
         if t == "match":                 # show which pairs were right
             for li, ri in self._m_pairs.items():
                 good = L._norm_text(self._m_right[ri]) == L._norm_text(item["pairs"][li][1])

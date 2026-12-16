@@ -15,6 +15,7 @@ import json
 import os
 import re
 import math
+import unicodedata
 import time
 
 import app_data
@@ -845,6 +846,58 @@ def check_answer(item, given):
         return len(g) == len(want) and all(
             x is not None and _norm_text(x) == _norm_text(w) for x, w in zip(g, want))
     return True
+
+
+_ARTICLES = re.compile(r"^(a|an|the) ")
+
+
+def _plain(text):
+    """Without accents, punctuation and a leading article."""
+    text = unicodedata.normalize("NFKD", _norm_text(text))
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    text = re.sub(r"[^\w\s]", " ", text)
+    return _ARTICLES.sub("", " ".join(text.split()))
+
+
+def _slips(a, b):
+    """Typing slips between two strings: a wrong, missing, extra or swapped
+    letter counts one."""
+    before, row = None, list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        new = [i]
+        for j, y in enumerate(b, 1):
+            best = min(row[j] + 1, new[j - 1] + 1, row[j - 1] + (x != y))
+            if before and j > 1 and x == b[j - 2] and a[i - 2] == y:
+                best = min(best, before[j - 2] + 1)
+            new.append(best)
+        before, row = row, new
+    return row[-1]
+
+
+def close_hint(item, given):
+    """For a typed answer that is wrong only in spelling: what to look at.
+    "" when it is simply right or wrong. Numbers have to be exact."""
+    if item.get("type") != "type" or check_answer(item, given):
+        return ""
+    mine = _plain(given or "")
+    if not mine:
+        return ""
+    for answer in item["answer"]:
+        want = _plain(answer)
+        if re.findall(r"\d+", want) != re.findall(r"\d+", mine) or not re.search(r"[^\d\s]", want):
+            continue
+        if mine == want:
+            return "Check the accents, punctuation or the little words."
+        allowed = 0 if len(want) < 4 else 1 if len(want) < 8 else 2
+        if _slips(mine, want) <= allowed:
+            if len(mine) < len(want):
+                return "A letter is missing."
+            if len(mine) > len(want):
+                return "There is a letter too many."
+            if sorted(mine) == sorted(want):
+                return "Two letters are the wrong way round."
+            return "A letter is wrong."
+    return ""
 
 
 def answer_text(item):
