@@ -281,7 +281,8 @@ def _join(base, tail):
     return base.rstrip("/") + "/" + tail.lstrip("/")
 
 
-def chat(system, user, cfg=None, timeout=None, max_tokens=2048, tool=None, profile=None):
+def chat(system, user, cfg=None, timeout=None, max_tokens=2048, tool=None, profile=None,
+         schema=None):
     """Ask the configured model; returns its text. Raises AIError. `tool` uses
     that tool's chosen profile, `profile` names one explicitly."""
     if len(user) > MAX_TEXT:
@@ -289,11 +290,11 @@ def chat(system, user, cfg=None, timeout=None, max_tokens=2048, tool=None, profi
                       f"({len(user)} characters, the limit is {MAX_TEXT}). "
                       f"Select a smaller part.")
     return converse(system, [{"role": "user", "content": user}], cfg, timeout,
-                    max_tokens, tool, profile)
+                    max_tokens, tool, profile, schema)
 
 
 def converse(system, messages, cfg=None, timeout=None, max_tokens=2048, tool=None,
-             profile=None):
+             profile=None, schema=None):
     """Like chat(), but with a whole conversation: messages is a list of
     {"role": "user" | "assistant", "content": text}, ending with the user's turn."""
     cfg = cfg or load()
@@ -324,9 +325,13 @@ def converse(system, messages, cfg=None, timeout=None, max_tokens=2048, tool=Non
                 url, key = srboliai_core.ensure_running(model or None)
             except srboliai_core.SrboliAIError as e:
                 raise AIError(str(e))
-        out = _http(_join(url, "/chat/completions"), {
-            "model": model or "srboliai", "max_tokens": max_tokens, "temperature": 0.2,
-            "messages": sysmsg + messages},
+        body = {"model": model or "srboliai", "max_tokens": max_tokens, "temperature": 0.2,
+                "messages": sysmsg + messages}
+        if schema and p == "srboliai":
+            # a small model keeps to the shape only when the engine holds it to it
+            body["response_format"] = {"type": "json_schema",
+                                       "json_schema": {"schema": schema}}
+        out = _http(_join(url, "/chat/completions"), body,
             {"Authorization": "Bearer " + key}, timeout)
         try:
             text = out["choices"][0]["message"]["content"]
