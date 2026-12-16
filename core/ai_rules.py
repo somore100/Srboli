@@ -97,6 +97,13 @@ def clean_rule(obj):
         # editor opens with "ask first" and it is you who saves it.
         action = {"type": "delete", "auto_delete": False}
         notes.append("delete will ask before each file")
+        # "delete old log files" without the "log" would take every old file
+        only_age_or_size = all(fs.FIELDS[c["field"]]["kind"] in ("days", "size") for c in conds)
+        if only_age_or_size or logic == "OR" and any(
+                fs.FIELDS[c["field"]]["kind"] in ("days", "size") for c in conds):
+            notes.insert(0, "WARNING: this rule does not limit WHICH KIND of file is "
+                            "deleted - it matches any file of that age or size. Add the "
+                            "name or type before saving")
     bad = fs.condition_problem(conds, logic)
     if bad:
         return None, "The model's rule doesn't work: " + bad

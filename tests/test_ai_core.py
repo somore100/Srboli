@@ -140,6 +140,12 @@ assert ai_rules.clean_rule({"conditions": [], "action": {"type": "move", "dest":
 assert ai_rules.clean_rule({"conditions": good["conditions"], "action": {"type": "move"}})[0] is None
 assert ai_rules.clean_rule({"conditions": good["conditions"], "action": {"type": "format_disk"}})[0] is None
 assert "can't be done" in ai_rules.clean_rule({"error": "too vague"})[1]
+old = {"field": "modified", "op": "older_than_days", "value": "30"}
+named = {"field": "name", "op": "contains", "value": "log"}
+wipe = {"action": {"type": "delete"}}
+assert ai_rules.clean_rule(dict(wipe, conditions=[old]))[1].startswith("WARNING")
+assert ai_rules.clean_rule(dict(wipe, conditions=[old, named], logic="OR"))[1].startswith("WARNING")
+assert "WARNING" not in ai_rules.clean_rule(dict(wipe, conditions=[old, named]))[1]
 dup = {"conditions": [good["conditions"][0], dict(good["conditions"][0])], "action": good["action"]}
 assert ai_rules.clean_rule(dup)[0] is None
 # a delete rule never auto-deletes
