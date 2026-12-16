@@ -92,7 +92,7 @@ class PermissionsBlock(BoxLayout):
 
     def _open_access(self):
         from core import overlay_android
-        overlay_android.open_accessibility_settings()
+        overlay_android.open_overlay_settings()
 
     def _open_info(self):
         from core import overlay_android

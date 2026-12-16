@@ -44,9 +44,9 @@ TITLES = {"storage": "Files on the phone (all files access)",
 
 
 TOOLS["mic"] = "Speech (dictation)"
-TOOLS["floating"] = "Floating button and macro tool (Overlay Sandbox > Use it for real)"
+TOOLS["floating"] = "Floating button (Overlay Sandbox > Use it for real)"
 TITLES["mic"] = "Microphone"
-TITLES["floating"] = "Floating tools over other apps (Accessibility)"
+TITLES["floating"] = "Display over other apps"
 
 
 def rows(has_storage, has_notify, has_mic=None, floating=None):
@@ -62,10 +62,10 @@ def rows(has_storage, has_notify, has_mic=None, floating=None):
 
 
 RESTRICTED_HELP = (
-    "If Android calls the Accessibility switch \"restricted\" (apps installed from a file): "
-    "first try to switch Srboli on, so Android blocks it once. Then press App info, tap the "
-    "three dots at the top right of that page, choose Allow restricted settings, and "
-    "switch it on again. The three dots only appear after the first blocked attempt.")
+    "If Android calls the switch \"restricted\" (apps installed from a file): first try "
+    "to switch it on, so Android blocks it once. Then press App info, tap the three dots "
+    "at the top right of that page, choose Allow restricted settings, and switch it on "
+    "again. The three dots only appear after the first blocked attempt.")
 
 # Windows and macOS: there is no popup to answer, only a settings page to open.
 DESKTOP_PAGES = {

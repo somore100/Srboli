@@ -1,5 +1,5 @@
 # core/overlay_android.py - the app's side of the floating button
-# (java/org/somore100/srboli/OverlayService.java).
+# (java/org/somore100/srboli/FloatingButton.java).
 import os
 
 
@@ -7,51 +7,44 @@ def supported():
     return "ANDROID_ARGUMENT" in os.environ
 
 
-def _service():
+def _button():
     from jnius import autoclass
-    return autoclass("org.somore100.srboli.OverlayService")
+    return autoclass("org.somore100.srboli.FloatingButton")
+
+
+def _activity():
+    from jnius import autoclass
+    return autoclass("org.kivy.android.PythonActivity").mActivity
 
 
 def is_on():
-    """True once the user has switched the accessibility service on."""
-    return bool(supported() and _service().isOn())
+    """True once the user has allowed "Display over other apps"."""
+    return bool(supported() and _button().allowed(_activity()))
 
 
 def show():
-    _service().show()
+    _button().show(_activity())
 
 
 def hide():
-    _service().hide()
+    _button().hide()
 
 
-SERVICE = "org.somore100.srboli.OverlayService"
-
-
-def _open(action, package_uri=False, highlight=False):
+def _open(action):
     from jnius import autoclass
     Intent = autoclass("android.content.Intent")
-    activity = autoclass("org.kivy.android.PythonActivity").mActivity
+    Uri = autoclass("android.net.Uri")
+    activity = _activity()
     intent = Intent(action)
-    if package_uri:
-        Uri = autoclass("android.net.Uri")
-        intent.setData(Uri.parse("package:" + activity.getPackageName()))
-    if highlight:
-        # many phones then scroll to our entry and mark it; others ignore this
-        Bundle = autoclass("android.os.Bundle")
-        key, name = ":settings:fragment_args_key", activity.getPackageName() + "/" + SERVICE
-        args = Bundle()
-        args.putString(key, name)
-        intent.putExtra(key, name)
-        intent.putExtra(":settings:show_fragment_args", args)
+    intent.setData(Uri.parse("package:" + activity.getPackageName()))
     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     activity.startActivity(intent)
 
 
-def open_accessibility_settings():
-    _open("android.settings.ACCESSIBILITY_SETTINGS", highlight=True)
+def open_overlay_settings():
+    _open("android.settings.action.MANAGE_OVERLAY_PERMISSION")
 
 
 def open_app_info():
     """Where "Allow restricted settings" hides, under the three dots."""
-    _open("android.settings.APPLICATION_DETAILS_SETTINGS", package_uri=True)
+    _open("android.settings.APPLICATION_DETAILS_SETTINGS")

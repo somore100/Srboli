@@ -30,9 +30,11 @@ FOLDER = "macros"
 LONG_PRESS_MS = 400
 PERMISSIONS_HELP = (
     "[b]Why this matters[/b]\n"
-    "This sandbox needs no permission. The real floating button and the macro tool need one "
-    "switch: [b]Accessibility > Srboli floating tools[/b] (that is what lets it appear over "
-    "other apps and tap and swipe for you). It does not read your screen.\n\n"
+    "This sandbox needs no permission. The real floating button needs one switch: "
+    "[b]Display over other apps[/b] for Srboli.\n\n"
+    "The macro tool here is practice only: tapping and swiping in other apps needs an "
+    "Accessibility service, which makes Android block the install, so Srboli does not "
+    "have one.\n\n"
     "[b]If Android says the setting is restricted[/b] (apps installed from a file, not a store):\n"
     "1. Press [b]Use it for real[/b], then [b]Open in Settings[/b], and try to switch it on "
     "once. Android blocks it and notes the attempt.\n"
@@ -44,12 +46,11 @@ PERMISSIONS_HELP = (
     "all apps. Menus differ a little between brands. You can switch it off again at any time.")
 REAL_STEPS = (
     "Android needs one switch from you; no app may turn it on itself.\n\n"
-    "1. Press Open in Settings, tap Srboli floating tools (often under "
-    "Installed apps) and switch it on.\n\n"
+    "1. Press Open in Settings and allow Srboli to display over other apps.\n\n"
     "If Android says the setting is restricted (apps installed from a file): "
     "press App info, tap the three dots at the top right (they appear only after "
     "that blocked attempt), choose Allow restricted settings, then do step 1 again.\n\n"
-    "It can only tap and swipe for you. It does not read your screen.")
+    "The button only brings you back to Srboli. It cannot read or tap anything.")
 BLUE = (0.25, 0.55, 1.0)
 GREEN = (0.2, 0.8, 0.4)
 ORANGE = (1.0, 0.55, 0.15)
@@ -1146,8 +1147,8 @@ class OverlaySandboxScreen(Screen):
                 status.text = ("This works on Android phones only for now. The sandbox "
                                "behind this window shows what it does.")
             elif real.is_on():
-                status.text = ("It is switched on. Press Show, then open any app: tap the "
-                               "SRB button for the macro tools.")
+                status.text = ("It is allowed. Press Show, then open any app: tap the "
+                               "SRB button to come back to Srboli.")
             else:
                 status.text = REAL_STEPS
 
@@ -1156,7 +1157,7 @@ class OverlaySandboxScreen(Screen):
                 real.show()
             refresh()
 
-        button("1. Open in Settings", real.open_accessibility_settings)
+        button("1. Open in Settings", real.open_overlay_settings)
         button("App info (for \"restricted\")", real.open_app_info)
         button("2. Show the floating button", show)
         button("Hide it", real.hide)

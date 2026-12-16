@@ -38,15 +38,13 @@ presplash.filename = %(source.dir)s/presplash.png
 android.presplash_color = #14171c
 
 # Android specifics
-android.permissions = INTERNET,READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE,MANAGE_EXTERNAL_STORAGE,POST_NOTIFICATIONS,FOREGROUND_SERVICE,FOREGROUND_SERVICE_MEDIA_PLAYBACK,WAKE_LOCK,RECORD_AUDIO
+android.permissions = INTERNET,READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE,MANAGE_EXTERNAL_STORAGE,POST_NOTIFICATIONS,FOREGROUND_SERVICE,FOREGROUND_SERVICE_MEDIA_PLAYBACK,WAKE_LOCK,RECORD_AUDIO,SYSTEM_ALERT_WINDOW
 
 android.manifest.intent_filters = intent_filters.xml
 
 # lets Speech find the phone's text-to-speech engine (Android 11+)
 android.extra_manifest_xml = extra_manifest.xml
 android.add_src = java
-# the floating tools' accessibility description (res/xml)
-android.res_xml = res_xml/srboli_accessibility.xml
 
 android.api = 34
 android.minapi = 24
