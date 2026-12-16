@@ -109,6 +109,8 @@ def load_settings():
     data["preload_bg"] = bool(data.get("preload_bg", False))
     data["advanced_logging"] = bool(data.get("advanced_logging", False))
     data["show_recent"] = bool(data.get("show_recent", True))
+    data["pin_button"] = bool(data.get("pin_button", True))
+    data["hover_tips"] = bool(data.get("hover_tips", True))
     data["start_collapsed"] = bool(data.get("start_collapsed", False))
     data["tile_descriptions"] = bool(data.get("tile_descriptions", True))
     data["group_overrides"] = dash.clean_overrides(
@@ -336,6 +338,13 @@ class SettingsScreen(Screen):
         self._custom_preview()
         self._rnd_cb = check("Rounded buttons", self._cfg.get("rounded", True),
                              self._toggle_rounded)
+        from core import hover as _hover, pin as _pin
+        if _pin.supported():
+            self._pin_cb = check("Pin button (keep Srboli above other windows)",
+                                 self._cfg.get("pin_button", True), self._toggle_pin_button)
+        if _hover.supported():
+            self._hover_cb = check("Say what a button does when the mouse rests on it",
+                                   self._cfg.get("hover_tips", True), self._toggle_hover)
         self._pick_btns = {}
         choice("Moving between screens", list(TRANSITIONS.items()),
                lambda v: self._set_pick("transition", v), self._pick_btns,
@@ -840,6 +849,20 @@ class SettingsScreen(Screen):
         save_settings(self._cfg)
         self._status.text = "Rounded buttons " + ("on" if active else "off") \
             + " - restart Srboli to apply."
+
+    def _toggle_pin_button(self, inst, active):
+        from core import pin
+        self._cfg["pin_button"] = active
+        save_settings(self._cfg)
+        for screen in (self.manager.screens if self.manager else []):
+            pin.attach(screen, active)
+        self._status.text = ("Tools such as the calculator and notes now have a Pin button."
+                             if active else "The Pin button is off.")
+
+    def _toggle_hover(self, inst, active):
+        self._cfg["hover_tips"] = active
+        save_settings(self._cfg)
+        self._status.text = "Hover messages " + ("on." if active else "off.")
 
     def _toggle_recent(self, inst, active):
         self._cfg["show_recent"] = active

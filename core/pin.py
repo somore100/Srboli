@@ -1,0 +1,84 @@
+# core/pin.py - the "Pin" button: keep Srboli above other windows.
+# Desktop only: a phone app can't float over others this way.
+from kivy.core.window import Window
+from kivy.metrics import dp, sp
+from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.button import Button
+from kivy.utils import platform
+
+from core import theme
+
+# screens worth keeping in view while working in another window
+ROUTES = {"basic_tools", "pomodoro", "loading_timer", "reminders", "music", "video",
+          "text_editor", "speech", "ai_chat", "clipboard", "color_picker"}
+BACK = ("< Back", "Back")
+TIP_OFF = "Keep Srboli above other windows"
+TIP_ON = "Stop keeping Srboli above other windows"
+
+
+def supported():
+    return platform in ("linux", "win", "macosx") and hasattr(Window, "always_on_top")
+
+
+class PinButton(Button):
+    def __init__(self, **kw):
+        kw.setdefault("font_size", sp(12))
+        super().__init__(size_hint_x=None, width=dp(72), **kw)
+        self._plain = list(self.background_color)     # the theme's own colour
+        self.bind(on_release=lambda *a: self.toggle())
+        Window.bind(always_on_top=lambda *a: self.refresh())
+        self.refresh()
+
+    def toggle(self):
+        Window.always_on_top = not Window.always_on_top
+
+    def refresh(self):
+        on = bool(Window.always_on_top)
+        self.text = "Pinned" if on else "Pin"
+        self.tip = TIP_ON if on else TIP_OFF
+        self.background_color = theme.ACCENT if on else self._plain
+
+
+def _find_back(widget):
+    if isinstance(widget, Button) and widget.text in BACK:
+        return widget
+    for child in widget.children:
+        found = _find_back(child)
+        if found is not None:
+            return found
+    return None
+
+
+def attach(screen, enabled=True):
+    """Add (or remove) the Pin button next to the screen's Back button."""
+    if screen is None or screen.name not in ROUTES or not supported():
+        return None
+    old = getattr(screen, "_pin_button", None)
+    if not enabled:
+        if old is not None and old.parent is not None:
+            old.parent.remove_widget(old)
+        screen._pin_button = None
+        if Window.always_on_top:
+            Window.always_on_top = False
+        return None
+    if old is not None:
+        return old
+    back = _find_back(screen)
+    if back is None or back.parent is None:
+        return None
+    row = back.parent
+    pin = PinButton()
+    if getattr(row, "orientation", "") != "horizontal":
+        # a full-width Back at the bottom: share its line with the pin
+        at = row.children.index(back)
+        line = BoxLayout(size_hint_y=None, height=back.height, spacing=dp(6))
+        row.remove_widget(back)
+        line.add_widget(back)
+        row.add_widget(line, index=at)
+        row = line
+    pin.size_hint_y = back.size_hint_y
+    if back.size_hint_y is None:
+        pin.height = back.height
+    row.add_widget(pin, index=row.children.index(back))     # right after Back
+    screen._pin_button = pin
+    return pin

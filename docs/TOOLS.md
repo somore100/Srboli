@@ -66,3 +66,7 @@
 | **File Converter** | Batch-convert images (png/jpg/webp/bmp/gif/tiff/ico/pdf), documents (txt/md/html/docx/pdf/csv/tsv/json) and - on desktop with ffmpeg - audio/video. *PDF tab* (was PDF Tools): Merge several PDFs into one (set the order), or split one PDF: a file per page, N pages per file, or pick pages (`1-3, 5, 8-`) into a new file. Shows page counts, reports password-protected or damaged files clearly. Originals are never changed: results go to a `srboli_pdf` folder next to the first file. Needs the pypdf library (in the requirements files). *Base64 tab* (was File to Base64): Any file ⇄ Base64 (background-threaded for large files) |
 | **Settings** | Reorder (within a section) / hide dashboard screens, toggle lazy-loading, manage the background service and autostart, move or clear your data folder safely, export logs/data as a zip, save a diagnostic report, see and grant Android permissions |
 | **Open with / Share to Srboli** (Android) | Pick Srboli in "Open with" or "Share" for text, images, audio, video, PDFs and zips: a small chooser asks what to do: audio can play in the Music Player, text files open in the Text Editor, shared text in the Text Workbench, anything can go to the File Inspector. The original is never changed (a copy is used) |
+
+## Pin and hover messages (desktop)
+
+**Pin** beside Back keeps Srboli above other windows (calculator, timers, notes, music, video, AI Chat and a few more). Resting the mouse on a common button or a Dashboard tile says what it does. Both are on by default; Settings > Appearance switches them off.

@@ -466,6 +466,19 @@ class SrboliApp(App):
         sm.current = "dashboard"
 
         try:
+            from core import hover as _hover, pin as _pin
+            from screens.registry import DESCRIPTIONS as _DESC
+
+            def _pin_screen(manager, screen):
+                _pin.attach(screen, load_settings().get("pin_button", True))
+            sm.bind(current_screen=_pin_screen)
+            if _hover.supported():
+                self._hover = _hover.Hover(
+                    lambda: load_settings().get("hover_tips", True), _DESC)
+        except Exception as _e:
+            print(f"pin / hover unavailable: {_e}")
+
+        try:
             import core.advlog as _advlog
             _advlog.install(Window, sm)
             _advlog.set_enabled(settings_cfg.get("advanced_logging", False))
