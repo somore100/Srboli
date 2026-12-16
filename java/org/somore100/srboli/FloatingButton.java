@@ -26,12 +26,16 @@ import android.widget.TextView;
 public class FloatingButton {
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static WindowManager windows;
-    private static TextView bubble;
+    private static volatile TextView bubble;
     private static LinearLayout panel;
 
     // ---- called from the app (any thread) ---------------------------------
     public static boolean allowed(Context c) {
         return Settings.canDrawOverlays(c);
+    }
+
+    public static boolean shown() {
+        return bubble != null;
     }
 
     public static void show(Context c) {

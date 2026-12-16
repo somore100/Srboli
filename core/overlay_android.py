@@ -22,6 +22,10 @@ def is_on():
     return bool(supported() and _button().allowed(_activity()))
 
 
+def is_shown():
+    return bool(supported() and _button().shown())
+
+
 def show():
     _button().show(_activity())
 

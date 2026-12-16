@@ -62,6 +62,7 @@ SCREENS = [
     ("pomodoro",       "screens.pomodoro_screen",         "PomodoroScreen"),
     ("cleanup",        "screens.cleanup_screen",          "CleanupScreen"),
     ("cursor_overlay", "screens.cursor_overlay_screen",   "CursorOverlayScreen"),
+    ("floating_button", "screens.floating_button_screen", "FloatingButtonScreen"),
 ]
 
 LABELS = {
@@ -110,6 +111,7 @@ LABELS = {
     "pomodoro":       "Pomodoro",
     "cleanup":        "Cleanup",
     "cursor_overlay": "Cursor Overlay",
+    "floating_button": "Floating Button",
     "learn":          "Learn",
     "ai_chat":        "AI Chat",
     "script_builder": "Script Builder",
@@ -172,6 +174,7 @@ DESCRIPTIONS = {
     "pomodoro":       "Focus and break timer",
     "cleanup":        "Free space and memory",
     "cursor_overlay": "Highlight the mouse pointer",
+    "floating_button": "A button over other apps (Android)",
 }
 
 
@@ -183,6 +186,7 @@ ALIASES = {
     "script_mode":    ["prompter", "teleprompter", "script", "script / teleprompter"],
     "disk_space":     ["disk", "space", "storage", "largest", "big files", "folder size", "treemap", "free space", "analyzer"],
     "cursor_overlay": ["cursor", "mouse", "pointer", "highlight", "presentation", "recording", "ring", "crosshair"],
+    "floating_button": ["overlay", "bubble", "floating ball", "on top", "android"],
     "cleanup":        ["clean","junk", "cache", "temp", "trash", "free space", "ram", "memory", "processes", "tidy", "refresh", "unload", "boost", "speed up", "lag"],
     "pomodoro":       ["focus", "timer", "break", "work", "study", "productivity", "tomato"],
     "precision_canvas": ["precision", "vector", "cad", "geometry", "draw", "svg", "shapes", "snap", "grid", "drafting", "maths", "math", "srbd", "design"],
@@ -307,7 +311,7 @@ GROUPS = [
      ["loading_timer", "pomodoro", "reminders", "basic_tools"]),
     ("system", "System",
      ["system_stats", "cleanup", "disk_space", "startup", "quickswitcher", "cover",
-      "cursor_overlay", "shortcut"]),
+      "cursor_overlay", "floating_button", "shortcut"]),
     ("fun", "Fun",
      ["minesweeper", "chess", "random_tools", "backrooms", "unhelpful_calc", "draw_guess"]),
 ]

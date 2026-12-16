@@ -23,7 +23,6 @@ from kivy.uix.widget import Widget
 import app_data
 from core import calc_core
 from core import macro_core as mc
-from core import overlay_android as real
 from core import theme
 
 FOLDER = "macros"
@@ -36,21 +35,14 @@ PERMISSIONS_HELP = (
     "Accessibility service, which makes Android block the install, so Srboli does not "
     "have one.\n\n"
     "[b]If Android says the setting is restricted[/b] (apps installed from a file, not a store):\n"
-    "1. Press [b]Use it for real[/b], then [b]Open in Settings[/b], and try to switch it on "
-    "once. Android blocks it and notes the attempt.\n"
+    "1. On the [b]Floating Button[/b] screen press [b]Open in Settings[/b], and try to "
+    "switch it on once. Android blocks it and notes the attempt.\n"
     "2. Press [b]App info[/b] (or Settings > Apps > Srboli).\n"
     "3. Tap the [b]three dots at the top right of that page[/b], above the app's name. They "
     "only appear after the blocked attempt. Choose [b]Allow restricted settings[/b].\n"
     "4. Confirm with your fingerprint or PIN, then switch it on again.\n\n"
     "On Samsung phones the three dots are on the Srboli page itself, not in the list of "
     "all apps. Menus differ a little between brands. You can switch it off again at any time.")
-REAL_STEPS = (
-    "Android needs one switch from you; no app may turn it on itself.\n\n"
-    "1. Press Open in Settings and allow Srboli to display over other apps.\n\n"
-    "If Android says the setting is restricted (apps installed from a file): "
-    "press App info, tap the three dots at the top right (they appear only after "
-    "that blocked attempt), choose Allow restricted settings, then do step 1 again.\n\n"
-    "The button only brings you back to Srboli. It cannot read or tap anything.")
 BLUE = (0.25, 0.55, 1.0)
 GREEN = (0.2, 0.8, 0.4)
 ORANGE = (1.0, 0.55, 0.15)
@@ -1121,59 +1113,11 @@ class Sandbox(Widget):
 class OverlaySandboxScreen(Screen):
     title = "Overlay Sandbox"
 
-    def real_tools(self):
-        """The real floating button (Android): switch it on and show it."""
-        box = BoxLayout(orientation="vertical", spacing=dp(8), padding=dp(10))
-        status = Label(font_size=sp(12), halign="left", valign="top")
-        status.bind(size=lambda w, v: setattr(w, "text_size", v))
-        box.add_widget(status)
-        pop = Popup(title="Floating tools over other apps", content=box,
-                    size_hint=(0.94, 0.85))
-
-        def button(text, fn, needs_phone=True):
-            b = Button(text=text, size_hint_y=None, height=dp(46), font_size=sp(13))
-            b.disabled = needs_phone and not real.supported()
-
-            def pressed(*a):
-                try:
-                    fn()
-                except Exception as e:
-                    status.text = f"That didn't work: {e}"
-            b.bind(on_release=pressed)
-            box.add_widget(b)
-
-        def refresh():
-            if not real.supported():
-                status.text = ("This works on Android phones only for now. The sandbox "
-                               "behind this window shows what it does.")
-            elif real.is_on():
-                status.text = ("It is allowed. Press Show, then open any app: tap the "
-                               "SRB button to come back to Srboli.")
-            else:
-                status.text = REAL_STEPS
-
-        def show():
-            if real.is_on():
-                real.show()
-            refresh()
-
-        button("1. Open in Settings", real.open_overlay_settings)
-        button("App info (for \"restricted\")", real.open_app_info)
-        button("2. Show the floating button", show)
-        button("Hide it", real.hide)
-        button("Close", pop.dismiss, needs_phone=False)
-        refresh()
-        pop.open()
-
     def __init__(self, **kw):
         super().__init__(**kw)
         root = BoxLayout(orientation="vertical", spacing=dp(3), padding=dp(4))
         bar = ScrollView(size_hint_y=None, height=dp(44), do_scroll_y=False)
         row = BoxLayout(size_hint_x=None, spacing=dp(4))
-        use = Button(text="Use it for real (over other apps)", size_hint_y=None,
-                     height=dp(44), font_size=sp(13), background_color=theme.ACCENT)
-        use.bind(on_release=lambda *a: self.real_tools())
-        root.add_widget(use)
         self.sb = Sandbox(folder_fn=self._folder)
         self.btns = {}
         for key, text, fn in (("back", "Back", self._leave),

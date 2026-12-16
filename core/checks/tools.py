@@ -69,7 +69,9 @@ def fast_transfer(ctx):
     ctx.write("src/a.txt", "a")
     ctx.write("src/d/b.txt", "bb")
     pairs = t.collect_files_with_relpaths(ctx.path("src"))
-    t.run_transfer(pairs, ctx.path("dst"), "copy", 2, settle=0)
+    done = t.run_transfer(pairs, ctx.path("dst"), "copy", 2, settle=0)
+    # name the real reason: a missing file alone says nothing (seen on a phone)
+    _eq([(r[0], r[3]) for r in done if r[0] != "done"], [], "not copied")
     _eq(ctx.read("dst", "d", "b.txt"), "bb")
     assert os.path.exists(ctx.path("src", "a.txt")), "copy removed the source"
 
@@ -85,7 +87,8 @@ def backup(ctx):
     second = b.run_backup(ctx.path("src"), ctx.path("dst"), "incr")
     _eq((second.ok, second.copied), (True, 1), "incremental")
     group = b.set_dir_for(ctx.path("dst"), ctx.path("src"))
-    b.run_restore(group, second.name, ctx.path("back"))
+    res = b.run_restore(group, second.name, ctx.path("back"))
+    _eq((res.error, res.failed, res.skipped), ("", [], []), "restore")
     _eq((ctx.read("back", "a.txt"), ctx.read("back", "b.txt")), ("one", "two"))
 
 

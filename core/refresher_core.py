@@ -25,6 +25,7 @@ ALWAYS_KEEP = {
     "cover": "screen cover",
     "cursor_overlay": "overlay",
     "overlay_sandbox": "overlay",
+    "floating_button": "overlay",
     "quickswitcher": "listens for shortcuts",
     "clipboard": "records the clipboard",
     "reminders": "reminders",
