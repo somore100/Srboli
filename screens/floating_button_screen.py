@@ -11,7 +11,8 @@ from core import theme
 from screens.scaffold import ToolScreen
 
 ABOUT = ("A small SRB button that stays on top of other apps. Tap it to come back "
-         "to Srboli or to close it. It cannot read or tap anything.")
+         "to Srboli, hold it to change its size and look, drag it onto the X to "
+         "close it. It cannot read or tap anything.")
 ALLOW_STEPS = (
     "Android needs one switch from you; no app may turn it on itself.\n\n"
     "1. Press Open in Settings and allow Srboli to display over other apps.\n\n"
@@ -27,7 +28,7 @@ class FloatingButtonScreen(ToolScreen):
         super().__init__(**kw)
         self._poll = None
         self._error = ""
-        self.body.add_widget(self._text(ABOUT, dp(54)))
+        self.body.add_widget(self._text(ABOUT, dp(72)))
         self.switch = Button(size_hint_y=None, height=dp(64), font_size=sp(16))
         self.switch.bind(on_release=lambda *a: self._do(self.toggle))
         self.body.add_widget(self.switch)

@@ -2,6 +2,7 @@ package org.somore100.srboli;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
@@ -10,14 +11,17 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * The floating button over other apps: tap it to get back to Srboli.
+ * The floating button over other apps: tap it to get back to Srboli, hold it to
+ * change how it looks, drag it onto the X to close it.
  *
  * It only needs "Display over other apps". Tapping and swiping for the user
  * would need an accessibility service, which makes Android block the whole APK
@@ -28,6 +32,11 @@ public class FloatingButton {
     private static WindowManager windows;
     private static volatile TextView bubble;
     private static LinearLayout panel;
+    private static TextView target;           // the X shown while dragging
+
+    private static final int[] SIZES = {40, 52, 68};
+    private static final String[] SIZE_NAMES = {"small", "medium", "large"};
+    private static final int[] SOLID = {100, 75, 50};
 
     // ---- called from the app (any thread) ---------------------------------
     public static boolean allowed(Context c) {
@@ -65,48 +74,142 @@ public class FloatingButton {
         return p;
     }
 
+    private static SharedPreferences prefs(Context c) {
+        return c.getSharedPreferences("srboli_floating_button", Context.MODE_PRIVATE);
+    }
+
+    private static int width(Context c) {
+        return c.getResources().getDisplayMetrics().widthPixels;
+    }
+
+    private static int height(Context c) {
+        return c.getResources().getDisplayMetrics().heightPixels;
+    }
+
+    private static int size(Context c) {
+        return dp(c, SIZES[prefs(c).getInt("size", 1)]);
+    }
+
+    private static boolean snaps(Context c) {
+        return prefs(c).getBoolean("snap", true);
+    }
+
+    private static GradientDrawable circle(Context c, String color) {
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.OVAL);
+        d.setColor(Color.parseColor(color));
+        d.setStroke(dp(c, 2), Color.WHITE);
+        return d;
+    }
+
+    private static TextView round(Context c, String text, String color, int side) {
+        TextView t = new TextView(c);
+        t.setText(text);
+        t.setTextColor(Color.WHITE);
+        t.setTextSize(11);
+        t.setGravity(Gravity.CENTER);
+        t.setBackground(circle(c, color));
+        t.setWidth(side);
+        t.setHeight(side);
+        return t;
+    }
+
+    /** Size and see-through level, and against a side when sticking is on. */
+    private static void applyLook(Context c) {
+        int side = size(c);
+        bubble.setWidth(side);
+        bubble.setHeight(side);
+        bubble.setAlpha(SOLID[prefs(c).getInt("solid", 0)] / 100f);
+        if (bubble.getLayoutParams() != null) settle(c);
+    }
+
+    /** Keep the button on the screen, and against the nearer side if asked. */
+    private static void settle(Context c) {
+        WindowManager.LayoutParams p = (WindowManager.LayoutParams) bubble.getLayoutParams();
+        int side = size(c), margin = dp(c, 4);
+        int right = width(c) - side - margin;
+        if (snaps(c)) p.x = p.x + side / 2 < width(c) / 2 ? margin : right;
+        else p.x = Math.max(0, Math.min(p.x, width(c) - side));
+        p.y = Math.max(0, Math.min(p.y, height(c) - side - dp(c, 48)));
+        windows.updateViewLayout(bubble, p);
+    }
+
+    private static boolean overTarget(Context c, float rawX, float rawY) {
+        return Math.abs(rawX - width(c) / 2f) < dp(c, 70) && rawY > height(c) - dp(c, 150);
+    }
+
+    private static void showTarget(Context c) {
+        if (target != null) return;
+        target = round(c, "X", "#CC444A55", dp(c, 64));
+        WindowManager.LayoutParams p = params(0, dp(c, 48));
+        p.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        p.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        windows.addView(target, p);
+    }
+
+    private static void hideTarget() {
+        if (target != null) windows.removeView(target);
+        target = null;
+    }
+
     private static void showBubble(final Context c) {
         if (bubble != null || !allowed(c)) return;
         windows = (WindowManager) c.getSystemService(Context.WINDOW_SERVICE);
-        bubble = new TextView(c);
-        bubble.setText("SRB");
-        bubble.setTextColor(Color.WHITE);
-        bubble.setTextSize(11);
-        bubble.setGravity(Gravity.CENTER);
-        GradientDrawable d = new GradientDrawable();
-        d.setShape(GradientDrawable.OVAL);
-        d.setColor(Color.parseColor("#3F8CFF"));
-        d.setStroke(dp(c, 2), Color.WHITE);
-        bubble.setBackground(d);
-        bubble.setWidth(dp(c, 52));
-        bubble.setHeight(dp(c, 52));
+        bubble = round(c, "SRB", "#3F8CFF", size(c));
         bubble.setOnTouchListener(new View.OnTouchListener() {
             float downX, downY;
             int startX, startY;
-            boolean moved;
+            boolean moved, held;
+            final Runnable hold = new Runnable() {
+                public void run() {
+                    if (bubble == null) return;
+                    held = true;
+                    bubble.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                    closePanel();
+                    openSettings(c);
+                }
+            };
 
             @Override public boolean onTouch(View v, MotionEvent e) {
                 WindowManager.LayoutParams p = (WindowManager.LayoutParams) v.getLayoutParams();
-                if (e.getAction() == MotionEvent.ACTION_DOWN) {
+                int action = e.getAction();
+                if (action == MotionEvent.ACTION_DOWN) {
                     downX = e.getRawX(); downY = e.getRawY();
                     startX = p.x; startY = p.y;
                     moved = false;
-                } else if (e.getAction() == MotionEvent.ACTION_MOVE) {
+                    held = false;
+                    main.postDelayed(hold, ViewConfiguration.getLongPressTimeout());
+                } else if (action == MotionEvent.ACTION_MOVE) {
                     float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
-                    if (moved || Math.hypot(dx, dy) > dp(c, 8)) {
-                        moved = true;
-                        closePanel();
+                    if (moved || (!held && Math.hypot(dx, dy) > dp(c, 8))) {
+                        if (!moved) {
+                            moved = true;
+                            main.removeCallbacks(hold);
+                            closePanel();
+                            showTarget(c);
+                        }
                         p.x = startX + Math.round(dx);
                         p.y = startY + Math.round(dy);
                         windows.updateViewLayout(v, p);
+                        target.setBackground(circle(c, overTarget(c, e.getRawX(), e.getRawY())
+                                ? "#E5484D" : "#CC444A55"));
                     }
-                } else if (e.getAction() == MotionEvent.ACTION_UP && !moved) {
-                    if (panel != null) closePanel(); else openPanel(c);
+                } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    main.removeCallbacks(hold);
+                    if (moved) {
+                        hideTarget();
+                        if (action == MotionEvent.ACTION_UP && overTarget(c, e.getRawX(), e.getRawY()))
+                            removeAll();
+                        else settle(c);
+                    } else if (!held && action == MotionEvent.ACTION_UP) {
+                        if (panel != null) closePanel(); else openPanel(c);
+                    }
                 }
                 return true;
             }
         });
-        windows.addView(bubble, params(dp(c, 8), dp(c, 160)));
+        bubble.setAlpha(SOLID[prefs(c).getInt("solid", 0)] / 100f);
+        windows.addView(bubble, params(snaps(c) ? dp(c, 4) : dp(c, 8), dp(c, 160)));
     }
 
     private static void button(Context c, String text, final Runnable action) {
@@ -121,13 +224,54 @@ public class FloatingButton {
         panel.addView(b);
     }
 
-    private static void openPanel(final Context c) {
+    private static void newPanel(Context c) {
         panel = new LinearLayout(c);
         panel.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable d = new GradientDrawable();
         d.setColor(Color.parseColor("#EE20242C"));
         d.setCornerRadius(dp(c, 14));
         panel.setBackground(d);
+    }
+
+    /** Beside the button, on whichever side has room. */
+    private static void placePanel(Context c, int rows) {
+        WindowManager.LayoutParams b = (WindowManager.LayoutParams) bubble.getLayoutParams();
+        int side = size(c);
+        int x = b.x + side / 2 < width(c) / 2 ? b.x + side + dp(c, 8) : b.x - dp(c, 200);
+        int y = Math.max(0, Math.min(b.y, height(c) - dp(c, 44) * rows - dp(c, 48)));
+        windows.addView(panel, params(x, y));
+    }
+
+    private static void openSettings(final Context c) {
+        final SharedPreferences p = prefs(c);
+        newPanel(c);
+        cycle(c, "Size: " + SIZE_NAMES[p.getInt("size", 1)], new Runnable() {
+            public void run() { p.edit().putInt("size", (p.getInt("size", 1) + 1) % 3).apply(); }
+        });
+        cycle(c, "Solid: " + SOLID[p.getInt("solid", 0)] + "%", new Runnable() {
+            public void run() { p.edit().putInt("solid", (p.getInt("solid", 0) + 1) % 3).apply(); }
+        });
+        cycle(c, "Stick to edge: " + (snaps(c) ? "yes" : "no"), new Runnable() {
+            public void run() { p.edit().putBoolean("snap", !snaps(c)).apply(); }
+        });
+        button(c, "Done", new Runnable() { public void run() { closePanel(); } });
+        placePanel(c, 4);
+    }
+
+    /** A row that changes one setting, applies it and shows the new value. */
+    private static void cycle(final Context c, String text, final Runnable change) {
+        button(c, text, new Runnable() {
+            public void run() {
+                change.run();
+                closePanel();
+                applyLook(c);
+                openSettings(c);
+            }
+        });
+    }
+
+    private static void openPanel(final Context c) {
+        newPanel(c);
         button(c, "Open Srboli", new Runnable() {
             public void run() {
                 closePanel();
@@ -135,11 +279,11 @@ public class FloatingButton {
                 if (i != null) c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             }
         });
+        button(c, "Button settings", new Runnable() {
+            public void run() { closePanel(); openSettings(c); }
+        });
         button(c, "Close floating button", new Runnable() { public void run() { removeAll(); } });
-        WindowManager.LayoutParams b = (WindowManager.LayoutParams) bubble.getLayoutParams();
-        int width = c.getResources().getDisplayMetrics().widthPixels;
-        int x = b.x < width / 2 ? b.x + dp(c, 60) : b.x - dp(c, 190);
-        windows.addView(panel, params(x, b.y));
+        placePanel(c, 3);
     }
 
     private static void closePanel() {
@@ -150,6 +294,7 @@ public class FloatingButton {
     private static void removeAll() {
         if (bubble == null) return;
         closePanel();
+        hideTarget();
         windows.removeView(bubble);
         bubble = null;
     }
