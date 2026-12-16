@@ -1,6 +1,6 @@
 # tests/test_video_dl_core.py - Video Downloader engine, with a fake yt-dlp module
 # and a fake yt-dlp program (no network, no real yt-dlp needed).
-import os, sys, stat, tempfile, threading, types
+import os, sys, stat, tempfile, threading, time, types
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from core import video_dl_core as v
 
@@ -50,6 +50,7 @@ class YDL:
 fake.YoutubeDL = YDL
 sys.modules["yt_dlp"] = fake; sys.modules["yt_dlp.version"] = ver
 assert v.backend() == ("module", "2099.1.1")
+v.in_process = lambda: True      # the fake module only exists in this process
 seen = []
 got = v.download("https://site.test/v/1", out, "Up to 720p", on_progress=seen.append)
 assert got.endswith("Clip [id1].mp4") and os.path.exists(got)
@@ -86,5 +87,23 @@ if os.name != "nt":
         v.download("https://site.test/fail", out); raise SystemExit("error not raised")
     except RuntimeError as e:
         assert "login or is private" in str(e), e
+    assert {"--progress", "--no-quiet"} <= set(v.program_args(prog, "https://x.test/v", out, "Sound only"))
+
+    # Cancel while yt-dlp is silent: it and its children die, half files go
+    dest = os.path.join(out, "Slow [s1].mp4")
+    with open(prog, "w") as f:
+        f.write("#!/bin/sh\necho '[download] Destination: %s'\ntouch '%s.part' '%s.ytdl' '%s.part-Frag3.part'\n"
+                "(sleep 2; touch '%s/child-lived') &\nsleep 30\n" % (dest, dest, dest, dest, out))
+    open(os.path.join(out, "keep.mp4"), "w").close()
+    stop, began = threading.Event(), time.monotonic()
+    threading.Timer(0.7, stop.set).start()
+    try:
+        v.download("https://site.test/slow", out, cancel=stop); raise SystemExit("not cancelled")
+    except v.Cancelled:
+        pass
+    assert time.monotonic() - began < 5
+    time.sleep(2.5)
+    left = [n for n in os.listdir(out) if n.startswith("Slow") or n == "child-lived"]
+    assert not left and os.path.exists(os.path.join(out, "keep.mp4")), left
     v.module_version = real_import
 print("video dl core OK")

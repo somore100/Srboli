@@ -5,12 +5,15 @@
 # Only for videos you may download: your own uploads, free-licensed or public-domain
 # media, or sites whose terms allow it. Many sites (YouTube among them) forbid
 # downloading in their terms of service.
+import glob
 import os
 import platform
 import re
 import shutil
+import signal
 import subprocess
 import sys
+import threading
 
 TERMS_NOTE = ("Only download videos you have the right to: your own, free-licensed "
               "or public-domain ones, or where the site's terms allow it. Many sites, "
@@ -164,7 +167,9 @@ def module_options(out_dir, label, hook, ffmpeg=True, playlist=False):
 
 def program_args(path, url, out_dir, label, ffmpeg=True, playlist=False):
     sel, mode = format_for(label, ffmpeg)
-    args = [path, "--newline", "--no-warnings", "--socket-timeout", "30", "-f", sel,
+    head = list(path) if isinstance(path, (list, tuple)) else [path]
+    # --print alone silences yt-dlp: ask for the progress and the file names back
+    args = head + ["--newline", "--progress", "--no-quiet", "--no-warnings", "--socket-timeout", "30", "-f", sel,
             "-o", os.path.join(out_dir, OUT_TEMPLATE),
             "--print", "after_move:SRBOLI_FILE %(filepath)s",
             "--no-playlist" if not playlist else "--yes-playlist"]
@@ -224,6 +229,84 @@ class Cancelled(Exception):
     pass
 
 
+def in_process():
+    """A download running inside Srboli cannot be stopped while it waits on the
+    network, so the module is run as its own program where that is possible
+    (not on Android, and not in a packed build, which has no Python to run)."""
+    return "ANDROID_ARGUMENT" in os.environ or bool(getattr(sys, "frozen", False))
+
+
+def _kill_tree(proc):
+    """Stop yt-dlp and anything it started (ffmpeg)."""
+    if proc.poll() is not None:
+        return
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+                           capture_output=True, creationflags=0x08000000)
+        else:
+            os.killpg(proc.pid, signal.SIGKILL)
+    except OSError:
+        pass
+    if proc.poll() is None:
+        proc.kill()
+
+
+def remove_partial(destinations):
+    """Delete what a cancelled run left half done. A finished video is kept."""
+    for dest in destinations:
+        names = [dest + ".part", dest + ".ytdl"] + glob.glob(glob.escape(dest) + ".part-*")
+        if re.search(r"\.f[\w-]+\.\w+$", dest):      # one stream, not yet joined
+            names.append(dest)
+        for name in names:
+            try:
+                os.remove(name)
+            except OSError:
+                pass
+
+
+def _run_program(command, on_progress, cancel, say):
+    """Run yt-dlp and follow its output; Cancel ends it even while it is silent."""
+    flags = {"creationflags": 0x08000000} if os.name == "nt" else {"start_new_session": True}
+    proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            text=True, bufsize=1, errors="replace", **flags)
+    ended = threading.Event()
+
+    def watch():
+        while not ended.is_set():
+            if cancel.wait(0.2):
+                _kill_tree(proc)
+                return
+    if cancel is not None:
+        threading.Thread(target=watch, daemon=True).start()
+    path, last_err, destinations = "", "", []
+    try:
+        for line in proc.stdout:
+            line = line.rstrip()
+            if line.startswith("SRBOLI_FILE "):
+                path = line[len("SRBOLI_FILE "):]
+                continue
+            if line.startswith("[download] Destination: "):
+                destinations.append(line[len("[download] Destination: "):])
+            p = parse_progress(line)
+            if p and on_progress:
+                on_progress(p)
+            elif line.startswith("ERROR"):
+                last_err = line
+            elif line and not p:
+                say(line[:160])
+        code = proc.wait()
+    finally:
+        ended.set()
+        _kill_tree(proc)
+    if cancel is not None and cancel.is_set():
+        remove_partial(destinations)
+        raise Cancelled()
+    if code != 0:
+        raise RuntimeError(_short_error(last_err or "yt-dlp stopped with an error."))
+    return path
+
+
 def download(url, out_dir, label=DEFAULT_FORMAT, on_progress=None, cancel=None,
              on_line=None, playlist=False):
     """Download one link into out_dir. Blocking: run it in a thread.
@@ -237,6 +320,8 @@ def download(url, out_dir, label=DEFAULT_FORMAT, on_progress=None, cancel=None,
     kind, where = backend()
     ff = has_ffmpeg()
     say = on_line or (lambda t: None)
+    if kind == "module" and not in_process():
+        kind, where = "program", [sys.executable, "-m", "yt_dlp"]
     if kind == "module":
         import yt_dlp
         saved = []
@@ -266,29 +351,8 @@ def download(url, out_dir, label=DEFAULT_FORMAT, on_progress=None, cancel=None,
                 raise Cancelled()
             raise RuntimeError(_short_error(str(e)))
     if kind == "program":
-        proc = subprocess.Popen(program_args(where, url, out_dir, label, ff, playlist),
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                text=True, bufsize=1)
-        path, last_err = "", ""
-        for line in proc.stdout:
-            if cancel is not None and cancel.is_set():
-                proc.kill()
-                proc.wait()
-                raise Cancelled()
-            line = line.rstrip()
-            if line.startswith("SRBOLI_FILE "):
-                path = line[len("SRBOLI_FILE "):]
-                continue
-            p = parse_progress(line)
-            if p and on_progress:
-                on_progress(p)
-            elif line.startswith("ERROR"):
-                last_err = line
-            elif line and not p:
-                say(line[:160])
-        if proc.wait() != 0:
-            raise RuntimeError(_short_error(last_err or "yt-dlp stopped with an error."))
-        return path
+        return _run_program(program_args(where, url, out_dir, label, ff, playlist),
+                            on_progress, cancel, say)
     raise RuntimeError(install_hint())
 
 

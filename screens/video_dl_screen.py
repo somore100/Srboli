@@ -265,7 +265,7 @@ class VideoDlScreen(ToolScreen):
             Clock.schedule_once(lambda dt: current() and self._on_progress(p), 0)
 
         def line(t):
-            Clock.schedule_once(lambda dt: current() and self._say(t), 0)
+            Clock.schedule_once(lambda dt: current() and self._on_line(t), 0)
         try:
             path = core.download(url, folder, label, on_progress=prog, cancel=cancel,
                                  on_line=line)
@@ -275,6 +275,12 @@ class VideoDlScreen(ToolScreen):
         except Exception as e:
             msg = str(e) or type(e).__name__
             Clock.schedule_once(lambda dt: current() and self._done("", msg), 0)
+
+    def _on_line(self, text):
+        if text.startswith("[download] Destination:"):
+            self._progress_seen = True          # no longer "looking up"
+            text = "Downloading..."
+        self._say(text)
 
     def _on_progress(self, p):
         self._progress_seen = True

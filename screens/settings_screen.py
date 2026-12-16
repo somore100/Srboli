@@ -856,7 +856,7 @@ class SettingsScreen(Screen):
         save_settings(self._cfg)
         for screen in (self.manager.screens if self.manager else []):
             pin.attach(screen, active)
-        self._status.text = ("Tools such as the calculator and notes now have a Pin button."
+        self._status.text = ("Every screen now has a Pin button."
                              if active else "The Pin button is off.")
 
     def _toggle_hover(self, inst, active):

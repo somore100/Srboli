@@ -16,11 +16,13 @@ assert hover.describe("Zzz") is None
 assert hover.describe("Zzz", tip="own") == "own"
 assert hover.describe("Notes", route="text_editor", descriptions={"text_editor": "d"}) == "d"
 
-# every listed screen gets exactly one Pin, on the same line as its Back button
-for route, mod, cls in SCREENS:
-    if route not in pin.ROUTES:
-        continue
-    screen = getattr(importlib.import_module(mod), cls)(name=route)
+# every screen gets exactly one Pin, on the same line as its Back button
+import kivy.clock
+for route, mod, cls in SCREENS + [("dashboard", "screens.dashboard_screen", "Dashboard")]:
+    if route == "learn":
+        continue                       # builds its Back row when it is entered
+    cls = getattr(importlib.import_module(mod), cls)
+    screen = cls(name=route) if route != "dashboard" else cls(open_route=print, version="t", name=route)
     button = pin.attach(screen)
     assert button is not None, route + ": no Back button found"
     assert pin.attach(screen) is button, route

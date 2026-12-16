@@ -470,8 +470,12 @@ class SrboliApp(App):
             from screens.registry import DESCRIPTIONS as _DESC
 
             def _pin_screen(manager, screen):
-                _pin.attach(screen, load_settings().get("pin_button", True))
+                from kivy.clock import Clock as _C
+                put = lambda dt: _pin.attach(screen, load_settings().get("pin_button", True))
+                put(0)
+                _C.schedule_once(put, 0.3)      # screens that build themselves late
             sm.bind(current_screen=_pin_screen)
+            _pin_screen(sm, sm.current_screen)
             if _hover.supported():
                 self._hover = _hover.Hover(
                     lambda: load_settings().get("hover_tips", True), _DESC)

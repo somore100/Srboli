@@ -69,4 +69,4 @@
 
 ## Pin and hover messages (desktop)
 
-**Pin** beside Back keeps Srboli above other windows (calculator, timers, notes, music, video, AI Chat and a few more). Resting the mouse on a common button or a Dashboard tile says what it does. Both are on by default; Settings > Appearance switches them off.
+**Pin**, beside Back on every screen (and beside Settings on the Dashboard), keeps Srboli above other windows. Resting the mouse on a common button or a Dashboard tile says what it does. Both are on by default; Settings > Appearance switches them off.

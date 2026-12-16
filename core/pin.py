@@ -8,10 +8,7 @@ from kivy.utils import platform
 
 from core import theme
 
-# screens worth keeping in view while working in another window
-ROUTES = {"basic_tools", "pomodoro", "loading_timer", "reminders", "music", "video",
-          "text_editor", "speech", "ai_chat", "clipboard", "color_picker"}
-BACK = ("< Back", "Back")
+BACK = ("< Back", "Back", "Settings")      # "Settings": the Dashboard's corner
 TIP_OFF = "Keep Srboli above other windows"
 TIP_ON = "Stop keeping Srboli above other windows"
 
@@ -39,11 +36,11 @@ class PinButton(Button):
         self.background_color = theme.ACCENT if on else self._plain
 
 
-def _find_back(widget):
-    if isinstance(widget, Button) and widget.text in BACK:
+def _find_back(widget, words=BACK):
+    if isinstance(widget, Button) and widget.text in words:
         return widget
     for child in widget.children:
-        found = _find_back(child)
+        found = _find_back(child, words)
         if found is not None:
             return found
     return None
@@ -51,7 +48,7 @@ def _find_back(widget):
 
 def attach(screen, enabled=True):
     """Add (or remove) the Pin button next to the screen's Back button."""
-    if screen is None or screen.name not in ROUTES or not supported():
+    if screen is None or not supported():
         return None
     old = getattr(screen, "_pin_button", None)
     if not enabled:
@@ -61,9 +58,10 @@ def attach(screen, enabled=True):
         if Window.always_on_top:
             Window.always_on_top = False
         return None
-    if old is not None:
-        return old
-    back = _find_back(screen)
+    if old is not None and old.parent is not None:
+        return old                  # (a screen that rebuilt itself lost it)
+    words = BACK if screen.name == "dashboard" else BACK[:2]
+    back = _find_back(screen, words)
     if back is None or back.parent is None:
         return None
     row = back.parent
@@ -79,6 +77,7 @@ def attach(screen, enabled=True):
     pin.size_hint_y = back.size_hint_y
     if back.size_hint_y is None:
         pin.height = back.height
+    pin.pos_hint = dict(back.pos_hint)
     row.add_widget(pin, index=row.children.index(back))     # right after Back
     screen._pin_button = pin
     return pin

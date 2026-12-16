@@ -53,6 +53,5 @@ screen, and every item above still behaves sensibly with no model installed.
 ## Later
 
 - Android: the same engine built into the APK. Harder, so it follows desktop.
-- Teleprompter and batch copier screens, and a setting "Pin button on every
-  screen".
+- Teleprompter and batch copier screens.
 - A companion app for the floating tap macro.
