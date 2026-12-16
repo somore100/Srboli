@@ -220,7 +220,7 @@ jobs:
           path: |
             .buildozer
             ~/.buildozer
-          key: buildozer-v5-${{ hashFiles('buildozer.spec') }}
+          key: buildozer-v6-16k-${{ hashFiles('buildozer.spec') }}
 
       - name: Restore stable debug signing key
         env:
@@ -236,6 +236,19 @@ jobs:
           else
             echo "::warning::ANDROID_DEBUG_KEYSTORE_B64 secret not set - APK gets a random key and cannot update over older installs"
           fi
+
+      - name: Set the NDK's linker to 16 KB pages
+        run: |
+          # Buildozer only downloads the NDK when this folder is missing, so
+          # put it there first and patch its linker before anything compiles.
+          NDK=$HOME/.buildozer/android/platform/android-ndk-r25b
+          if [ ! -d "$NDK" ]; then
+            mkdir -p "$(dirname "$NDK")"
+            curl -fsSL --retry 3 -o /tmp/ndk.zip https://dl.google.com/android/repository/android-ndk-r25b-linux.zip
+            unzip -q /tmp/ndk.zip -d "$(dirname "$NDK")"
+            rm /tmp/ndk.zip
+          fi
+          python ci/align_ndk_16k.py "$NDK"
 
       - name: Fetch Java libraries from Google's mirror of Maven Central
         run: |
@@ -303,6 +316,9 @@ jobs:
             echo "::error::APK is not signed with the stored keystore - it would not update over earlier installs"
             exit 1
           fi
+
+      - name: Check the libraries are 16 KB aligned
+        run: python ci/check_16k.py "$(ls bin/*.apk | head -1)"
 
       - name: Upload build log
         if: always()
