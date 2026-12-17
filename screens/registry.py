@@ -238,6 +238,66 @@ ALIASES = {
 }
 
 
+# What a person types when they know the job, not the tool's name.
+_TASK_WORDS = {
+    "video":          ["play videos", "watch videos", "video player", "play movie", "play a video", "mkv", "avi", "subtitles", "queue videos"],
+    "music":          ["play music", "listen", "songs", "play songs", "mp3 player", "audio player", "playlist", "podcast"],
+    "video_dl":       ["download video", "save video", "download from youtube", "download a clip", "rip video", "download music from video"],
+    "speech":         ["read text aloud", "text to speech", "talk", "voice", "dictation", "speak", "speech to text", "transcribe", "narrate", "turn recording into text", "tts"],
+    "gallery":        ["sort photos", "organise photos", "photo cleanup", "pictures by date", "delete bad photos", "review photos"],
+    "image_tools":    ["resize photo", "shrink picture", "make photo smaller", "compress image", "crop", "rotate image", "convert image", "combine pictures"],
+    "converter":      ["convert file", "change format", "pdf to word", "merge pdf", "split pdf", "image to pdf", "base64", "docx to pdf"],
+    "compressor":     ["shrink text", "remove repeated lines", "clean a log", "dedupe lines"],
+    "volumes":        ["split a big file", "cut a file in parts", "send big file", "email attachment too big", "join parts"],
+    "explorer":       ["browse files", "open folder", "find a file", "file manager", "look through folders"],
+    "file_sorter":    ["organise files", "sort downloads", "rename many files", "move files by type", "clean my downloads", "file rules"],
+    "fast_transfer":  ["copy many files", "move files fast", "copy to usb", "copy to drive", "transfer files"],
+    "backup":         ["back up my files", "save a copy", "restore files", "backup folder", "protect my files"],
+    "sync":           ["keep folders the same", "mirror folder", "sync to usb", "sync two folders"],
+    "file_inspector": ["what is this file", "file info", "checksum", "is this file real", "hash a file", "check download"],
+    "disk_space":     ["what takes space", "disk full", "biggest files", "storage full", "find big files", "free up space"],
+    "cleanup":        ["free memory", "make it faster", "phone is slow", "delete junk", "clear cache", "clean temp files"],
+    "startup":        ["programs at startup", "boot programs", "stop apps starting", "slow boot"],
+    "system_stats":   ["cpu usage", "ram usage", "how hot", "monitor computer", "performance", "network speed", "ping"],
+    "clipboard":      ["what did i copy", "paste history", "copied text", "clipboard manager"],
+    "text_editor":    ["write a note", "take notes", "edit text", "markdown", "jot down", "open txt"],
+    "full_editor":    ["write a document", "make slides", "draw a diagram", "plan a project"],
+    "script_mode":    ["teleprompter", "read a script", "copy text in parts", "paste long text in chunks", "paste in pieces"],
+    "text_workbench": ["find and replace", "sort lines", "remove duplicates", "compare text", "format json", "regex tester", "count words", "clean text"],
+    "script_builder": ["make a script", "automate", "batch file", "bash script", "powershell script", "repeat a task"],
+    "ai_chat":        ["ask ai", "chatbot", "ask a question", "talk to ai", "assistant"],
+    "learn":          ["study", "make a quiz", "flashcards", "teach me", "practice", "exam", "memorise", "revise", "course"],
+    "math_steps":     ["solve equation", "homework", "show the steps", "algebra help", "derivative"],
+    "plotter":        ["draw a graph", "plot function", "graph an equation", "sine wave"],
+    "basic_tools":    ["calculator", "stopwatch", "alarm", "clock", "unit converter", "timer", "world time"],
+    "loading_timer":  ["turn off pc when done", "shut down after", "wait for a download", "countdown", "do something when finished"],
+    "pomodoro":       ["focus timer", "study timer", "work breaks", "stay focused", "25 minutes"],
+    "reminders":      ["remind me", "set a reminder", "to do", "don't forget", "notify me"],
+    "qr":             ["make qr code", "scan qr code", "qr", "link to code", "wifi qr"],
+    "color_picker":   ["pick a colour", "eyedropper", "what colour is this", "hex code", "colour from screen"],
+    "drawing":        ["paint", "sketch", "draw a picture", "doodle"],
+    "precision_canvas": ["exact drawing", "technical drawing", "measure shapes", "cad", "geometry drawing"],
+    "shape_gen":      ["make a logo", "pattern", "svg", "make shapes"],
+    "cover":          ["hide my screen", "blackout", "privacy screen", "cover the screen", "screen share privacy"],
+    "quickswitcher":  ["global shortcut", "hotkey to open app", "keyboard shortcut", "launch with keys"],
+    "shortcut":       ["desktop shortcut", "add to app menu", "make a launcher", "pin an app"],
+    "folder_colors":  ["colour a folder", "folder icon", "change folder icon", "mark folders"],
+    "cursor_overlay": ["highlight mouse", "show cursor", "mouse ring", "presentation pointer", "screen recording cursor"],
+    "floating_button": ["floating ball", "bubble over apps", "quick launcher", "always on top button", "overlay button"],
+    "random_tools":   ["roll dice", "flip a coin", "random number", "pick a name", "wheel", "make a password", "random picker"],
+    "morse":          ["morse code", "dots and dashes", "sos"],
+    "binary":         ["binary", "hexadecimal", "convert numbers", "base 2", "ascii codes", "bits and bytes"],
+    "minesweeper":    ["play a game", "bored", "puzzle", "mines"],
+    "chess":          ["play chess", "board game", "play a game", "versus computer"],
+    "backrooms":      ["scary", "horror", "play a game", "wiki"],
+    "draw_guess":     ["party game", "play with friends", "pictionary", "multiplayer game"],
+    "unhelpful_calc": ["joke calculator", "silly", "funny"],
+}
+for _route, _words in _TASK_WORDS.items():
+    if _route in {r for r, _, _ in SCREENS}:
+        ALIASES[_route] = ALIASES.get(_route, []) + [w for w in _words if w not in ALIASES.get(_route, [])]
+
+
 # Phrases people use, by their content words (stemmed, no filler like "to" or "my"):
 # every word of a phrase in the search puts its tools first, in this order.
 INTENTS = [

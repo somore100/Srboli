@@ -234,8 +234,10 @@ class SystemStatsScreen(Screen):
                 return
 
         # Use a log file so we can read errors if it crashes
-        log_path = os.path.join(os.path.dirname(script_path),
-                                ".overlay_log.txt")
+        # in the user's data folder: the program's own folder is read-only in a
+        # packed build (AppImage), which made the launch fail
+        import app_data
+        log_path = os.path.join(app_data.subdir("logs"), "overlay_log.txt")
         self._overlay_log_path = log_path
         try:
             env = os.environ.copy()

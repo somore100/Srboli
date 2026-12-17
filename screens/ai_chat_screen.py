@@ -16,6 +16,7 @@ from kivy.uix.popup import Popup
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.spinner import Spinner
 from kivy.uix.textinput import TextInput
+from kivy.utils import platform
 
 from core import ai_chat_core as C
 from core import ai_core, theme
@@ -50,6 +51,24 @@ def _bubble(role, text):
     box.add_widget(body)
     box.body = body
     return box
+
+
+class ChatInput(TextInput):
+    """Enter sends, Shift+Enter starts a new line, Ctrl+Enter queues the message
+    while the AI is still answering. On a phone Enter stays a new line (its
+    keyboard has the Send button for the rest)."""
+    on_send = None
+    on_queue = None
+
+    def keyboard_on_key_down(self, window, keycode, text, modifiers):
+        enter = keycode[0] in (13, 271) or keycode[1] in ("enter", "numpadenter")
+        if enter and platform != "android" and self.on_send:
+            mods = set(modifiers or [])
+            if "shift" in mods:
+                return super().keyboard_on_key_down(window, keycode, text, modifiers)
+            (self.on_queue if "ctrl" in mods and self.on_queue else self.on_send)()
+            return True
+        return super().keyboard_on_key_down(window, keycode, text, modifiers)
 
 
 class AIChatScreen(ToolScreen):
@@ -97,8 +116,11 @@ class AIChatScreen(ToolScreen):
         self.attach_btn = Button(text="+", size_hint=(None, None), size=(dp(44), dp(44)),
                                  font_size=sp(20), pos_hint={"y": 0})
         self.attach_btn.bind(on_release=lambda *a: self.choose_file())
-        self.input = TextInput(hint_text="Message", multiline=True, font_size=sp(14),
+        self.input = ChatInput(hint_text="Message", multiline=True, font_size=sp(14),
                                padding=[dp(14), dp(13), dp(14), dp(8)])
+        self.input.on_send = lambda: self.send()
+        self.input.on_queue = lambda: self.queue_message()
+        self._queued = []
         self.input.bind(minimum_height=self._fit_input)
         self.send_btn = Button(text="Send", size_hint=(None, None), size=(dp(64), dp(44)),
                                font_size=sp(13), background_color=ON)
@@ -214,7 +236,22 @@ class AIChatScreen(ToolScreen):
             self.grid.add_widget(hint)
         for m in self.chat.messages:
             self.grid.add_widget(_bubble(m["role"], C.shown(m)))
-        Clock.schedule_once(lambda dt: setattr(self.sv, "scroll_y", 0), 0.05)
+        Clock.schedule_once(self._scroll_end, 0.05)
+
+    def queue_message(self):
+        """Ctrl+Enter: while the AI is answering, keep this message and send it
+        as soon as the answer is in. When it is idle, it is just Send."""
+        if not self._busy:
+            return self.send()
+        text = self.input.text.strip()
+        if text:
+            self._queued.append(text)
+            self.input.text = ""
+            self.status.text = f"Queued ({len(self._queued)}): it goes out after this answer."
+
+    def _scroll_end(self, *a):
+        """Newest at the bottom once the chat fills the page; a short chat stays at the top."""
+        self.sv.scroll_y = 0 if self.grid.height > self.sv.height else 1
 
     def send(self, text=None):
         if self._busy:
@@ -237,7 +274,7 @@ class AIChatScreen(ToolScreen):
         self.status.text = "Waiting for the AI..."
         self.grid.add_widget(_bubble("user", C.shown(
             {"content": text, "text": text, "files": [n for n, _ in files]})))
-        Clock.schedule_once(lambda dt: setattr(self.sv, "scroll_y", 0), 0.05)
+        Clock.schedule_once(self._scroll_end, 0.05)
 
         def run():
             err = None
@@ -258,6 +295,10 @@ class AIChatScreen(ToolScreen):
         self.status.text = ""
         self.render()
         self._persist()
+        if not err and self._queued:
+            nxt = self._queued.pop(0)
+            Clock.schedule_once(lambda dt: self.send(nxt), 0.1)
+            return
         if err:
             self.status.color = (1, 0.6, 0.5, 1)
             self.status.text = "Failed. Press Send to ask again, or switch AI."

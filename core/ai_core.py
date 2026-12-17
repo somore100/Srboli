@@ -293,6 +293,18 @@ def chat(system, user, cfg=None, timeout=None, max_tokens=2048, tool=None, profi
                     max_tokens, tool, profile, schema)
 
 
+_THINK = re.compile(r"<think>.*?</think>|<\|channel>thought.*?<channel\|>", re.S)
+
+
+def strip_thinking(text):
+    """A model's "thinking" block, if the engine left one in the answer."""
+    if not isinstance(text, str):
+        return text
+    out = _THINK.sub("", text)
+    out = re.sub(r"^.*?</think>", "", out, flags=re.S) if "</think>" in out else out
+    return out.strip() or text.strip()
+
+
 def converse(system, messages, cfg=None, timeout=None, max_tokens=2048, tool=None,
              profile=None, schema=None):
     """Like chat(), but with a whole conversation: messages is a list of
@@ -327,6 +339,9 @@ def converse(system, messages, cfg=None, timeout=None, max_tokens=2048, tool=Non
                 raise AIError(str(e))
         body = {"model": model or "srboliai", "max_tokens": max_tokens, "temperature": 0.2,
                 "messages": sysmsg + messages}
+        if p == "srboliai":
+            # models that can "think" first (Gemma 4, Qwen 3): answer directly
+            body["chat_template_kwargs"] = {"enable_thinking": False}
         if schema and p == "srboliai":
             # a small model keeps to the shape only when the engine holds it to it
             body["response_format"] = {"type": "json_schema",
@@ -334,7 +349,7 @@ def converse(system, messages, cfg=None, timeout=None, max_tokens=2048, tool=Non
         out = _http(_join(url, "/chat/completions"), body,
             {"Authorization": "Bearer " + key}, timeout)
         try:
-            text = out["choices"][0]["message"]["content"]
+            text = strip_thinking(out["choices"][0]["message"]["content"])
         except (KeyError, IndexError, TypeError):
             text = None
     else:

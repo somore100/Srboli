@@ -196,6 +196,10 @@ class CursorOverlayScreen(ToolScreen):
 
     def _poll(self):
         running = core.is_running()
+        if not core.supported():
+            self.run_btn.text = "Not available on this system"
+            self.run_btn.background_color = OFF
+            return
         self.run_btn.text = "Stop overlay" if running else "Start overlay"
         self.run_btn.background_color = theme.DANGER if running else theme.ACCENT
         if running and self.status.text in ("Stopping...", "Started."):
@@ -210,7 +214,10 @@ class CursorOverlayScreen(ToolScreen):
             self.info.text = ("The overlay itself works on Windows for now (Linux desktops can't "
                               "give a window that clicks pass through, Wayland also hides the "
                               "pointer position). You can still try the look here.")
+            self.info.color = (1, 0.8, 0.4, 1)
             self.run_btn.disabled = True
+            self.run_btn.text = "Not available on this system"
+            self.run_btn.background_color = OFF
         else:
             self.info.text = ("A marker that follows your mouse pointer, on top of everything. "
                               "Changes apply to a running overlay within a moment.")

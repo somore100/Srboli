@@ -36,3 +36,10 @@ assert [dash.stem(w) for w in ("files", "photos", "processes", "colours", "sorti
     ["file", "photo", "process", "colour", "sort", "bus", "glass"]
 assert search("sort files")[:3] == ["file_sorter", "gallery", "explorer"], search("sort files")
 print("stems: OK")
+
+# task words: what a person types when they know the job
+for q, want in (("watch videos", "video"), ("play videos", "video"), ("turn off pc when done", "loading_timer"),
+                ("compare text", "text_workbench"), ("what takes space", "disk_space"),
+                ("remind me", "reminders"), ("make qr code", "qr")):
+    assert want in search(q)[:3], (q, search(q)[:5])
+print("task words OK")
