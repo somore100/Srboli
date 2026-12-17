@@ -37,6 +37,8 @@ SORT = ["name"]                  # remembered for the session: name, date, size,
 SORTS = [("name", "Name"), ("date", "Date, newest first"), ("size", "Size, largest first"),
          ("type", "Type")]
 VIEW = [None]                    # None: each picker keeps its own; else "icon" or "list"
+TREE_LIMIT = 300                 # Kivy's tree list builds every line: fine up to this many
+MAX_ROWS = 15000                 # the recycled views show at most this many of a folder
 _ACTIVE = []                     # pickers on screen, newest last (for Ctrl+F)
 _THUMBS = []                     # one thumbnail maker for the whole app
 _ICON_TEX = {}
@@ -191,12 +193,11 @@ class PathBar(BoxLayout):
 
     # behaviour ---------------------------------------------------------
     def _refresh_ctl(self):
-        mode = getattr(self._chooser.layout, "VIEWNAME", "icon")
-        self._view_btn.text = "View: " + ("Icons" if mode == "icon" else "List")
+        self._view_btn.text = "View: " + self._chooser.view_text()
         self._sort_btn.text = "Sort: " + dict(SORTS)[SORT[0]]
 
     def _flip_view(self):
-        new = "list" if getattr(self._chooser.layout, "VIEWNAME", "icon") == "icon" else "icon"
+        new = "list" if self._chooser._mode == "icon" else "icon"
         VIEW[0] = new
         self._chooser.set_view(new)
         self._refresh_ctl()
@@ -447,48 +448,63 @@ def _icon_texture(kind):
 
 class IconEntry(Widget):
     """One tile of the picture view: a type icon (or a thumbnail of the picture or video),
-    the name and the size. Light on purpose: a folder of hundreds of files must open fast.
+    the name and the size. Light on purpose, and reusable: fill() points it at another
+    file, so a folder of tens of thousands of files only ever builds the few tiles on screen.
     Answers to the same things Kivy's own entry does (path, selected, locked)."""
     path = StringProperty("")
     selected = BooleanProperty(False)
     locked = BooleanProperty(False)
 
-    def __init__(self, ctx, **kw):
+    def __init__(self, ctx=None, **kw):
         super().__init__(size_hint=(None, None), size=(dp(104), dp(118)), **kw)
         from kivy.uix.image import Image
+        self._ctrl = lambda: None
+        self._token = 0
+        self.kind = "other"
+        with self.canvas.before:
+            self._color = Color(0.3, 0.55, 0.95, 0)
+            self._rect = RoundedRectangle(radius=[dp(8)])
+        self._img = Image(size_hint=(None, None), size=(dp(72), dp(72)), fit_mode="contain")
+        self._name = Label(text="", font_size=sp(11), halign="center", valign="middle",
+                           shorten=True, shorten_from="center")
+        self._size = Label(text="", font_size=sp(10), color=(0.75, 0.75, 0.75, 1))
+        for w in (self._img, self._name, self._size):
+            self.add_widget(w)
+        self.bind(pos=self._place, size=self._place, selected=self._mark)
+        self._place()
+        if ctx:
+            self.fill(ctx)
+
+    def fill(self, ctx):
         from core import file_icons
         self._ctrl = ctx["controller"]
         self.path = ctx["path"]
         name, isdir = ctx["name"], ctx["isdir"]
         up = name.rstrip("/\\") == ".."
         self.kind = file_icons.category(name, isdir)
-        with self.canvas.before:
-            self._color = Color(0.3, 0.55, 0.95, 0)
-            self._rect = RoundedRectangle(radius=[dp(8)])
-        self._img = Image(size_hint=(None, None), size=(dp(72), dp(72)), fit_mode="contain",
-                          texture=_icon_texture(self.kind))
-        self._name = Label(text="Up" if up else name, font_size=sp(11), halign="center",
-                           valign="middle", shorten=True, shorten_from="center")
+        self._name.text = "Up" if up else name
         try:
-            nice = "" if isdir else str(ctx["get_nice_size"]())
+            self._size.text = "" if isdir else str(ctx["get_nice_size"]())
         except Exception:
-            nice = ""
-        self._size = Label(text=nice, font_size=sp(10), color=(0.75, 0.75, 0.75, 1))
-        for w in (self._img, self._name, self._size):
-            self.add_widget(w)
-        self.bind(pos=self._place, size=self._place, selected=self._mark)
-        self._place()
+            self._size.text = ""
+        self._img.texture = _icon_texture(self.kind)
         ctrl = self._ctrl()
+        self.selected = bool(ctrl is not None and self.path in ctrl.selection)
+        self._mark()
+        self._token += 1
+        token = self._token
         if (ctrl is not None and not isdir and not up and THUMBS_ON()
                 and file_icons.can_thumb(self.kind)):
             gen = ctrl._gen
-            _thumbs().request(self.path, self.kind, 160, self._arrived,
-                              lambda: ctrl._gen == gen)
+            _thumbs().request(self.path, self.kind, 160, lambda png: self._arrived(png, token),
+                              lambda: self._token == token and ctrl._gen == gen)
 
-    def _arrived(self, png):
-        Clock.schedule_once(lambda dt: self._set_thumb(png))
+    def _arrived(self, png, token):
+        Clock.schedule_once(lambda dt: self._set_thumb(png, token))
 
-    def _set_thumb(self, png):
+    def _set_thumb(self, png, token):
+        if token != self._token:                 # this tile has been given another file since
+            return
         try:
             self._img.texture = _texture(png)
         except Exception:
@@ -515,6 +531,97 @@ class IconEntry(Widget):
         if ctrl is not None and self.collide_point(*touch.pos):
             return ctrl.entry_released(self, touch)
         return False
+
+
+class RowEntry(IconEntry):
+    """One line of the list view for a big folder: icon, name, size."""
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.size_hint = (1, None)
+        self.size = (dp(100), dp(34))
+        self._img.size = (dp(26), dp(26))
+        self._name.halign = "left"
+        self._name.shorten_from = "right"
+        self._size.halign = "right"
+
+    def _place(self, *a):
+        self._rect.pos, self._rect.size = self.pos, self.size
+        self._img.pos = (self.x + dp(6), self.y + (self.height - self._img.height) / 2)
+        self._size.pos, self._size.size = (self.right - dp(96), self.y), (dp(90), self.height)
+        self._size.text_size = self._size.size
+        self._name.pos = (self.x + dp(40), self.y)
+        self._name.size = (max(dp(20), self.width - dp(140)), self.height)
+        self._name.text_size = self._name.size
+
+    def fill(self, ctx):
+        super().fill(ctx)
+        self._token += 1                         # rows keep the type icon: no thumbnails here
+
+
+from kivy.uix.filechooser import FileChooserLayout                    # noqa: E402
+from kivy.uix.recycleboxlayout import RecycleBoxLayout                # noqa: E402
+from kivy.uix.recyclegridlayout import RecycleGridLayout              # noqa: E402
+from kivy.uix.recycleview import RecycleView                          # noqa: E402
+from kivy.uix.recycleview.views import RecycleDataViewBehavior        # noqa: E402
+
+
+class VTile(RecycleDataViewBehavior, IconEntry):
+    def refresh_view_attrs(self, rv, index, data):
+        self.fill(data)
+
+
+class VRow(RecycleDataViewBehavior, RowEntry):
+    def refresh_view_attrs(self, rv, index, data):
+        self.fill(data)
+
+
+class VirtualLayout(FileChooserLayout):
+    """The folder as a recycled list: tiles or rows are built only for what is on screen,
+    so a folder with tens of thousands of files opens as quickly as one with ten."""
+    VIEWNAME = "virtual"
+
+    def __init__(self, tiles=True, **kw):
+        super().__init__(**kw)
+        self.tiles = tiles
+        self.rv = RecycleView(do_scroll_x=False, bar_width=dp(10), scroll_type=["bars", "content"])
+        if tiles:
+            lay = RecycleGridLayout(cols=3, default_size=(dp(104), dp(118)),
+                                    default_size_hint=(None, None), size_hint_y=None,
+                                    padding=dp(8), spacing=dp(6))
+            self.rv.bind(width=lambda w, v: setattr(
+                lay, "cols", max(1, int((v - dp(16)) // (dp(104) + dp(6))))))
+        else:
+            lay = RecycleBoxLayout(orientation="vertical", default_size=(None, dp(34)),
+                                   default_size_hint=(1, None), size_hint_y=None,
+                                   padding=dp(4), spacing=dp(2))
+        lay.bind(minimum_height=lay.setter("height"))
+        self.rv.add_widget(lay)
+        self.rv.viewclass = VTile if tiles else VRow       # after the layout is in
+        self.add_widget(self.rv)
+        self._msg = Label(text="", font_size=sp(13), color=(0.8, 0.8, 0.8, 1), size_hint=(None, None),
+                          halign="center")
+        self._msg.bind(texture_size=lambda w, s: setattr(w, "size", (s[0] + dp(16), s[1] + dp(8))))
+        self.add_widget(self._msg)
+        self.bind(pos=self._center_msg, size=self._center_msg)
+        self._msg.bind(size=self._center_msg)
+
+    def _center_msg(self, *a):
+        self._msg.center = (self.center_x, self.y + self.height * 0.55)
+
+    def set_message(self, text):
+        self._msg.text = text
+
+    def set_data(self, items):
+        self.rv.data = items
+        self.rv.scroll_y = 1
+
+    @property
+    def data(self):
+        return self.rv.data
+
+    def refresh_selection(self):
+        self.rv.refresh_from_data()
 
 
 def _slim_progress_cls():
@@ -809,6 +916,7 @@ class _Extras:
     _gen = 0
     _query = ""
     _pushed = -1
+    _mode = "icon"            # what the user asked for: "icon" tiles or "list"
 
     def __init__(self, **kw):
         super().__init__(**kw)
@@ -855,29 +963,151 @@ class _Extras:
         if bar is not None:
             bar.toggle()
 
-    # the picture tiles (light, made here) or Kivy's own list
-    def _create_entry_widget(self, ctx):
-        if getattr(self.layout, "VIEWNAME", "") == "icon":
-            return IconEntry(ctx)
-        return super()._create_entry_widget(ctx)
+    # which layout shows the folder: the recycled tiles / rows (any size), or Kivy's tree,
+    # which can open folders inside the list but builds every line, so only small folders
+    def _show(self, kind):
+        from kivy.uix.filechooser import FileChooserListLayout
+        cache = self.__dict__.setdefault("_layouts", {})
+        if "tree" not in cache and getattr(self.layout, "VIEWNAME", "") == "list":
+            cache["tree"] = self.layout
+        if kind not in cache:
+            cache[kind] = (FileChooserListLayout(controller=self) if kind == "tree"
+                           else VirtualLayout(tiles=(kind == "tiles"), controller=self))
+        new = cache[kind]
+        if self.layout is not new:
+            if self.layout is not None:
+                self.remove_widget(self.layout)
+            self.add_widget(new, index=len(self.children))
+            self.layout = new
+        return new
 
     def set_view(self, mode):
-        from kivy.uix.filechooser import FileChooserIconLayout, FileChooserListLayout
-        if mode == getattr(self.layout, "VIEWNAME", None):
-            return
-        new = (FileChooserIconLayout if mode == "icon" else FileChooserListLayout)(controller=self)
-        old = self.layout
-        if old is not None:
-            self.remove_widget(old)
-        self.add_widget(new, index=len(self.children))
-        self.layout = new
+        self._mode = mode
         self._trigger_update()
+
+    def view_text(self):
+        """What the View button says."""
+        if self._mode == "icon":
+            return "Icons"
+        return "List (big folder)" if getattr(self.layout, "VIEWNAME", "") == "virtual" else "List"
+
+    def _update_item_selection(self, *args):
+        super()._update_item_selection(*args)
+        if hasattr(self.layout, "refresh_selection"):
+            self.layout.refresh_selection()
 
     # opening a folder: entries appear while it loads, and only the newest load counts
     def _update_files(self, *args, **kwargs):
         self._gen += 1
         self._pushed = -1
-        return super()._update_files(*args, **kwargs)
+        if kwargs.get("parent") is not None:        # a folder opened inside the tree
+            return super()._update_files(*args, **kwargs)
+        if self._mode == "list":
+            try:
+                small = len(os.listdir(os.path.expanduser(self.path))) <= TREE_LIMIT
+            except OSError:
+                small = True
+            kind = "tree" if small else "rows"
+        else:
+            kind = "tiles"
+        layout = self._show(kind)
+        if kind == "tree":
+            return super()._update_files(*args, **kwargs)
+        self._items = []
+        self._read_folder(layout)
+
+    # ---- reading a folder on a worker thread, for the recycled views ----
+    def _is_root(self, path):
+        if self.rootpath:
+            return os.path.realpath(path) == os.path.realpath(self.rootpath)
+        if os.name == "nt":
+            return os.path.splitdrive(path)[1] in (os.sep, os.altsep)
+        return os.path.normpath(path) == os.sep
+
+    def _vsorted(self, rows):
+        mode = SORT[0]
+        dirs = [r for r in rows if r["isdir"]]
+        files = [r for r in rows if not r["isdir"]]
+        low = lambda r: r["name"].lower()
+        key = {"name": low,
+               "date": lambda r: (-r["mtime"], low(r)),
+               "size": lambda r: (-r["size"], low(r)),
+               "type": lambda r: (os.path.splitext(low(r))[1], low(r))}[mode]
+        return sorted(dirs, key=low if mode != "date" else key) + sorted(files, key=key)
+
+    def _read_folder(self, layout):
+        gen = self._gen
+        path = os.path.abspath(os.path.expanduser(self.path))
+        if self.rootpath and not os.path.realpath(path).startswith(os.path.realpath(self.rootpath)):
+            self.path = self.rootpath
+            return
+        layout.set_message("Reading folder...")
+        me = weakref.ref(self)
+        fs = self.file_system
+
+        def work():
+            found, last = [], time()
+            try:
+                with os.scandir(path) as it:
+                    for e in it:
+                        if gen != (me()._gen if me() else -1):
+                            return
+                        found.append(e)
+                        if time() - last > 0.15:
+                            last = time()
+                            n = len(found)
+                            Clock.schedule_once(lambda dt: layout.set_message(f"Reading folder... {n} items"))
+            except OSError:
+                Clock.schedule_once(lambda dt: me() and me()._loaded(gen, layout, [], 0, "Can't read this folder."))
+                return
+            ctrl = me()
+            if ctrl is None:
+                return
+            by_path = {e.path: e for e in found}
+            keep = ctrl._apply_filters(list(by_path))
+            rows = []
+            for p in keep:
+                e = by_path[p]
+                if not ctrl.show_hidden and fs.is_hidden(p):
+                    continue
+                try:
+                    st = e.stat()
+                    isdir = e.is_dir()
+                    rows.append({"path": p, "name": e.name, "isdir": isdir, "size": st.st_size,
+                                 "mtime": st.st_mtime})
+                except OSError:
+                    rows.append({"path": p, "name": e.name, "isdir": False, "size": 0, "mtime": 0})
+            rows = ctrl._vsorted(rows)
+            data = ctrl._vdata(rows, path)               # built here, so the window does not wait for it
+            Clock.schedule_once(lambda dt: me() and me()._loaded(gen, layout, data, len(rows), ""))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _vdata(self, rows, path):
+        from core import preview_core
+        ref = weakref.ref(self)
+        data = []
+        if not self._is_root(path):
+            data.append({"path": os.path.dirname(path), "name": "../", "isdir": True,
+                         "controller": ref, "get_nice_size": lambda: ""})
+        for r in rows[:MAX_ROWS]:
+            n = "" if r["isdir"] else preview_core.size_text(r["size"])
+            data.append({"path": r["path"], "name": r["name"], "isdir": r["isdir"],
+                         "controller": ref, "get_nice_size": (lambda n=n: n)})
+        return data
+
+    def _loaded(self, gen, layout, data, total, error):
+        if gen != self._gen or self.layout is not layout:
+            return
+        layout.set_data(data)
+        self.files[:] = [d["path"] for d in data if d["name"] != "../"]
+        if error:
+            layout.set_message(error)
+        elif total == 0:
+            layout.set_message("No matching files." if self._query else "Empty folder")
+        elif total > MAX_ROWS:
+            layout.set_message(f"Showing the first {MAX_ROWS} of {total}. Search or sort to find the rest.")
+        else:
+            layout.set_message("")
 
     def _create_files_entries(self, *args):
         if self._gitems_parent is not None:         # a folder opened inside the tree: Kivy's way
@@ -938,9 +1168,10 @@ class _Extras:
                     parent.add_widget(PreviewBar(self), index=parent.children.index(self))
                     bar = PathBar(self)
                     parent.add_widget(bar, index=len(parent.children))
-                    if VIEW[0]:
+                    if VIEW[0] and VIEW[0] != self._mode:
                         self.set_view(VIEW[0])
-                        bar._refresh_ctl()
+                    bar._refresh_ctl()
+                    self.bind(layout=lambda *a: bar._refresh_ctl())
             except Exception as exc:
                 print(f"pathbar skipped: {exc}")
         Clock.schedule_once(_add, 0)
@@ -1034,7 +1265,7 @@ def install():
     _OrigList = fc.FileChooserListView
 
     class FileChooserListView(_Extras, _OrigList):
-        pass
+        _mode = "list"
 
     fc.FileChooserListView = FileChooserListView
     fc.FileChooserIconView = FileChooserIconView

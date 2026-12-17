@@ -31,31 +31,40 @@ def put(name, size, mtime):
 put("bbb.txt", 10, 1000); put("aaa.mp4", 3000, 3000); put("ccc.zip", 500, 2000)
 os.mkdir(os.path.join(d, "folder"))
 
-def names(box_chooser):
-    return [os.path.basename(e.path) for e in box_chooser._items if isinstance(e, pb.IconEntry) and e.path.strip("/") != ".."]
+def ready(ch, view="virtual"):
+    lay = ch.layout
+    if getattr(lay, "VIEWNAME", "") != view:
+        return False
+    if view == "list":                                   # Kivy's tree: entries made, loading over
+        return bool(ch._items) and getattr(ch, "_gitems", None) is None
+    return not lay._msg.text.startswith("Reading")
+
+def names(ch):
+    return [os.path.basename(r["path"]) for r in ch.layout.data if r["name"] != "../"]
 
 def make(cls):
     box = BoxLayout(orientation="vertical", size=Window.size)
     ch = cls(path=d)
     box.add_widget(ch)
     Window.add_widget(box)
-    assert wait(lambda: ch._items and ch._gitems is None), "loading never finished"
+    assert wait(lambda: ready(ch, "virtual" if cls is fc.FileChooserIconView else "list")), "loading never finished"
     return box, ch
 
 # ---- picture view: tiles, sorted by name with folders first
 box, ch = make(fc.FileChooserIconView)
-assert ch.layout.VIEWNAME == "icon"
+assert ch.layout.VIEWNAME == "virtual" and ch.layout.tiles
 assert names(ch) == ["folder", "aaa.mp4", "bbb.txt", "ccc.zip", "pic.png"], names(ch)
 assert any(isinstance(w, pb.PathBar) for w in box.children) and any(isinstance(w, pb.PreviewBar) for w in box.children)
 bar = next(w for w in box.children if isinstance(w, pb.PathBar))
 assert "Icons" in bar._view_btn.text and "Name" in bar._sort_btn.text
 
 # the picture gets a real thumbnail, other files keep their type icon
-pic = next(e for e in ch._items if e.path.endswith("pic.png"))
+def tiles():
+    return {os.path.basename(v.path): v for v in ch.layout.rv.layout_manager.children}
+assert wait(lambda: "pic.png" in tiles())
 icon_tex = pb._icon_texture("image")
-assert wait(lambda: pic._img.texture is not icon_tex), "no thumbnail arrived"
-txt = next(e for e in ch._items if e.path.endswith("bbb.txt"))
-assert txt._img.texture is pb._icon_texture("text")
+assert wait(lambda: tiles()["pic.png"]._img.texture is not icon_tex), "no thumbnail arrived"
+assert tiles()["bbb.txt"]._img.texture is pb._icon_texture("text")
 
 # ---- sorting: folders stay first, then by the chosen order
 def sorted_by(mode, want):
@@ -68,16 +77,17 @@ sorted_by("size", ["folder"] + sorted(sizes, key=lambda n: (-sizes[n], n)))     
 sorted_by("type", ["folder", "aaa.mp4", "pic.png", "bbb.txt", "ccc.zip"])               # by extension
 sorted_by("name", ["folder", "aaa.mp4", "bbb.txt", "ccc.zip", "pic.png"])
 
-# ---- switching to Kivy's list and back keeps working
-ch.set_view("list"); assert wait(lambda: ch._gitems is None and ch._items and not isinstance(ch._items[0], pb.IconEntry))
-assert ch.layout.VIEWNAME == "list"
-ch.set_view("icon"); assert wait(lambda: ch._items and isinstance(ch._items[0], pb.IconEntry) and ch._gitems is None)
-assert names(ch)[1] == "aaa.mp4"
+# ---- switching to the list: a small folder keeps Kivy's tree, and back again
+ch.set_view("list"); assert wait(lambda: ready(ch, "list")), ch.layout
+assert ch.layout.VIEWNAME == "list" and "Icons" not in ch.view_text() and ch.view_text() == "List"
+ch.set_view("icon"); assert wait(lambda: ready(ch)) and names(ch)[1] == "aaa.mp4"
 
 # ---- search: this folder narrows the list as you type
 ch.toggle_search(); assert ch._search.shown
 ch._search._input.text = "aa"
 assert wait(lambda: names(ch) == ["aaa.mp4"], 5), names(ch)
+ch._search._input.text = "zzz"
+assert wait(lambda: names(ch) == [] and ch.layout._msg.text == "No matching files.", 5), ch.layout._msg.text
 ch._search.hide(); assert not ch._search.shown
 assert wait(lambda: len(names(ch)) == 5), names(ch)
 
@@ -100,10 +110,10 @@ def collect(w):
         collect(c)
 assert wait(lambda: (collect(pops[0]) or buttons), 8)
 buttons[0].dispatch("on_release")
-assert wait(lambda: ch.path == sub and ch._gitems is None), ch.path
+assert wait(lambda: ch.path == sub and ready(ch) and names(ch) == ["needle_file.txt"]), (ch.path, names(ch))
 pops[0].dismiss()
 
-# ---- the list-based pickers get the same bars, and a big folder opens in pieces and completes
+# ---- the list-based pickers get the same bars
 big = tempfile.mkdtemp()
 for i in range(700):
     open(os.path.join(big, f"f{i:04d}.txt"), "w").close()
@@ -111,7 +121,32 @@ box2 = BoxLayout(orientation="vertical", size=Window.size)
 lv = fc.FileChooserListView(path=big)
 box2.add_widget(lv); Window.add_widget(box2)
 assert wait(lambda: any(isinstance(w, pb.PathBar) for w in box2.children) and any(isinstance(w, pb.PreviewBar) for w in box2.children))
-assert wait(lambda: lv._gitems is None and len(lv._items) >= 700, 30), len(lv._items)
-lv.set_view("icon")
-assert wait(lambda: lv._gitems is None and len(lv._items) >= 700 and isinstance(lv._items[0], pb.IconEntry), 30)
+# a big folder in the list view: not Kivy's tree (it builds every line) but recycled rows
+assert wait(lambda: ready(lv), 20) and len(names(lv)) == 700 and lv.view_text() == "List (big folder)", (lv.layout, len(names(lv)))
+assert len(lv.layout.rv.layout_manager.children) < 60, len(lv.layout.rv.layout_manager.children)   # only what is on screen
+
+# ---- a huge folder: it opens at once, builds few widgets, sorts and searches without freezing
+huge = tempfile.mkdtemp()
+for i in range(30000):
+    open(os.path.join(huge, f"clip_{i:05d}.mp4"), "w").close()
+box3 = BoxLayout(orientation="vertical", size=Window.size)
+hv = fc.FileChooserIconView(path=huge)
+box3.add_widget(hv); Window.add_widget(box3)
+t0 = time.time(); worst = 0.0
+def settled():
+    global worst
+    t = time.time(); EventLoop.idle(); worst = max(worst, time.time() - t)
+    return ready(hv) and len(hv.layout.data) >= 15000
+end = time.time() + 30
+while time.time() < end and not settled(): pass
+load = time.time() - t0
+assert len(hv.layout.data) == pb.MAX_ROWS + 1, len(hv.layout.data)               # the "up" tile and the first 15000
+assert hv.layout._msg.text.startswith("Showing the first 15000 of 30000"), hv.layout._msg.text
+assert len(hv.layout.rv.layout_manager.children) < 200, len(hv.layout.rv.layout_manager.children)
+print(f"huge folder: {load:.2f}s to open, longest frame {worst*1000:.0f} ms, {len(hv.layout.rv.layout_manager.children)} tiles built")
+assert worst < 1.0, worst                                                  # the window never froze
+pb.SORT[0] = "date"; hv._trigger_update(); assert wait(lambda: ready(hv) and len(hv.layout.data) >= 15000, 20)
+pb.SORT[0] = "name"
+hv._query = "clip_0000"; hv._trigger_update()
+assert wait(lambda: ready(hv) and len(names(hv)) == 10, 20), len(names(hv))
 print("picker views OK")
