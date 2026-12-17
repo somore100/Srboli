@@ -95,8 +95,18 @@ public class FloatingButton {
     }
 
     private static GradientDrawable circle(Context c, String color) {
+        return shape(c, color, false);
+    }
+
+    /** Round, or the square logo with softly rounded corners. */
+    private static GradientDrawable shape(Context c, String color, boolean square) {
         GradientDrawable d = new GradientDrawable();
-        d.setShape(GradientDrawable.OVAL);
+        if (square) {
+            d.setShape(GradientDrawable.RECTANGLE);
+            d.setCornerRadius(dp(c, 10));
+        } else {
+            d.setShape(GradientDrawable.OVAL);
+        }
         d.setColor(Color.parseColor(color));
         d.setStroke(dp(c, 2), Color.WHITE);
         return d;
@@ -120,6 +130,7 @@ public class FloatingButton {
         bubble.setWidth(side);
         bubble.setHeight(side);
         bubble.setAlpha(SOLID[prefs(c).getInt("solid", 0)] / 100f);
+        bubble.setBackground(shape(c, "#3F8CFF", prefs(c).getBoolean("square", false)));
         if (bubble.getLayoutParams() != null) settle(c);
     }
 
@@ -156,6 +167,7 @@ public class FloatingButton {
         if (bubble != null || !allowed(c)) return;
         windows = (WindowManager) c.getSystemService(Context.WINDOW_SERVICE);
         bubble = round(c, "SRB", "#3F8CFF", size(c));
+        bubble.setBackground(shape(c, "#3F8CFF", prefs(c).getBoolean("square", false)));
         bubble.setOnTouchListener(new View.OnTouchListener() {
             float downX, downY;
             int startX, startY;
@@ -254,8 +266,11 @@ public class FloatingButton {
         cycle(c, "Stick to edge: " + (snaps(c) ? "yes" : "no"), new Runnable() {
             public void run() { p.edit().putBoolean("snap", !snaps(c)).apply(); }
         });
+        cycle(c, "Shape: " + (p.getBoolean("square", false) ? "square" : "round"), new Runnable() {
+            public void run() { p.edit().putBoolean("square", !p.getBoolean("square", false)).apply(); }
+        });
         button(c, "Done", new Runnable() { public void run() { closePanel(); } });
-        placePanel(c, 4);
+        placePanel(c, 5);
     }
 
     /** A row that changes one setting, applies it and shows the new value. */

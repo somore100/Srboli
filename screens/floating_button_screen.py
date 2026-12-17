@@ -11,7 +11,7 @@ from core import theme
 from screens.scaffold import ToolScreen
 
 ABOUT = ("A small SRB button that stays on top of other apps. Tap it to come back "
-         "to Srboli, hold it to change its size and look, drag it onto the X to "
+         "to Srboli, hold it to change its size, shape and look, drag it onto the X to "
          "close it. It cannot read or tap anything.")
 ALLOW_STEPS = (
     "Android needs one switch from you; no app may turn it on itself.\n\n"
