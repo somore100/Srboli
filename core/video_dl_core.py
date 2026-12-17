@@ -125,8 +125,8 @@ def has_ffmpeg():
 
 def install_hint(android=False):
     if android:
-        return ("The video downloader needs yt-dlp, which isn't in the phone build. "
-                "Use the computer version of Srboli for now.")
+        return ("The video downloader needs yt-dlp, which is missing from this phone build. "
+                "Use the computer version of Srboli.")
     return ("Videos need yt-dlp, a free program that does the downloading. Press "
             "Download yt-dlp below (or: pip install yt-dlp). ffmpeg is also needed "
             "to join HD video and sound.")

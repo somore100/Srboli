@@ -13,6 +13,7 @@ from kivy.uix.checkbox import CheckBox
 from kivy.uix.label import Label
 from kivy.uix.spinner import Spinner
 from kivy.uix.textinput import TextInput
+from kivy.utils import platform
 
 from core import ai_core
 
@@ -78,7 +79,8 @@ class AISettings(BoxLayout):
         row.add_widget(_label("Provider:", 12, (1, 1, 1, 1), dp(38)))
         self.provider = Spinner(
             text=ai_core.PROVIDER_LABELS[ai_core.active_profile(self._cfg)["provider"]],
-            values=[ai_core.PROVIDER_LABELS[p] for p in ai_core.PROVIDERS],
+            values=[ai_core.PROVIDER_LABELS[p] for p in ai_core.PROVIDERS
+                    if not (p == "srboliai" and platform == "android")],
             font_size=sp(12), size_hint_x=0.7)
         row.add_widget(self.provider)
         b.add_widget(row)

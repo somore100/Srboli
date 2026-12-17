@@ -28,8 +28,14 @@ class Context:
         return p
 
     def read(self, *parts):
-        with open(self.path(*parts), encoding="utf-8") as f:
-            return f.read()
+        try:
+            with open(self.path(*parts), encoding="utf-8") as f:
+                return f.read()
+        except FileNotFoundError as e:
+            # say what IS there: a bare "no such file" explains nothing
+            found = [os.path.relpath(os.path.join(r, n), self.folder)
+                     for r, _d, names in os.walk(self.folder) for n in names]
+            raise FileNotFoundError(f"{e} - the folder holds: {sorted(found)[:12]}") from None
 
     def skip(self, why):
         raise Skip(why)

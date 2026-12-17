@@ -24,7 +24,7 @@ version = 5.80
 # backs System Stats and the desktop overlay app — both gracefully show
 # "not available" via main.py's try_import()+Placeholder instead of
 # crashing the build or the app.
-requirements = python3,kivy==2.3.1,pillow,filetype,pypdf
+requirements = python3,kivy==2.3.1,pillow,filetype,pypdf,yt-dlp
 
 # Follow the phone's own rotation: turn with the phone when auto-rotate is on, stay put when
 # the rotation lock is on (fullUser = "as the user set it", all four directions).
