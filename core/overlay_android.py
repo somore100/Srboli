@@ -62,14 +62,18 @@ BUILT_IN = {"srboli": "Open Srboli", "calc": "Calculator"}
 
 
 def parse_items(text):
-    """[(kind, package, label)] from the stored text; junk lines are dropped."""
+    """[(kind, package, label, own)] from the stored text; junk lines are dropped.
+    own: True when the item has a bubble of its own (a "+" in front of its line)
+    instead of a place in the ring."""
     out = []
     for line in (text or "").split("\n"):
-        parts = line.strip().split("|", 2)
+        line = line.strip()
+        own = line.startswith("+")
+        parts = line.lstrip("+").split("|", 2)
         if parts[0] in BUILT_IN and len(parts) == 1:
-            out.append((parts[0], "", BUILT_IN[parts[0]]))
+            out.append((parts[0], "", BUILT_IN[parts[0]], own))
         elif parts[0] == "app" and len(parts) == 3 and parts[1] and parts[2]:
-            out.append(("app", parts[1], parts[2]))
+            out.append(("app", parts[1], parts[2], own))
     seen, unique = set(), []
     for it in out:
         if it[:2] not in seen:
@@ -79,12 +83,13 @@ def parse_items(text):
 
 
 def encode_items(items):
-    return "\n".join(k if k != "app" else f"app|{pkg}|{label}" for k, pkg, label in items)
+    return "\n".join(("+" if own else "") + (k if k != "app" else f"app|{pkg}|{label}")
+                     for k, pkg, label, own in items)
 
 
 def items():
     if not supported():
-        return parse_items(encode_items([(k, "", "") for k in DEFAULT_ITEMS]))
+        return parse_items(encode_items([(k, "", "", False) for k in DEFAULT_ITEMS]))
     return parse_items(str(_button().getItems(_activity())))
 
 

@@ -44,7 +44,7 @@ class FloatingButtonScreen(ToolScreen):
             b.bind(on_release=lambda w, fn=fn: self._do(fn))
             self.helpers.append(b)
             self.body.add_widget(b)
-        self.body.add_widget(self._text("Buttons in the ring (tap the SRB button to open it):", dp(22)))
+        self.body.add_widget(self._text("Buttons: in the ring (tap SRB) or each with a bubble of its own:", dp(22)))
         self.rows = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(3))
         self.rows.bind(minimum_height=self.rows.setter("height"))
         self.body.add_widget(self.rows)
@@ -81,7 +81,11 @@ class FloatingButtonScreen(ToolScreen):
                          halign="left", valign="middle")
             name.bind(size=lambda w, v: setattr(w, "text_size", v))
             row.add_widget(name)
-            rm = Button(text="Remove", size_hint_x=None, width=dp(90), font_size=sp(12))
+            where = Button(text="Own bubble" if it[3] else "In the ring", size_hint_x=None,
+                           width=dp(104), font_size=sp(12))
+            where.bind(on_release=lambda w, it=it: self._do(lambda: self.move(it)))
+            row.add_widget(where)
+            rm = Button(text="Remove", size_hint_x=None, width=dp(84), font_size=sp(12))
             rm.bind(on_release=lambda w, it=it: self._do(lambda: self.remove(it)))
             row.add_widget(rm)
             self.rows.add_widget(row)
@@ -89,9 +93,13 @@ class FloatingButtonScreen(ToolScreen):
         for kind, label in left:
             b = Button(text=f"+ {label}", size_hint_y=None, height=dp(38), font_size=sp(13))
             b.bind(on_release=lambda w, kind=kind, label=label: self._do(
-                lambda: real.set_items(items + [(kind, "", label)])))
+                lambda: real.set_items(items + [(kind, "", label, False)])))
             self.rows.add_widget(b)
         self.add_app.disabled = not real.supported() or len(items) >= real.MAX_ITEMS
+
+    def move(self, it):
+        """Between the ring and a bubble of its own."""
+        real.set_items([(i[0], i[1], i[2], not i[3]) if i == it else i for i in real.items()])
 
     def remove(self, it):
         real.set_items([i for i in real.items() if i != it])
@@ -106,7 +114,7 @@ class FloatingButtonScreen(ToolScreen):
 
         def chosen(pkg, label):
             pop.dismiss()
-            self._do(lambda: real.set_items(real.items() + [("app", pkg, label)]))
+            self._do(lambda: real.set_items(real.items() + [("app", pkg, label, False)]))
 
         for pkg, label in apps:
             b = Button(text=label, size_hint_y=None, height=dp(42), font_size=sp(13))

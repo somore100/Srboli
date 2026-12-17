@@ -42,6 +42,7 @@ public class FloatingButton {
     private static TextView target;           // the X shown while dragging
     private static final List<View> chips = new ArrayList<View>();   // the ring of buttons
     private static LinearLayout calcWindow;
+    private static final List<View> extras = new ArrayList<View>();  // items with their own bubble
 
     private static final int[] SIZES = {40, 52, 68};
     private static final String[] SIZE_NAMES = {"small", "medium", "large"};
@@ -59,6 +60,14 @@ public class FloatingButton {
 
     public static void setItems(Context c, String items) {
         prefs(c).edit().putString("items", items).apply();
+        final Context app = c.getApplicationContext();
+        main.post(new Runnable() {
+            public void run() {
+                if (bubble == null) return;
+                closeMenu();
+                rebuildExtras(app);
+            }
+        });
     }
 
     /** Apps that have a launcher icon, as "package|label" lines, by label. */
@@ -168,7 +177,10 @@ public class FloatingButton {
         bubble.setHeight(side);
         bubble.setAlpha(SOLID[prefs(c).getInt("solid", 0)] / 100f);
         bubble.setBackground(shape(c, "#3F8CFF", prefs(c).getBoolean("square", false)));
-        if (bubble.getLayoutParams() != null) settle(c);
+        if (bubble.getLayoutParams() != null) {
+            settle(c);
+            rebuildExtras(c);
+        }
     }
 
     /** Keep the button on the screen, and against the nearer side if asked. */
@@ -262,6 +274,7 @@ public class FloatingButton {
         });
         bubble.setAlpha(SOLID[prefs(c).getInt("solid", 0)] / 100f);
         windows.addView(bubble, params(snaps(c) ? dp(c, 4) : dp(c, 8), dp(c, 160)));
+        rebuildExtras(c);
     }
 
     private static void button(Context c, String text, final Runnable action) {
@@ -347,12 +360,47 @@ public class FloatingButton {
         chips.add(t);
     }
 
+    /** The saved items, as {kind, package, label}; "+" in front of a line means "own bubble". */
+    private static List<String[]> items(Context c, boolean own) {
+        List<String[]> out = new ArrayList<String[]>();
+        for (String line : getItems(c).split("\n")) {
+            if (line.length() == 0) continue;
+            boolean plus = line.startsWith("+");
+            if (plus != own) continue;
+            String[] it = (plus ? line.substring(1) : line).split("\\|", 3);
+            if (it[0].equals("app") && it.length < 3) continue;
+            out.add(it);
+        }
+        return out;
+    }
+
+    private static String chipText(String[] it) {
+        if (it[0].equals("calc")) return "Calc";
+        if (it[0].equals("app")) return it[2].length() > 6 ? it[2].substring(0, 6) : it[2];
+        return "Open";
+    }
+
+    private static String chipColor(String[] it) {
+        return it[0].equals("calc") ? "#F28C26" : it[0].equals("app") ? "#8E5BD9" : "#3F8CFF";
+    }
+
+    private static Runnable actionFor(final Context c, final String[] it) {
+        return new Runnable() {
+            public void run() {
+                if (it[0].equals("calc")) { if (calcWindow == null) openCalc(c); else closeCalc(); }
+                else if (it[0].equals("app")) openLauncher(c, it[1]);
+                else openLauncher(c, c.getPackageName());
+            }
+        };
+    }
+
     /** The buttons the user chose, in a half circle on the side with room. */
     private static void openMenu(final Context c) {
-        String[] lines = getItems(c).split("\n");
-        List<String[]> items = new ArrayList<String[]>();
-        for (String line : lines) if (line.length() > 0) items.add(line.split("\\|", 3));
-        if (items.isEmpty()) items.add(new String[]{"srboli"});
+        List<String[]> items = items(c, false);
+        if (items.isEmpty()) {                     // nothing in the ring: the button just opens Srboli
+            openLauncher(c, c.getPackageName());
+            return;
+        }
         WindowManager.LayoutParams b = (WindowManager.LayoutParams) bubble.getLayoutParams();
         int side = size(c);
         int cx = b.x + side / 2, cy = b.y + side / 2;
@@ -364,18 +412,85 @@ public class FloatingButton {
             int x = cx + (int) Math.round((right ? 1 : -1) * radius * Math.cos(angle));
             int y = cy + (int) Math.round(radius * Math.sin(angle));
             String[] it = items.get(i);
-            if (it[0].equals("calc")) {
-                addChip(c, "Calc", "#F28C26", new Runnable() { public void run() { openCalc(c); } }, x, y);
-            } else if (it[0].equals("app") && it.length == 3) {
-                final String pkg = it[1];
-                String label = it[2].length() > 6 ? it[2].substring(0, 6) : it[2];
-                addChip(c, label, "#8E5BD9", new Runnable() { public void run() { openLauncher(c, pkg); } }, x, y);
-            } else {
-                addChip(c, "Open", "#3F8CFF", new Runnable() {
-                    public void run() { openLauncher(c, c.getPackageName()); }
-                }, x, y);
-            }
+            addChip(c, chipText(it), chipColor(it), actionFor(c, it), x, y);
         }
+    }
+
+    // ---- items with a bubble of their own ----------------------------------
+    private static void rebuildExtras(Context c) {
+        removeExtras();
+        WindowManager.LayoutParams b = (WindowManager.LayoutParams) bubble.getLayoutParams();
+        int side = Math.round(size(c) * 0.85f);
+        int i = 0;
+        for (String[] it : items(c, true)) {
+            TextView t = round(c, chipText(it), chipColor(it), side);
+            t.setTextSize(10);
+            t.setMaxLines(1);
+            t.setAlpha(SOLID[prefs(c).getInt("solid", 0)] / 100f);
+            attachExtra(c, t, actionFor(c, it));
+            int y = Math.min(b.y + (i + 1) * (side + dp(c, 10)), height(c) - side - dp(c, 48));
+            windows.addView(t, params(b.x, Math.max(0, y)));
+            extras.add(t);
+            snapView(c, t, side);
+            i++;
+        }
+    }
+
+    private static void removeExtras() {
+        for (View v : extras) windows.removeView(v);
+        extras.clear();
+    }
+
+    private static void removeExtra(View v) {
+        windows.removeView(v);
+        extras.remove(v);
+    }
+
+    private static void snapView(Context c, View v, int side) {
+        WindowManager.LayoutParams p = (WindowManager.LayoutParams) v.getLayoutParams();
+        int margin = dp(c, 4);
+        if (snaps(c)) p.x = p.x + side / 2 < width(c) / 2 ? margin : width(c) - side - margin;
+        else p.x = Math.max(0, Math.min(p.x, width(c) - side));
+        p.y = Math.max(0, Math.min(p.y, height(c) - side - dp(c, 48)));
+        windows.updateViewLayout(v, p);
+    }
+
+    private static void attachExtra(final Context c, final TextView v, final Runnable tap) {
+        v.setOnTouchListener(new View.OnTouchListener() {
+            float downX, downY;
+            int startX, startY;
+            boolean moved;
+
+            @Override public boolean onTouch(View view, MotionEvent e) {
+                WindowManager.LayoutParams p = (WindowManager.LayoutParams) view.getLayoutParams();
+                int action = e.getAction();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    downX = e.getRawX(); downY = e.getRawY();
+                    startX = p.x; startY = p.y;
+                    moved = false;
+                } else if (action == MotionEvent.ACTION_MOVE) {
+                    float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
+                    if (moved || Math.hypot(dx, dy) > dp(c, 8)) {
+                        if (!moved) { moved = true; closeMenu(); showTarget(c); }
+                        p.x = startX + Math.round(dx);
+                        p.y = startY + Math.round(dy);
+                        windows.updateViewLayout(view, p);
+                        target.setBackground(circle(c, overTarget(c, e.getRawX(), e.getRawY())
+                                ? "#E5484D" : "#CC444A55"));
+                    }
+                } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    if (moved) {
+                        hideTarget();
+                        if (action == MotionEvent.ACTION_UP && overTarget(c, e.getRawX(), e.getRawY()))
+                            removeExtra(view);              // gone until the button is shown again
+                        else snapView(c, view, view.getWidth() > 0 ? view.getWidth() : size(c));
+                    } else if (action == MotionEvent.ACTION_UP) {
+                        tap.run();
+                    }
+                }
+                return true;
+            }
+        });
     }
 
     private static void closeMenu() {
@@ -529,6 +644,7 @@ public class FloatingButton {
         closePanel();
         closeMenu();
         closeCalc();
+        removeExtras();
         hideTarget();
         windows.removeView(bubble);
         bubble = null;

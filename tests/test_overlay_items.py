@@ -3,16 +3,18 @@ import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from core import overlay_android as o
 
-D = [("srboli", "", "Open Srboli"), ("calc", "", "Calculator")]
+D = [("srboli", "", "Open Srboli", False), ("calc", "", "Calculator", False)]
 assert o.parse_items("srboli\ncalc") == D
 assert o.parse_items(o.encode_items(D)) == D
 assert o.parse_items("") == [] and o.parse_items("nonsense\napp||x\napp|a") == []
-a = ("app", "com.x.y", "My App")
+a = ("app", "com.x.y", "My App", False)
 assert o.parse_items(o.encode_items(D + [a])) == D + [a]
 assert o.parse_items("calc\ncalc\nsrboli") == [D[1], D[0]]                 # no repeats
-many = [("app", f"p{i}", f"A{i}") for i in range(20)]
+many = [("app", f"p{i}", f"A{i}", False) for i in range(20)]
 assert len(o.parse_items(o.encode_items(many))) == o.MAX_ITEMS
 assert o.parse_items("app|p|a|b")[0][2] == "a|b"                           # the label may hold a bar
+own = [D[0], ("calc", "", "Calculator", True), ("app", "p", "A|B", True)]
+assert o.parse_items(o.encode_items(own)) == own and "\n+calc\n" in "\n" + o.encode_items(own) + "\n"   # a "+" marks an own bubble
 assert o.items() == D                                                      # off the phone: the defaults
 
 from kivy.core.window import Window
@@ -36,10 +38,14 @@ scr.refresh()
 texts = [getattr(c, "text", "") for c in scr.rows.walk(restrict=True)]
 assert "+ Calculator" in texts, texts
 scr.pick_app()
-state["items"] = state["items"] + [("app", "com.a", "Alpha")]
+state["items"] = state["items"] + [("app", "com.a", "Alpha", False)]
 scr.refresh()
 assert any("App: Alpha" in getattr(c, "text", "") for c in scr.rows.walk(restrict=True))
-state["items"] = [("app", f"p{i}", f"A{i}") for i in range(o.MAX_ITEMS)]
+scr.move(("app", "com.a", "Alpha", False))
+assert state["items"][-1] == ("app", "com.a", "Alpha", True)                  # now a bubble of its own
+scr.move(("app", "com.a", "Alpha", True))
+assert state["items"][-1][3] is False                                         # and back into the ring
+state["items"] = [("app", f"p{i}", f"A{i}", False) for i in range(o.MAX_ITEMS)]
 scr.refresh()
 assert scr.add_app.disabled                                                # the ring is full
 print("overlay items OK")
