@@ -112,6 +112,7 @@ def load_settings():
     data["pin_button"] = bool(data.get("pin_button", True))
     data["hover_tips"] = bool(data.get("hover_tips", True))
     data["file_preview"] = bool(data.get("file_preview", True))
+    data["file_thumbs"] = bool(data.get("file_thumbs", True))
     data["start_collapsed"] = bool(data.get("start_collapsed", False))
     data["tile_descriptions"] = bool(data.get("tile_descriptions", True))
     data["group_overrides"] = dash.clean_overrides(
@@ -348,6 +349,8 @@ class SettingsScreen(Screen):
                                    self._cfg.get("hover_tips", True), self._toggle_hover)
         self._preview_cb = check("Show a preview of the highlighted file in file pickers",
                                  self._cfg.get("file_preview", True), self._toggle_preview)
+        self._thumbs_cb = check("Pictures and video frames instead of plain icons in file pickers",
+                                self._cfg.get("file_thumbs", True), self._toggle_thumbs)
         self._pick_btns = {}
         choice("Moving between screens", list(TRANSITIONS.items()),
                lambda v: self._set_pick("transition", v), self._pick_btns,
@@ -861,6 +864,11 @@ class SettingsScreen(Screen):
             pin.attach(screen, active)
         self._status.text = ("Every screen now has a Pin button."
                              if active else "The Pin button is off.")
+
+    def _toggle_thumbs(self, inst, active):
+        self._cfg["file_thumbs"] = active
+        save_settings(self._cfg)
+        self._status.text = "File thumbnails " + ("on." if active else "off.") + " Reopen a picker to see it."
 
     def _toggle_preview(self, inst, active):
         self._cfg["file_preview"] = active

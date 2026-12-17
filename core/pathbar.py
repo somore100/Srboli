@@ -12,19 +12,34 @@
 # "Empty folder"), which a bare FileChooser never says.
 
 import os
+import threading
+import weakref
+from time import time
 
 from kivy.clock import Clock
+from kivy.graphics import Color, RoundedRectangle
+from kivy.properties import BooleanProperty, StringProperty
+from kivy.uix.widget import Widget
 from kivy.metrics import dp, sp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
 from kivy.uix.label import Label
 from kivy.uix.popup import Popup
+from kivy.uix.scrollview import ScrollView
 from kivy.uix.textinput import TextInput
 
 from core.android_storage import shared_storage_root
 
 _installed = False
 PREVIEW_ON = lambda: True        # main.py swaps in the Settings switch
+THUMBS_ON = lambda: True         # likewise: pictures instead of type icons
+SORT = ["name"]                  # remembered for the session: name, date, size, type
+SORTS = [("name", "Name"), ("date", "Date, newest first"), ("size", "Size, largest first"),
+         ("type", "Type")]
+VIEW = [None]                    # None: each picker keeps its own; else "icon" or "list"
+_ACTIVE = []                     # pickers on screen, newest last (for Ctrl+F)
+_THUMBS = []                     # one thumbnail maker for the whole app
+_ICON_TEX = {}
 _TREE_MODE = [False]      # remembered for the session: history vs folder levels
 
 
@@ -88,7 +103,7 @@ def folder_state(path):
 class PathBar(BoxLayout):
     def __init__(self, chooser, **kw):
         super().__init__(orientation="vertical", size_hint_y=None,
-                         height=dp(40) + dp(34) + dp(18), **kw)
+                         height=dp(40) + dp(34) + dp(34) + dp(18), **kw)
         self._chooser = chooser
 
         row = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(4))
@@ -129,6 +144,19 @@ class PathBar(BoxLayout):
                                 spacing=dp(4))
         self.add_widget(self._chips)
 
+        # how the folder is shown and in what order, and the search (Ctrl+F)
+        ctl = BoxLayout(size_hint_y=None, height=dp(34), spacing=dp(4))
+        self._view_btn = Button(text="", font_size=sp(12), background_color=(0.2, 0.35, 0.5, 1))
+        self._sort_btn = Button(text="", font_size=sp(12), background_color=(0.2, 0.35, 0.5, 1))
+        find = Button(text="Search (Ctrl+F)", font_size=sp(12), background_color=(0.2, 0.35, 0.5, 1))
+        self._view_btn.bind(on_release=lambda *a: self._flip_view())
+        self._sort_btn.bind(on_release=lambda *a: self._next_sort())
+        find.bind(on_release=lambda *a: chooser.toggle_search())
+        for w in (self._view_btn, self._sort_btn, find):
+            ctl.add_widget(w)
+        self.add_widget(ctl)
+        self._refresh_ctl()
+
         self._status = Label(text="", font_size=sp(11), size_hint_y=None,
                              height=dp(18), halign="left", valign="middle",
                              color=(1, 0.6, 0.4, 1))
@@ -162,6 +190,23 @@ class PathBar(BoxLayout):
         self._chips.add_widget(self._paste_btn)
 
     # behaviour ---------------------------------------------------------
+    def _refresh_ctl(self):
+        mode = getattr(self._chooser.layout, "VIEWNAME", "icon")
+        self._view_btn.text = "View: " + ("Icons" if mode == "icon" else "List")
+        self._sort_btn.text = "Sort: " + dict(SORTS)[SORT[0]]
+
+    def _flip_view(self):
+        new = "list" if getattr(self._chooser.layout, "VIEWNAME", "icon") == "icon" else "icon"
+        VIEW[0] = new
+        self._chooser.set_view(new)
+        self._refresh_ctl()
+
+    def _next_sort(self):
+        names = [k for k, _ in SORTS]
+        SORT[0] = names[(names.index(SORT[0]) + 1) % len(names)]
+        self._chooser._trigger_update()
+        self._refresh_ctl()
+
     def _open(self, path):
         self._input.text = path
         self._go()
@@ -378,6 +423,303 @@ class PreviewBar(BoxLayout):
             pass
 
 
+# ── the picture view: a tile per file ────────────────────────────────────────
+def _thumbs():
+    if not _THUMBS:
+        from core import file_icons
+        _THUMBS.append(file_icons.Thumbs())
+    return _THUMBS[0]
+
+
+def _texture(png):
+    import io
+
+    from kivy.core.image import Image as CoreImage
+    return CoreImage(io.BytesIO(png), ext="png").texture
+
+
+def _icon_texture(kind):
+    if kind not in _ICON_TEX:
+        from core import file_icons
+        _ICON_TEX[kind] = _texture(file_icons.icon_png(kind, 128))
+    return _ICON_TEX[kind]
+
+
+class IconEntry(Widget):
+    """One tile of the picture view: a type icon (or a thumbnail of the picture or video),
+    the name and the size. Light on purpose: a folder of hundreds of files must open fast.
+    Answers to the same things Kivy's own entry does (path, selected, locked)."""
+    path = StringProperty("")
+    selected = BooleanProperty(False)
+    locked = BooleanProperty(False)
+
+    def __init__(self, ctx, **kw):
+        super().__init__(size_hint=(None, None), size=(dp(104), dp(118)), **kw)
+        from kivy.uix.image import Image
+        from core import file_icons
+        self._ctrl = ctx["controller"]
+        self.path = ctx["path"]
+        name, isdir = ctx["name"], ctx["isdir"]
+        up = name.rstrip("/\\") == ".."
+        self.kind = file_icons.category(name, isdir)
+        with self.canvas.before:
+            self._color = Color(0.3, 0.55, 0.95, 0)
+            self._rect = RoundedRectangle(radius=[dp(8)])
+        self._img = Image(size_hint=(None, None), size=(dp(72), dp(72)), fit_mode="contain",
+                          texture=_icon_texture(self.kind))
+        self._name = Label(text="Up" if up else name, font_size=sp(11), halign="center",
+                           valign="middle", shorten=True, shorten_from="center")
+        try:
+            nice = "" if isdir else str(ctx["get_nice_size"]())
+        except Exception:
+            nice = ""
+        self._size = Label(text=nice, font_size=sp(10), color=(0.75, 0.75, 0.75, 1))
+        for w in (self._img, self._name, self._size):
+            self.add_widget(w)
+        self.bind(pos=self._place, size=self._place, selected=self._mark)
+        self._place()
+        ctrl = self._ctrl()
+        if (ctrl is not None and not isdir and not up and THUMBS_ON()
+                and file_icons.can_thumb(self.kind)):
+            gen = ctrl._gen
+            _thumbs().request(self.path, self.kind, 160, self._arrived,
+                              lambda: ctrl._gen == gen)
+
+    def _arrived(self, png):
+        Clock.schedule_once(lambda dt: self._set_thumb(png))
+
+    def _set_thumb(self, png):
+        try:
+            self._img.texture = _texture(png)
+        except Exception:
+            pass
+
+    def _place(self, *a):
+        self._rect.pos, self._rect.size = self.pos, self.size
+        self._img.pos = (self.x + (self.width - self._img.width) / 2, self.y + dp(40))
+        self._name.pos, self._name.size = (self.x + dp(2), self.y + dp(21)), (self.width - dp(4), dp(16))
+        self._name.text_size = self._name.size
+        self._size.pos, self._size.size = (self.x, self.y + dp(5)), (self.width, dp(14))
+
+    def _mark(self, *a):
+        self._color.a = 0.45 if self.selected else 0
+
+    def on_touch_down(self, touch):
+        ctrl = self._ctrl()
+        if ctrl is not None and self.collide_point(*touch.pos):
+            return ctrl.entry_touched(self, touch)
+        return False
+
+    def on_touch_up(self, touch):
+        ctrl = self._ctrl()
+        if ctrl is not None and self.collide_point(*touch.pos):
+            return ctrl.entry_released(self, touch)
+        return False
+
+
+def _slim_progress_cls():
+    """Opening a big folder: a thin bar at the bottom while the files appear, instead of
+    Kivy's black screen that hides them and blocks every touch."""
+    from kivy.uix.filechooser import FileChooserProgressBase
+    from kivy.uix.progressbar import ProgressBar
+
+    class SlimProgress(FileChooserProgressBase):
+        def __init__(self, **kw):
+            super().__init__(**kw)
+            self._bar = BoxLayout(size_hint=(1, None), height=dp(34), spacing=dp(6),
+                                  padding=(dp(6), dp(2)), pos_hint={"x": 0, "y": 0})
+            with self._bar.canvas.before:
+                Color(0.08, 0.1, 0.14, 0.92)
+                self._bg = RoundedRectangle(radius=[dp(6)])
+            self._bar.bind(pos=lambda w, v: setattr(self._bg, "pos", v),
+                           size=lambda w, v: setattr(self._bg, "size", v))
+            self._lab = Label(text="", font_size=sp(11), size_hint_x=None, width=dp(200),
+                              halign="left", valign="middle")
+            self._lab.bind(size=lambda i, s: setattr(i, "text_size", s))
+            self._pb = ProgressBar(max=1, value=0)
+            stop = Button(text="Stop", size_hint_x=None, width=dp(60), font_size=sp(12))
+            stop.bind(on_release=lambda *a: self.cancel())
+            for w in (self._lab, self._pb, stop):
+                self._bar.add_widget(w)
+            self.add_widget(self._bar)
+            for name in ("index", "total"):
+                self.bind(**{name: self._sync})
+            self._sync()
+
+        def _sync(self, *a):
+            self._pb.max, self._pb.value = max(1, self.total), self.index
+            self._lab.text = f"Opening folder... {self.index} / {self.total}"
+
+        def on_touch_down(self, touch):
+            return self._bar.on_touch_down(touch) if self._bar.collide_point(*touch.pos) else False
+
+        def on_touch_move(self, touch):
+            return self._bar.on_touch_move(touch) if self._bar.collide_point(*touch.pos) else False
+
+        def on_touch_up(self, touch):
+            return self._bar.on_touch_up(touch) if self._bar.collide_point(*touch.pos) else False
+    return SlimProgress
+
+
+class _FindInput(TextInput):
+    on_escape = None
+
+    def keyboard_on_key_down(self, window, keycode, text, modifiers):
+        if keycode[0] == 27 and self.on_escape:
+            self.on_escape()
+            return True
+        return super().keyboard_on_key_down(window, keycode, text, modifiers)
+
+
+class SearchBar(BoxLayout):
+    """Ctrl+F, like the find bar in a browser: a small box under the list. "This folder"
+    narrows the list as you type; "Everywhere" searches the whole storage and lists matches."""
+
+    def __init__(self, chooser, **kw):
+        super().__init__(size_hint_y=None, height=0, opacity=0, disabled=True, spacing=dp(4), **kw)
+        self._chooser = chooser
+        self._everywhere = False
+        self._ev = None
+        self._stop = threading.Event()
+        self._input = _FindInput(multiline=False, write_tab=False, font_size=sp(13),
+                                 hint_text="Search file names", padding=(dp(8), dp(10)))
+        self._input.on_escape = self.hide
+        self._input.bind(text=self._typed, on_text_validate=lambda *a: self._enter())
+        self._scope = Button(text="This folder", size_hint_x=None, width=dp(110), font_size=sp(12))
+        self._scope.bind(on_release=lambda *a: self._flip())
+        close = Button(text="x", size_hint_x=None, width=dp(40))
+        close.bind(on_release=lambda *a: self.hide())
+        for w in (self._input, self._scope, close):
+            self.add_widget(w)
+
+    @property
+    def shown(self):
+        return self.height > 0
+
+    def show(self):
+        self.height, self.opacity, self.disabled = dp(40), 1, False
+        Clock.schedule_once(lambda dt: setattr(self._input, "focus", True), 0.1)
+
+    def hide(self):
+        self._stop.set()
+        self.height, self.opacity, self.disabled = 0, 0, True
+        self._input.text = ""
+        self._apply("")
+
+    def toggle(self):
+        self.hide() if self.shown else self.show()
+
+    def _flip(self):
+        self._everywhere = not self._everywhere
+        self._scope.text = "Everywhere" if self._everywhere else "This folder"
+        self._apply("" if self._everywhere else self._input.text)
+        self._input.focus = True
+
+    def _apply(self, query):
+        if getattr(self._chooser, "_query", "") != query:
+            self._chooser._query = query
+            self._chooser._trigger_update()
+
+    def _typed(self, *a):
+        if self._everywhere:
+            return
+        if self._ev:
+            self._ev.cancel()
+        text = self._input.text
+        self._ev = Clock.schedule_once(lambda dt: self._apply(text.strip()), 0.25)
+
+    def _enter(self):
+        if self._everywhere and self._input.text.strip():
+            self._search_everywhere(self._input.text.strip())
+
+    def _root(self):
+        c = self._chooser
+        if c.rootpath:
+            return c.rootpath
+        return shared_storage_root()
+
+    def _search_everywhere(self, query):
+        self._stop = stop = threading.Event()
+        words = query.lower().split()
+        found = []
+        state = {"done": False, "shown": 0}
+        col = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(3))
+        col.bind(minimum_height=col.setter("height"))
+        scroll = ScrollView()
+        scroll.add_widget(col)
+        info = Label(text="Searching...", size_hint_y=None, height=dp(24), font_size=sp(12))
+        box = BoxLayout(orientation="vertical", spacing=dp(4), padding=dp(6))
+        for w in (info, scroll):
+            box.add_widget(w)
+        close = Button(text="Close", size_hint_y=None, height=dp(42))
+        box.add_widget(close)
+        pop = Popup(title=f"Search: {query}", content=box, size_hint=(0.94, 0.9))
+
+        def finish(*a):
+            stop.set()
+            pop.dismiss()
+        close.bind(on_release=finish)
+        pop.bind(on_dismiss=lambda *a: stop.set())
+
+        def work():
+            deadline = time() + 40
+            for folder, dirs, files in os.walk(self._root()):
+                if stop.is_set() or time() > deadline or len(found) >= 300:
+                    break
+                dirs[:] = [d for d in dirs if not d.startswith(".")]
+                for name in dirs + files:
+                    low = name.lower()
+                    if not name.startswith(".") and all(w in low for w in words):
+                        found.append((os.path.join(folder, name), name in dirs))
+            state["done"] = True
+
+        def refresh(dt):
+            for path, isdir in found[state["shown"]:state["shown"] + 60]:
+                b = Button(text=f"{os.path.basename(path)}\n[size=10sp]{os.path.dirname(path)}[/size]",
+                           markup=True, size_hint_y=None, height=dp(48), font_size=sp(12),
+                           halign="left", shorten=True)
+                b.bind(on_release=lambda w, p=path, d=isdir: (finish(), self._open_result(p, d)))
+                col.add_widget(b)
+                state["shown"] += 1
+            more = state["shown"] < len(found)
+            info.text = (f"{len(found)} found" + ("" if state["done"] else ", still looking..."))
+            if state["done"] and not more and not found:
+                info.text = "Nothing found."
+            return not (state["done"] and not more) and not stop.is_set()
+
+        threading.Thread(target=work, daemon=True).start()
+        Clock.schedule_interval(refresh, 0.3)
+        pop.open()
+
+    def _open_result(self, path, isdir):
+        c = self._chooser
+        if isdir:
+            c.path = path
+            c.selection = [path] if c.dirselect else []
+        else:
+            c.path = os.path.dirname(path)
+            Clock.schedule_once(lambda dt: setattr(c, "selection", [path]), 0.3)
+
+
+def _find_key(window, key, scancode, codepoint, modifiers):
+    """Ctrl+F in whichever picker is on screen."""
+    if key == 102 and "ctrl" in modifiers:
+        for ref in reversed(_ACTIVE):
+            c = ref()
+            if c is not None and c.get_root_window() is not None:
+                c.toggle_search()
+                return True
+    return False
+
+
+def _bind_find_key():
+    from kivy.core.window import Window
+    if getattr(Window, "_srboli_find", False):
+        return
+    Window._srboli_find = True
+    Window.bind(on_key_down=_find_key)
+
+
 # ── desktop: right-click "New folder / New file" ──────────────────────────
 def valid_new_name(folder, name):
     """(clean name, None) or (None, why) for a file or folder to create in
@@ -461,6 +803,149 @@ def _context_menu(chooser):
     pop.open()
 
 
+class _Extras:
+    """What every picker in the app gets on top of Kivy's: the path bar, the preview, the
+    search bar, a List / Icons switch, sorting, and a lighter way of opening big folders."""
+    _gen = 0
+    _query = ""
+    _pushed = -1
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.sort_func = self._sorted
+        try:
+            self.progress_cls = _slim_progress_cls()
+        except Exception:
+            pass
+
+    # sorting
+    def _sorted(self, files, fs):
+        mode = SORT[0]
+
+        def stat(f):
+            try:
+                return os.stat(f)
+            except OSError:
+                return None
+
+        def key(f):
+            name = os.path.basename(f).lower()
+            if mode == "name":
+                return (name,)
+            st = stat(f)
+            if mode == "date":
+                return (-(st.st_mtime if st else 0), name)
+            if mode == "size":
+                return (-(st.st_size if st else 0), name)
+            return (os.path.splitext(name)[1], name)
+        dirs = sorted((f for f in files if fs.is_dir(f)),
+                      key=(lambda f: os.path.basename(f).lower()) if mode in ("name", "size", "type") else key)
+        return dirs + sorted((f for f in files if not fs.is_dir(f)), key=key)
+
+    # search (the names that do not match are left out of the list)
+    def _apply_filters(self, files):
+        files = super()._apply_filters(files)
+        words = self._query.lower().split()
+        if words:
+            files = [f for f in files if all(w in os.path.basename(f).lower() for w in words)]
+        return files
+
+    def toggle_search(self):
+        bar = getattr(self, "_search", None)
+        if bar is not None:
+            bar.toggle()
+
+    # the picture tiles (light, made here) or Kivy's own list
+    def _create_entry_widget(self, ctx):
+        if getattr(self.layout, "VIEWNAME", "") == "icon":
+            return IconEntry(ctx)
+        return super()._create_entry_widget(ctx)
+
+    def set_view(self, mode):
+        from kivy.uix.filechooser import FileChooserIconLayout, FileChooserListLayout
+        if mode == getattr(self.layout, "VIEWNAME", None):
+            return
+        new = (FileChooserIconLayout if mode == "icon" else FileChooserListLayout)(controller=self)
+        old = self.layout
+        if old is not None:
+            self.remove_widget(old)
+        self.add_widget(new, index=len(self.children))
+        self.layout = new
+        self._trigger_update()
+
+    # opening a folder: entries appear while it loads, and only the newest load counts
+    def _update_files(self, *args, **kwargs):
+        self._gen += 1
+        self._pushed = -1
+        return super()._update_files(*args, **kwargs)
+
+    def _create_files_entries(self, *args):
+        if self._gitems_parent is not None:         # a folder opened inside the tree: Kivy's way
+            return super()._create_files_entries(*args)
+        start, finished, index, total, count, new = time(), False, 1, 1, 1, []
+        while time() - start < 0.05 or count < 10:
+            try:
+                index, total, item = next(self._gitems_gen)
+                new.append(item)
+                count += 1
+            except (StopIteration, TypeError):
+                finished = True
+                break
+        if self._pushed < 0:
+            self.dispatch("on_entries_cleared")
+            self._pushed = 0
+        self._items = self._gitems
+        for item in new:
+            self._gitems.append(item)
+            self.dispatch("on_entry_added", item, None)
+        self._pushed += len(new)
+        if not finished:
+            self._show_progress()
+            self._progress.total = total
+            self._progress.index = index
+            return True
+        self.files[:] = self._get_file_paths(self._items)
+        self._hide_progress()
+        self._gitems = None
+        self._gitems_gen = None
+        ev = self._create_files_entries_ev
+        if ev is not None:
+            ev.cancel()
+        return False
+
+    def on_parent(self, inst, parent):
+        if parent is None:
+            self._active_ref = None
+            for r in list(_ACTIVE):
+                if r() is self or r() is None:
+                    _ACTIVE.remove(r)
+            return
+        if (getattr(self, "_pathbar_done", False) or not isinstance(parent, BoxLayout)
+                or parent.orientation != "vertical"):
+            return
+        self._pathbar_done = True
+        _ACTIVE.append(weakref.ref(self))
+        _bind_find_key()
+
+        # Deferred: Widget.add_widget sets .parent BEFORE it inserts the child, so
+        # adding the bars right here would land them in the wrong slot. One frame
+        # later the layout is stable.
+        def _add(dt):
+            try:
+                if self.parent is parent:
+                    self._search = SearchBar(self)
+                    parent.add_widget(self._search, index=parent.children.index(self))
+                    parent.add_widget(PreviewBar(self), index=parent.children.index(self))
+                    bar = PathBar(self)
+                    parent.add_widget(bar, index=len(parent.children))
+                    if VIEW[0]:
+                        self.set_view(VIEW[0])
+                        bar._refresh_ctl()
+            except Exception as exc:
+                print(f"pathbar skipped: {exc}")
+        Clock.schedule_once(_add, 0)
+
+
 def install():
     """Replace kivy's FileChooserIconView with the path-bar subclass.
     Safe to call twice. Call before screens are imported."""
@@ -470,7 +955,7 @@ def install():
     import kivy.uix.filechooser as fc
     _Orig = fc.FileChooserIconView
 
-    class FileChooserIconView(_Orig):
+    class FileChooserIconView(_Extras, _Orig):
         def _ghost(self, kind, touch=None):
             """True if this entry event repeats the previous one - one tap
             arriving twice (as a finger touch and as the mouse event Android
@@ -546,26 +1031,11 @@ def install():
                 pass
             return super().entry_released(entry, touch)
 
-        def on_parent(self, inst, parent):
-            if (parent is None or getattr(self, "_pathbar_done", False)
-                    or not isinstance(parent, BoxLayout)
-                    or parent.orientation != "vertical"):
-                return
-            self._pathbar_done = True
+    _OrigList = fc.FileChooserListView
 
-            # Deferred: Widget.add_widget sets .parent BEFORE it inserts the
-            # child, so adding the bar right here would land it in the wrong
-            # slot. One frame later the layout is stable.
-            def _add(dt):
-                try:
-                    if self.parent is parent:
-                        bar = PathBar(self)
-                        parent.add_widget(bar, index=len(parent.children))
-                        parent.add_widget(PreviewBar(self),
-                                          index=parent.children.index(self))
-                except Exception as exc:
-                    print(f"pathbar skipped: {exc}")
-            Clock.schedule_once(_add, 0)
+    class FileChooserListView(_Extras, _OrigList):
+        pass
 
+    fc.FileChooserListView = FileChooserListView
     fc.FileChooserIconView = FileChooserIconView
     _installed = True

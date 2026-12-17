@@ -476,6 +476,7 @@ class SrboliApp(App):
                 _C.schedule_once(put, 0.3)      # screens that build themselves late
             import core.pathbar as _pb
             _pb.PREVIEW_ON = lambda: load_settings().get("file_preview", True)
+            _pb.THUMBS_ON = lambda: load_settings().get("file_thumbs", True)
             sm.bind(current_screen=_pin_screen)
             _pin_screen(sm, sm.current_screen)
             if _hover.supported():
