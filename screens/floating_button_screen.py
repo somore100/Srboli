@@ -3,16 +3,19 @@
 # drawn over other apps until the user switches it on here.
 from kivy.clock import Clock
 from kivy.metrics import dp, sp
+from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
 from kivy.uix.label import Label
+from kivy.uix.popup import Popup
+from kivy.uix.scrollview import ScrollView
 
 from core import overlay_android as real
 from core import theme
 from screens.scaffold import ToolScreen
 
-ABOUT = ("A small SRB button that stays on top of other apps. Tap it to come back "
-         "to Srboli, hold it to change its size, shape and look, drag it onto the X to "
-         "close it. It cannot read or tap anything.")
+ABOUT = ("A small SRB button that stays on top of other apps. Tap it for a ring of "
+         "buttons you choose below, hold it to change its size, shape and look, drag it "
+         "onto the X to close it. It cannot read or tap anything.")
 ALLOW_STEPS = (
     "Android needs one switch from you; no app may turn it on itself.\n\n"
     "1. Press Open in Settings and allow Srboli to display over other apps.\n\n"
@@ -41,6 +44,14 @@ class FloatingButtonScreen(ToolScreen):
             b.bind(on_release=lambda w, fn=fn: self._do(fn))
             self.helpers.append(b)
             self.body.add_widget(b)
+        self.body.add_widget(self._text("Buttons in the ring (tap the SRB button to open it):", dp(22)))
+        self.rows = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(3))
+        self.rows.bind(minimum_height=self.rows.setter("height"))
+        self.body.add_widget(self.rows)
+        self.add_app = Button(text="+ Add an app", size_hint_y=None, height=dp(44),
+                              font_size=sp(13))
+        self.add_app.bind(on_release=lambda *a: self._do(self.pick_app))
+        self.body.add_widget(self.add_app)
         self.refresh()
 
     def _text(self, text, height):
@@ -56,6 +67,59 @@ class FloatingButtonScreen(ToolScreen):
         except Exception as e:
             self._error = f"That didn't work: {e}"
         self.refresh()
+
+    # ── the ring's buttons ──
+    def draw_rows(self):
+        items = real.items()
+        if items == getattr(self, "_drawn", None):       # not while a finger may be on them
+            return
+        self._drawn = items
+        self.rows.clear_widgets()
+        for it in items:
+            row = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(4))
+            name = Label(text=it[2] if it[0] != "app" else f"App: {it[2]}", font_size=sp(13),
+                         halign="left", valign="middle")
+            name.bind(size=lambda w, v: setattr(w, "text_size", v))
+            row.add_widget(name)
+            rm = Button(text="Remove", size_hint_x=None, width=dp(90), font_size=sp(12))
+            rm.bind(on_release=lambda w, it=it: self._do(lambda: self.remove(it)))
+            row.add_widget(rm)
+            self.rows.add_widget(row)
+        left = [(k, n) for k, n in real.BUILT_IN.items() if k not in [i[0] for i in items]]
+        for kind, label in left:
+            b = Button(text=f"+ {label}", size_hint_y=None, height=dp(38), font_size=sp(13))
+            b.bind(on_release=lambda w, kind=kind, label=label: self._do(
+                lambda: real.set_items(items + [(kind, "", label)])))
+            self.rows.add_widget(b)
+        self.add_app.disabled = not real.supported() or len(items) >= real.MAX_ITEMS
+
+    def remove(self, it):
+        real.set_items([i for i in real.items() if i != it])
+
+    def pick_app(self):
+        apps = real.installed_apps()
+        box = BoxLayout(orientation="vertical", spacing=dp(3))
+        scroll = ScrollView()
+        col = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(3))
+        col.bind(minimum_height=col.setter("height"))
+        pop = Popup(title="Pick an app", content=box, size_hint=(0.94, 0.9))
+
+        def chosen(pkg, label):
+            pop.dismiss()
+            self._do(lambda: real.set_items(real.items() + [("app", pkg, label)]))
+
+        for pkg, label in apps:
+            b = Button(text=label, size_hint_y=None, height=dp(42), font_size=sp(13))
+            b.bind(on_release=lambda w, pkg=pkg, label=label: chosen(pkg, label))
+            col.add_widget(b)
+        if not apps:
+            col.add_widget(self._text("No apps found. Android may be hiding them from Srboli.", dp(60)))
+        scroll.add_widget(col)
+        box.add_widget(scroll)
+        close = Button(text="Cancel", size_hint_y=None, height=dp(44))
+        close.bind(on_release=pop.dismiss)
+        box.add_widget(close)
+        pop.open()
 
     def toggle(self):
         if real.is_shown():
@@ -75,6 +139,7 @@ class FloatingButtonScreen(ToolScreen):
         self.switch.background_color = theme.ACCENT if shown else (1, 1, 1, 1)
         for b in self.helpers:
             b.disabled = not phone
+        self.draw_rows()
         if self._error:
             self.status.text = self._error
         elif not phone:

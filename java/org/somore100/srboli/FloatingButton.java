@@ -5,17 +5,24 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.WindowManager;
+import android.widget.GridLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -33,6 +40,8 @@ public class FloatingButton {
     private static volatile TextView bubble;
     private static LinearLayout panel;
     private static TextView target;           // the X shown while dragging
+    private static final List<View> chips = new ArrayList<View>();   // the ring of buttons
+    private static LinearLayout calcWindow;
 
     private static final int[] SIZES = {40, 52, 68};
     private static final String[] SIZE_NAMES = {"small", "medium", "large"};
@@ -41,6 +50,34 @@ public class FloatingButton {
     // ---- called from the app (any thread) ---------------------------------
     public static boolean allowed(Context c) {
         return Settings.canDrawOverlays(c);
+    }
+
+    /** What the ring shows, one entry per line: "srboli", "calc" or "app|package|label". */
+    public static String getItems(Context c) {
+        return prefs(c).getString("items", "srboli\ncalc");
+    }
+
+    public static void setItems(Context c, String items) {
+        prefs(c).edit().putString("items", items).apply();
+    }
+
+    /** Apps that have a launcher icon, as "package|label" lines, by label. */
+    public static String[] installedApps(Context c) {
+        PackageManager pm = c.getPackageManager();
+        Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        List<String> out = new ArrayList<String>();
+        for (ResolveInfo r : pm.queryIntentActivities(main, 0)) {
+            String pkg = r.activityInfo.packageName;
+            if (pkg.equals(c.getPackageName())) continue;
+            out.add(r.loadLabel(pm).toString().replace("|", " ").replace("\n", " ") + "|" + pkg);
+        }
+        Collections.sort(out, String.CASE_INSENSITIVE_ORDER);
+        String[] flipped = new String[out.size()];
+        for (int i = 0; i < flipped.length; i++) {
+            String[] part = out.get(i).split("\\|", 2);
+            flipped[i] = part[1] + "|" + part[0];
+        }
+        return flipped;
     }
 
     public static boolean shown() {
@@ -178,6 +215,7 @@ public class FloatingButton {
                     held = true;
                     bubble.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                     closePanel();
+                    closeMenu();
                     openSettings(c);
                 }
             };
@@ -198,6 +236,7 @@ public class FloatingButton {
                             moved = true;
                             main.removeCallbacks(hold);
                             closePanel();
+                            closeMenu();
                             showTarget(c);
                         }
                         p.x = startX + Math.round(dx);
@@ -214,7 +253,8 @@ public class FloatingButton {
                             removeAll();
                         else settle(c);
                     } else if (!held && action == MotionEvent.ACTION_UP) {
-                        if (panel != null) closePanel(); else openPanel(c);
+                        if (panel != null || !chips.isEmpty()) { closePanel(); closeMenu(); }
+                        else openMenu(c);
                     }
                 }
                 return true;
@@ -269,8 +309,9 @@ public class FloatingButton {
         cycle(c, "Shape: " + (p.getBoolean("square", false) ? "square" : "round"), new Runnable() {
             public void run() { p.edit().putBoolean("square", !p.getBoolean("square", false)).apply(); }
         });
+        button(c, "Close floating button", new Runnable() { public void run() { removeAll(); } });
         button(c, "Done", new Runnable() { public void run() { closePanel(); } });
-        placePanel(c, 5);
+        placePanel(c, 6);
     }
 
     /** A row that changes one setting, applies it and shows the new value. */
@@ -285,20 +326,197 @@ public class FloatingButton {
         });
     }
 
-    private static void openPanel(final Context c) {
-        newPanel(c);
-        button(c, "Open Srboli", new Runnable() {
-            public void run() {
-                closePanel();
-                Intent i = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
-                if (i != null) c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    // ---- the ring of buttons ----------------------------------------------
+    private static void openLauncher(Context c, String pkg) {
+        Intent i = c.getPackageManager().getLaunchIntentForPackage(pkg);
+        if (i != null) c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    }
+
+    private static void addChip(final Context c, String text, String color,
+                                final Runnable action, int cx, int cy) {
+        int side = dp(c, 50);
+        TextView t = round(c, text, color, side);
+        t.setTextSize(10);
+        t.setMaxLines(1);
+        t.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { closeMenu(); action.run(); }
+        });
+        int x = Math.max(0, Math.min(cx - side / 2, width(c) - side));
+        int y = Math.max(0, Math.min(cy - side / 2, height(c) - side - dp(c, 48)));
+        windows.addView(t, params(x, y));
+        chips.add(t);
+    }
+
+    /** The buttons the user chose, in a half circle on the side with room. */
+    private static void openMenu(final Context c) {
+        String[] lines = getItems(c).split("\n");
+        List<String[]> items = new ArrayList<String[]>();
+        for (String line : lines) if (line.length() > 0) items.add(line.split("\\|", 3));
+        if (items.isEmpty()) items.add(new String[]{"srboli"});
+        WindowManager.LayoutParams b = (WindowManager.LayoutParams) bubble.getLayoutParams();
+        int side = size(c);
+        int cx = b.x + side / 2, cy = b.y + side / 2;
+        boolean right = cx < width(c) / 2;
+        int radius = side / 2 + dp(c, 52);
+        int n = items.size();
+        for (int i = 0; i < n; i++) {
+            double angle = n == 1 ? 0 : Math.toRadians(-75 + 150.0 * i / (n - 1));
+            int x = cx + (int) Math.round((right ? 1 : -1) * radius * Math.cos(angle));
+            int y = cy + (int) Math.round(radius * Math.sin(angle));
+            String[] it = items.get(i);
+            if (it[0].equals("calc")) {
+                addChip(c, "Calc", "#F28C26", new Runnable() { public void run() { openCalc(c); } }, x, y);
+            } else if (it[0].equals("app") && it.length == 3) {
+                final String pkg = it[1];
+                String label = it[2].length() > 6 ? it[2].substring(0, 6) : it[2];
+                addChip(c, label, "#8E5BD9", new Runnable() { public void run() { openLauncher(c, pkg); } }, x, y);
+            } else {
+                addChip(c, "Open", "#3F8CFF", new Runnable() {
+                    public void run() { openLauncher(c, c.getPackageName()); }
+                }, x, y);
+            }
+        }
+    }
+
+    private static void closeMenu() {
+        for (View v : chips) windows.removeView(v);
+        chips.clear();
+    }
+
+    // ---- a small calculator -----------------------------------------------
+    private static class Calc {
+        String entry = "0";
+        BigDecimal acc = BigDecimal.ZERO;
+        String op = "";
+        boolean fresh = true;
+
+        void digit(String d) {
+            entry = fresh || entry.equals("0") ? d : entry + d;
+            fresh = false;
+        }
+        void dot() {
+            if (fresh) { entry = "0"; fresh = false; }
+            if (!entry.contains(".")) entry += ".";
+        }
+        void negate() {
+            entry = entry.startsWith("-") ? entry.substring(1) : (entry.equals("0") ? entry : "-" + entry);
+        }
+        void percent() { entry = show(new BigDecimal(entry).divide(new BigDecimal(100))); }
+        void clear() { entry = "0"; acc = BigDecimal.ZERO; op = ""; fresh = true; }
+        void equals() {
+            if (!op.isEmpty()) {
+                BigDecimal b = new BigDecimal(entry);
+                if (op.equals("+")) acc = acc.add(b);
+                else if (op.equals("-")) acc = acc.subtract(b);
+                else if (op.equals("*")) acc = acc.multiply(b);
+                else if (b.signum() == 0) { entry = "Can't divide by 0"; acc = BigDecimal.ZERO; op = ""; fresh = true; return; }
+                else acc = acc.divide(b, 10, java.math.RoundingMode.HALF_UP);
+            } else acc = new BigDecimal(entry);
+            entry = show(acc);
+            op = "";
+            fresh = true;
+        }
+        void operator(String o) {
+            if (entry.startsWith("Can")) clear();
+            if (!op.isEmpty() && !fresh) equals(); else acc = new BigDecimal(entry);
+            op = o;
+            fresh = true;
+        }
+        static String show(BigDecimal v) {
+            v = v.stripTrailingZeros();
+            return v.scale() < 0 ? v.setScale(0).toPlainString() : v.toPlainString();
+        }
+    }
+
+    private static void openCalc(final Context c) {
+        if (calcWindow != null) return;
+        final Calc calc = new Calc();
+        calcWindow = new LinearLayout(c);
+        calcWindow.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.parseColor("#F020242C"));
+        bg.setCornerRadius(dp(c, 14));
+        calcWindow.setBackground(bg);
+        calcWindow.setPadding(dp(c, 8), dp(c, 8), dp(c, 8), dp(c, 8));
+
+        LinearLayout head = new LinearLayout(c);
+        TextView title = new TextView(c);
+        title.setText("Calculator (drag here)");
+        title.setTextColor(Color.parseColor("#AAB0BC"));
+        title.setTextSize(11);
+        head.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        TextView close = new TextView(c);
+        close.setText("X");
+        close.setTextColor(Color.WHITE);
+        close.setPadding(dp(c, 12), 0, dp(c, 4), 0);
+        close.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { closeCalc(); } });
+        head.addView(close);
+        calcWindow.addView(head);
+        head.setOnTouchListener(new View.OnTouchListener() {
+            float downX, downY; int startX, startY;
+            @Override public boolean onTouch(View v, MotionEvent e) {
+                WindowManager.LayoutParams p = (WindowManager.LayoutParams) calcWindow.getLayoutParams();
+                if (e.getAction() == MotionEvent.ACTION_DOWN) {
+                    downX = e.getRawX(); downY = e.getRawY(); startX = p.x; startY = p.y;
+                } else if (e.getAction() == MotionEvent.ACTION_MOVE) {
+                    p.x = startX + Math.round(e.getRawX() - downX);
+                    p.y = startY + Math.round(e.getRawY() - downY);
+                    windows.updateViewLayout(calcWindow, p);
+                }
+                return true;
             }
         });
-        button(c, "Button settings", new Runnable() {
-            public void run() { closePanel(); openSettings(c); }
-        });
-        button(c, "Close floating button", new Runnable() { public void run() { removeAll(); } });
-        placePanel(c, 3);
+
+        final TextView display = new TextView(c);
+        display.setTextColor(Color.WHITE);
+        display.setTextSize(26);
+        display.setGravity(Gravity.RIGHT);
+        display.setSingleLine(true);
+        display.setText("0");
+        calcWindow.addView(display);
+
+        String[] keys = {"C", "+/-", "%", "/", "7", "8", "9", "*", "4", "5", "6", "-", "1", "2", "3", "+", "0", ".", "=", ""};
+        GridLayout grid = new GridLayout(c);
+        grid.setColumnCount(4);
+        for (final String k : keys) {
+            if (k.isEmpty()) continue;
+            TextView b = new TextView(c);
+            b.setText(k.equals("*") ? "x" : k);
+            b.setTextColor(Color.WHITE);
+            b.setTextSize(16);
+            b.setGravity(Gravity.CENTER);
+            GradientDrawable kb = new GradientDrawable();
+            kb.setColor(Color.parseColor("/+-*=".contains(k) ? "#3F8CFF" : "#3A404C"));
+            kb.setCornerRadius(dp(c, 8));
+            b.setBackground(kb);
+            b.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    try {
+                        if (k.equals("C")) calc.clear();
+                        else if (k.equals("+/-")) calc.negate();
+                        else if (k.equals("%")) calc.percent();
+                        else if (k.equals(".")) calc.dot();
+                        else if (k.equals("=")) calc.equals();
+                        else if ("+-*/".contains(k)) calc.operator(k);
+                        else calc.digit(k);
+                    } catch (ArithmeticException | NumberFormatException e) { calc.clear(); calc.entry = "Error"; }
+                    display.setText(calc.entry);
+                }
+            });
+            GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
+            lp.width = dp(c, 54); lp.height = dp(c, 46);
+            lp.setMargins(dp(c, 2), dp(c, 2), dp(c, 2), dp(c, 2));
+            if (k.equals("=")) lp.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 2);
+            grid.addView(b, lp);
+        }
+        calcWindow.addView(grid);
+        WindowManager.LayoutParams p = params(Math.max(0, width(c) / 2 - dp(c, 120)), dp(c, 120));
+        windows.addView(calcWindow, p);
+    }
+
+    private static void closeCalc() {
+        if (calcWindow != null) windows.removeView(calcWindow);
+        calcWindow = null;
     }
 
     private static void closePanel() {
@@ -309,6 +527,8 @@ public class FloatingButton {
     private static void removeAll() {
         if (bubble == null) return;
         closePanel();
+        closeMenu();
+        closeCalc();
         hideTarget();
         windows.removeView(bubble);
         bubble = null;

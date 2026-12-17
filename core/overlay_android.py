@@ -52,3 +52,53 @@ def open_overlay_settings():
 def open_app_info():
     """Where "Allow restricted settings" hides, under the three dots."""
     _open("android.settings.APPLICATION_DETAILS_SETTINGS")
+
+
+# ── the buttons in the ring ──────────────────────────────────────────────────
+# Stored on the Java side, one per line: "srboli", "calc" or "app|package|label".
+DEFAULT_ITEMS = ["srboli", "calc"]
+MAX_ITEMS = 6
+BUILT_IN = {"srboli": "Open Srboli", "calc": "Calculator"}
+
+
+def parse_items(text):
+    """[(kind, package, label)] from the stored text; junk lines are dropped."""
+    out = []
+    for line in (text or "").split("\n"):
+        parts = line.strip().split("|", 2)
+        if parts[0] in BUILT_IN and len(parts) == 1:
+            out.append((parts[0], "", BUILT_IN[parts[0]]))
+        elif parts[0] == "app" and len(parts) == 3 and parts[1] and parts[2]:
+            out.append(("app", parts[1], parts[2]))
+    seen, unique = set(), []
+    for it in out:
+        if it[:2] not in seen:
+            seen.add(it[:2])
+            unique.append(it)
+    return unique[:MAX_ITEMS]
+
+
+def encode_items(items):
+    return "\n".join(k if k != "app" else f"app|{pkg}|{label}" for k, pkg, label in items)
+
+
+def items():
+    if not supported():
+        return parse_items(encode_items([(k, "", "") for k in DEFAULT_ITEMS]))
+    return parse_items(str(_button().getItems(_activity())))
+
+
+def set_items(new):
+    if supported():
+        _button().setItems(_activity(), encode_items(parse_items(encode_items(new))))
+
+
+def installed_apps():
+    """[(package, label)] of apps with a launcher icon, by name."""
+    if not supported():
+        return []
+    out = []
+    for line in _button().installedApps(_activity()):
+        pkg, _, label = str(line).partition("|")
+        out.append((pkg, label))
+    return out
