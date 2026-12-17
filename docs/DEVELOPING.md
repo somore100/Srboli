@@ -100,7 +100,7 @@ derives its versionCode from it, and a higher versionCode is what lets a new
 APK install over the old one. Bump both on every build.
 
 Pushing a `v*` tag also builds the Windows EXE, Linux AppImage, macOS app and
-Android APK in GitHub Actions (`.github/workflows/build-srboli.yml`) and
+Android APK in GitHub Actions (`.github/workflows/release.yml`) and
 publishes them on the repository's **Releases** page
 (`Srboli-<tag>-Windows.zip`, `-x86_64.AppImage`, `.apk`, `-macOS.zip`), so
 finished builds can be downloaded without opening the workflow run.

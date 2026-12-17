@@ -1,0 +1,42 @@
+name: Build macOS app (called by Release build and Test build)
+permissions:
+  contents: read
+on:
+  workflow_call:
+
+env:
+  PYTHON_VERSION: "3.10"
+
+jobs:
+  macos:
+    name: macOS App
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-desktop.txt
+          pip install pyinstaller
+      - name: Build
+        run: |
+          pyinstaller srboli.spec --clean
+      - name: Self-test (every tool loads)
+        shell: bash
+        run: |
+          rm -f selftest.txt
+          dist/Srboli/Srboli --selftest selftest.txt &
+          for i in $(seq 90); do grep -q "^SELFTEST" selftest.txt 2>/dev/null && break; sleep 1; done
+          cat selftest.txt
+          grep -q "^SELFTEST OK" selftest.txt
+      - name: Upload macOS build
+        uses: actions/upload-artifact@v7
+        with:
+          name: Srboli-macOS
+          path: dist/

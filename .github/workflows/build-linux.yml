@@ -1,0 +1,90 @@
+name: Build Linux AppImage, deb, rpm (called by Release build and Test build)
+permissions:
+  contents: read
+on:
+  workflow_call:
+
+env:
+  PYTHON_VERSION: "3.10"
+
+jobs:
+  linux:
+    name: Linux AppImage, deb, rpm
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install system packages
+        run: |
+          sudo apt update
+          sudo apt install -y fuse libfuse2 xvfb libmtdev1 libgl1-mesa-dev
+          pip install -r requirements-desktop.txt
+          pip install pyinstaller
+      - name: Build
+        env:
+          KIVY_NO_ARGS: "1"
+          KIVY_NO_CONSOLELOG: "1"
+        run: |
+          xvfb-run -a pyinstaller srboli.spec
+      - name: Self-test (every tool loads)
+        shell: bash
+        run: |
+          rm -f selftest.txt
+          xvfb-run -a dist/Srboli/Srboli --selftest selftest.txt &
+          for i in $(seq 90); do grep -q "^SELFTEST" selftest.txt 2>/dev/null && break; sleep 1; done
+          cat selftest.txt
+          grep -q "^SELFTEST OK" selftest.txt
+      - name: Functional test (every tool does real work)
+        shell: bash
+        run: |
+          timeout 600 xvfb-run -a dist/Srboli/Srboli --functest functest.txt || true
+          cat functest.txt
+          grep -q "^FUNCTEST OK" functest.txt
+      - name: Prepare AppImage
+        run: |
+          mkdir -p Srboli.AppDir/usr/bin
+          cp -r dist/Srboli/* Srboli.AppDir/usr/bin/
+          cp logo.png Srboli.AppDir/
+          cat > Srboli.AppDir/Srboli.desktop <<EOF
+          [Desktop Entry]
+          Name=Srboli
+          Exec=Srboli
+          Icon=logo
+          Type=Application
+          Categories=Utility;
+          EOF
+          ln -s usr/bin/Srboli Srboli.AppDir/AppRun
+      - name: Build AppImage
+        run: |
+          wget -q https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool-x86_64.AppImage
+          ./appimagetool-x86_64.AppImage Srboli.AppDir Srboli.AppImage
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Srboli-Linux-AppImage
+          path: Srboli.AppImage
+      - name: Build .deb and .rpm
+        run: |
+          sudo apt install -y ruby rpm
+          sudo gem install --no-document fpm
+          VER=$(python3 -c "import re;print(re.search(r'VERSION = \"(.+?)\"', open('core/version.py').read()).group(1))")
+          mkdir -p pkgroot/opt/srboli pkgroot/usr/bin pkgroot/usr/share/applications pkgroot/usr/share/pixmaps
+          cp -r dist/Srboli/* pkgroot/opt/srboli/
+          ln -s /opt/srboli/Srboli pkgroot/usr/bin/srboli
+          cp logo.png pkgroot/usr/share/pixmaps/srboli.png
+          printf '[Desktop Entry]\nName=Srboli\nExec=/opt/srboli/Srboli %%F\nIcon=srboli\nType=Application\nCategories=Utility;\nMimeType=text/plain;text/markdown;application/json;image/png;image/jpeg;image/gif;image/webp;video/mp4;video/x-matroska;video/webm;video/quicktime;video/x-msvideo;audio/mpeg;audio/ogg;audio/x-wav;audio/flac;audio/mp4;application/pdf;application/zip;\n' > pkgroot/usr/share/applications/srboli.desktop
+          mkdir -p pkgs
+          for T in deb rpm; do
+            fpm -s dir -t $T -n srboli -v "$VER" --description "Srboli: a pocket swiss-knife of small tools" \
+                --url https://github.com/somore100/Srboli -p pkgs/ -C pkgroot .
+          done
+          ls -l pkgs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Srboli-Linux-Packages
+          path: pkgs/

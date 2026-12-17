@@ -1,0 +1,40 @@
+name: Test build
+permissions:
+  contents: read
+# For trying changes without a release: pick which platforms to build. Android is on by
+# default (the phone is the only thing a computer cannot check); the computer builds are
+# off, since a computer can run the code straight from the repo. Nothing is published.
+on:
+  workflow_dispatch:
+    inputs:
+      android:
+        description: "Android APK"
+        type: boolean
+        default: true
+      linux:
+        description: "Linux AppImage, deb, rpm"
+        type: boolean
+        default: false
+      windows:
+        description: "Windows EXE"
+        type: boolean
+        default: false
+      macos:
+        description: "macOS app"
+        type: boolean
+        default: false
+
+jobs:
+  android:
+    if: ${{ inputs.android }}
+    uses: ./.github/workflows/build-android.yml
+    secrets: inherit
+  linux:
+    if: ${{ inputs.linux }}
+    uses: ./.github/workflows/build-linux.yml
+  windows:
+    if: ${{ inputs.windows }}
+    uses: ./.github/workflows/build-windows.yml
+  macos:
+    if: ${{ inputs.macos }}
+    uses: ./.github/workflows/build-macos.yml

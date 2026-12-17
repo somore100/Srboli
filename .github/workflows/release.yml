@@ -1,0 +1,90 @@
+name: Release build
+permissions:
+  contents: read
+# A version tag builds every platform and publishes the GitHub release. "Run workflow"
+# builds everything too but publishes nothing. Quick checks while developing use the
+# "Test build" workflow instead (one platform, chosen by you).
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+jobs:
+  windows:
+    uses: ./.github/workflows/build-windows.yml
+  linux:
+    uses: ./.github/workflows/build-linux.yml
+  macos:
+    uses: ./.github/workflows/build-macos.yml
+  android:
+    uses: ./.github/workflows/build-android.yml
+    secrets: inherit
+  release:
+    name: GitHub Release
+    # Runs for tags only, after the four builds. A build that failed (macOS
+    # runners are often unavailable) does not stop the others from being
+    # published; its file is simply missing from the release.
+    needs: [windows, linux, macos, android]
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout (for the list of changes)
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Write the release notes
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          PREV=$(git tag --list 'v[0-9]*' --sort=-v:refname | grep -v -x "$TAG" | head -n 1 || true)
+          {
+            echo "## What changed"
+            if [ -n "$PREV" ]; then RANGE="$PREV..$TAG"; else RANGE="$TAG"; fi
+            git log "$RANGE" --no-merges --pretty='- %s' | grep -v -i -e '^- Tests:' -e '^- README' || true
+            echo
+            echo "Downloads: Windows (zip - extract it first), Linux (AppImage, deb, rpm), Android (apk), macOS (zip)."
+          } > notes.md
+          cat notes.md
+
+      - name: Download the build artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: Srboli-*
+          path: artifacts
+
+      - name: Package
+        run: |
+          set -e
+          TAG="${GITHUB_REF_NAME}"
+          mkdir -p release
+          cd artifacts
+          ls -R | head -40
+          if [ -d Srboli-Windows ]; then
+            printf '%s\r\n' "Srboli for Windows" "" "1. Extract the WHOLE zip (right-click > Extract All). Do not run Srboli.exe from inside the zip." "2. Keep Srboli.exe and the _internal folder next to each other. Srboli.exe cannot start without _internal." "   Move or copy the whole Srboli folder if you want it elsewhere." "3. For a shortcut, right-click Srboli.exe > Send to > Desktop." "" "Your settings and files are kept in your user folder, not here, so deleting or replacing this folder (for an update) loses nothing." > "Srboli-Windows/READ ME FIRST.txt"
+          fi
+          [ -d Srboli-Windows ] && (cd Srboli-Windows && zip -qr "../../release/Srboli-${TAG}-Windows.zip" .)
+          [ -d Srboli-macOS ] && (cd Srboli-macOS && zip -qr "../../release/Srboli-${TAG}-macOS.zip" .)
+          [ -f Srboli-Linux-AppImage/Srboli.AppImage ] && cp Srboli-Linux-AppImage/Srboli.AppImage "../release/Srboli-${TAG}-x86_64.AppImage"
+          for f in Srboli-Linux-Packages/*.deb Srboli-Linux-Packages/*.rpm; do [ -f "$f" ] && cp "$f" "../release/Srboli-${TAG}-$(basename "$f" | sed 's/^srboli[-_]//')"; done
+          for f in Srboli-Android-APK/*.apk; do [ -f "$f" ] && cp "$f" "../release/Srboli-${TAG}.apk"; done
+          true
+          cd ../release && ls -l
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}     # no checkout in this job, so gh needs the repo named
+        run: |
+          set -e
+          TAG="${GITHUB_REF_NAME}"
+          if ! ls release/* >/dev/null 2>&1; then echo "::error::nothing was built"; exit 1; fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release/* --clobber
+            gh release edit "$TAG" --notes-file notes.md
+          else
+            gh release create "$TAG" release/* --title "Srboli $TAG" --notes-file notes.md
+          fi

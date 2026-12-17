@@ -1,0 +1,182 @@
+name: Build Android APK (called by Release build and Test build)
+permissions:
+  contents: read
+on:
+  workflow_call:
+
+env:
+  PYTHON_VERSION: "3.10"
+
+jobs:
+  android:
+    name: Android APK
+    # Pinned OS: the kivy/buildozer "latest" Docker image moved to Ubuntu 26.04
+    # (CMake 4.x, which rejects libjpeg-turbo 2.0.1's cmake_minimum_required),
+    # and p4a v2024.01.21 predates that toolchain. Building directly on a
+    # pinned runner with pinned tools keeps this reproducible.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Purge stray requirements files
+        run: |
+          find . -name "requirements.txt" -type f -delete
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install system packages
+        run: |
+          # Microsoft's package repository on the runner sometimes answers 403, which
+          # failed the whole job; nothing here needs it
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/azure-cli.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            autoconf automake build-essential ccache gettext git libffi-dev \
+            libltdl-dev libssl-dev libtool patch pkg-config unzip zip zlib1g-dev
+
+      - name: Install buildozer and pinned CMake
+        run: |
+          python -m pip install --upgrade pip wheel
+          pip install "Cython<3.0" buildozer
+          # CMake 4.x removed compatibility with cmake_minimum_required < 3.5,
+          # which old recipes (jpeg 2.0.1) still use.
+          pip install "cmake<4"
+          cmake --version
+          which cmake
+
+      - name: Make buildozer ignore preview SDK build-tools
+        run: |
+          # Google listed build-tools;38.0.0rc1 (a release candidate) and then
+          # pulled it, so buildozer, which installs the newest listed version,
+          # died with "Failed to find package". Skip rc/preview versions.
+          python ci/patch_buildozer.py
+
+      - name: Cache buildozer state
+        uses: actions/cache@v6
+        with:
+          path: |
+            .buildozer
+            ~/.buildozer
+          key: buildozer-v6-16k-${{ hashFiles('buildozer.spec') }}
+
+      - name: Restore stable debug signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+        run: |
+          # Without a fixed key every CI run signs with a fresh random debug
+          # key, so Android refuses to install an update over the old app.
+          mkdir -p ~/.android
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+            echo "Signing with stored debug keystore. Fingerprint:"
+            keytool -list -keystore ~/.android/debug.keystore -storepass android | tail -2
+          else
+            echo "::warning::ANDROID_DEBUG_KEYSTORE_B64 secret not set - APK gets a random key and cannot update over older installs"
+          fi
+
+      - name: Set the NDK's linker to 16 KB pages
+        run: |
+          # Buildozer only downloads the NDK when this folder is missing, so
+          # put it there first and patch its linker before anything compiles.
+          NDK=$HOME/.buildozer/android/platform/android-ndk-r25b
+          if [ ! -d "$NDK" ]; then
+            mkdir -p "$(dirname "$NDK")"
+            curl -fsSL --retry 3 -o /tmp/ndk.zip https://dl.google.com/android/repository/android-ndk-r25b-linux.zip
+            unzip -q /tmp/ndk.zip -d "$(dirname "$NDK")"
+            rm /tmp/ndk.zip
+          fi
+          python ci/align_ndk_16k.py "$NDK"
+
+      - name: Fetch Java libraries from Google's mirror of Maven Central
+        run: |
+          # repo1.maven.org answers GitHub's runners with "429 Too Many
+          # Requests" at times, which failed the Gradle step on every retry.
+          # This tries Google's copy first; the normal repositories stay as
+          # the fallback.
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/maven-mirror.gradle <<'EOF'
+          def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          allprojects {
+              buildscript { repositories { maven { url mirror } } }
+              repositories { maven { url mirror } }
+          }
+          EOF
+
+      - name: Build APK
+        run: |
+          set -o pipefail
+          # Source downloads (python.org, GitHub, etc.) occasionally return
+          # transient 5xx errors. Retry; already-downloaded/built pieces
+          # under .buildozer are reused, so retries are cheap.
+          : > buildozer-full.log
+          for attempt in 1 2 3; do
+            echo "=== buildozer attempt $attempt ===" | tee -a buildozer-full.log
+            if buildozer -v android debug 2>&1 | tee -a buildozer-full.log; then
+              exit 0
+            fi
+            echo "=== attempt $attempt failed ===" | tee -a buildozer-full.log
+            sleep 30
+          done
+          exit 1
+
+      - name: Re-sign the APK with the stored key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+        run: |
+          # Gradle does not use ~/.android/debug.keystore here: the CI log showed
+          # the APK carrying a different, random certificate on every build, so
+          # phones refused every update. Sign the finished APK ourselves.
+          APKSIGNER=$(ls ~/.buildozer/android/platform/android-sdk/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
+          APK=$(ls bin/*.apk | head -1)
+          if [ -z "$APKSIGNER" ] || [ ! -f ~/.android/debug.keystore ] || [ -z "$KEYSTORE_B64" ]; then
+            echo "::warning::not re-signing (apksigner, keystore or secret missing)"; exit 0
+          fi
+          "$APKSIGNER" sign --ks ~/.android/debug.keystore --ks-pass pass:android \
+            --key-pass pass:android --ks-key-alias androiddebugkey "$APK"
+          echo "re-signed $APK"
+
+      - name: Verify the APK is signed with the stored key
+        run: |
+          # An APK signed with any other key cannot be installed over the one
+          # on a phone ("App not installed"). Compare the APK's real signing
+          # certificate with the stored keystore's.
+          APKSIGNER=$(ls ~/.buildozer/android/platform/android-sdk/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
+          APK=$(ls bin/*.apk | head -1)
+          if [ -z "$APKSIGNER" ] || [ ! -f ~/.android/debug.keystore ]; then
+            echo "::warning::apksigner or the stored keystore is missing; signing key not verified"; exit 0
+          fi
+          WANT=$(keytool -list -keystore ~/.android/debug.keystore -storepass android | grep -i 'SHA-256\|SHA256' | head -1 | sed 's/.*: //' | tr -d ': ' | tr 'A-F' 'a-f')
+          GOT=$("$APKSIGNER" verify --print-certs "$APK" | grep -i 'SHA-256 digest' | head -1 | sed 's/.*: //' | tr -d ': ' | tr 'A-F' 'a-f')
+          echo "keystore: $WANT"
+          echo "apk:      $GOT"
+          if [ -n "$WANT" ] && [ "$WANT" != "$GOT" ]; then
+            echo "::error::APK is not signed with the stored keystore - it would not update over earlier installs"
+            exit 1
+          fi
+
+      - name: Check the libraries are 16 KB aligned
+        run: python ci/check_16k.py "$(ls bin/*.apk | head -1)"
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: buildozer-log
+          path: buildozer-full.log
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: Srboli-Android-APK
+          path: bin/*.apk
