@@ -24,6 +24,7 @@ from kivy.uix.textinput import TextInput
 from core.android_storage import shared_storage_root
 
 _installed = False
+PREVIEW_ON = lambda: True        # main.py swaps in the Settings switch
 _TREE_MODE = [False]      # remembered for the session: history vs folder levels
 
 
@@ -316,6 +317,67 @@ class PathBar(BoxLayout):
             "missing": "Folder not found"}.get(state, "")
 
 
+class PreviewBar(BoxLayout):
+    """Under a file picker: a thumbnail or the first lines of the highlighted
+    file, so files can be told apart by what is in them, not only by name.
+    Takes no room until something is highlighted."""
+
+    def __init__(self, chooser, **kw):
+        super().__init__(size_hint_y=None, height=0, spacing=dp(6), **kw)
+        self._chooser = chooser
+        self._picture = None
+        self._token = 0
+        self._shown = None
+        from kivy.uix.image import Image
+        self._img = Image(size_hint_x=None, width=0, fit_mode="contain")
+        self._lab = Label(text="", font_size=sp(11), halign="left", valign="top",
+                          markup=True)
+        self._lab.bind(size=lambda i, s: setattr(i, "text_size", s))
+        self.add_widget(self._img)
+        self.add_widget(self._lab)
+        chooser.bind(selection=lambda *a: self._update())
+
+    def _update(self):
+        sel = self._chooser.selection
+        if not PREVIEW_ON() or not sel:
+            self._shown = None
+            self.height = 0
+            return
+        path = sel[-1]
+        if path == self._shown:
+            return
+        self._shown = path
+        from core import preview_core
+        d = preview_core.describe(path)
+        more = f"  (+{len(sel) - 1} more selected)" if len(sel) > 1 else ""
+        head = "[b]" + d["name"].replace("[", "(").replace("]", ")") + "[/b]" + more
+        body = d["text"].replace("[", "(").replace("]", ")")
+        self._lab.text = head + "\n" + d["info"] + ("\n" + body if body else "")
+        self.height = dp(110)
+        self._img.width = 0
+        self._token += 1
+        if d["kind"] == "image":
+            token = self._token
+
+            def work():
+                png = preview_core.thumbnail_png(path, 220)
+                Clock.schedule_once(lambda dt: self._set_picture(token, png))
+            import threading
+            threading.Thread(target=work, daemon=True).start()
+
+    def _set_picture(self, token, png):
+        if token != self._token or not png:
+            return
+        import io
+
+        from kivy.core.image import Image as CoreImage
+        try:
+            self._img.texture = CoreImage(io.BytesIO(png), ext="png").texture
+            self._img.width = dp(104)
+        except Exception:
+            pass
+
+
 # ── desktop: right-click "New folder / New file" ──────────────────────────
 def valid_new_name(folder, name):
     """(clean name, None) or (None, why) for a file or folder to create in
@@ -499,6 +561,8 @@ def install():
                     if self.parent is parent:
                         bar = PathBar(self)
                         parent.add_widget(bar, index=len(parent.children))
+                        parent.add_widget(PreviewBar(self),
+                                          index=parent.children.index(self))
                 except Exception as exc:
                     print(f"pathbar skipped: {exc}")
             Clock.schedule_once(_add, 0)

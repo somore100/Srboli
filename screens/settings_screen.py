@@ -111,6 +111,7 @@ def load_settings():
     data["show_recent"] = bool(data.get("show_recent", True))
     data["pin_button"] = bool(data.get("pin_button", True))
     data["hover_tips"] = bool(data.get("hover_tips", True))
+    data["file_preview"] = bool(data.get("file_preview", True))
     data["start_collapsed"] = bool(data.get("start_collapsed", False))
     data["tile_descriptions"] = bool(data.get("tile_descriptions", True))
     data["group_overrides"] = dash.clean_overrides(
@@ -345,6 +346,8 @@ class SettingsScreen(Screen):
         if _hover.supported():
             self._hover_cb = check("Say what a button does when the mouse rests on it",
                                    self._cfg.get("hover_tips", True), self._toggle_hover)
+        self._preview_cb = check("Show a preview of the highlighted file in file pickers",
+                                 self._cfg.get("file_preview", True), self._toggle_preview)
         self._pick_btns = {}
         choice("Moving between screens", list(TRANSITIONS.items()),
                lambda v: self._set_pick("transition", v), self._pick_btns,
@@ -858,6 +861,11 @@ class SettingsScreen(Screen):
             pin.attach(screen, active)
         self._status.text = ("Every screen now has a Pin button."
                              if active else "The Pin button is off.")
+
+    def _toggle_preview(self, inst, active):
+        self._cfg["file_preview"] = active
+        save_settings(self._cfg)
+        self._status.text = "File previews " + ("on." if active else "off.")
 
     def _toggle_hover(self, inst, active):
         self._cfg["hover_tips"] = active
