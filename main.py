@@ -192,6 +192,10 @@ from kivy.uix.label import Label
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.gridlayout import GridLayout
 from kivy.uix.textinput import TextInput
+# Android refuses part of what copy2/copytree/move do after writing the data.
+from core import android_copy
+android_copy.install()
+
 # Every folder/file picker gets a type-or-paste path bar (core/pathbar.py).
 # Must run BEFORE any screen module imports FileChooserIconView.
 try:

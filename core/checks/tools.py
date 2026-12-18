@@ -79,7 +79,9 @@ def _copy_probe(ctx):
         plain(dst + ".part")
         os.replace(dst + ".part", dst)
 
-    ways = [("write", plain), ("write+rename", renamed),
+    from core import file_safety
+    ways = [("srboli-copy", lambda d: file_safety.safe_copy(src, d)),
+            ("write", plain), ("write+rename", renamed),
             ("copyfile", lambda d: shutil.copyfile(src, d)),
             ("copy2", lambda d: shutil.copy2(src, d)),
             ("copy2+rename", lambda d: (shutil.copy2(src, d + ".part"), os.replace(d + ".part", d)))]
@@ -109,7 +111,8 @@ def fast_transfer(ctx):
     try:
         _eq(ctx.read("dst", "d", "b.txt"), "bb")
     except FileNotFoundError as e:
-        raise AssertionError(f"{len(pairs)} found, {len(done)} reported done; probe: {_copy_probe(ctx)}") from e
+        said = [(r[0], os.path.relpath(r[2], ctx.folder) if r[2] else r[3]) for r in done]
+        raise AssertionError(f"{len(pairs)} found; results {said}; probe: {_copy_probe(ctx)}") from e
     assert os.path.exists(ctx.path("src", "a.txt")), "copy removed the source"
 
 
