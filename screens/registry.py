@@ -154,7 +154,7 @@ DESCRIPTIONS = {
     "fast_transfer":  "Copy many small files quickly",
     "quickswitcher":  "Keyboard shortcuts for anything",
     "minesweeper":    "Classic and endless",
-    "untangle":       "Open a messy loop into a ring",
+    "untangle":       "Move the points until no lines cross",
     "chess":          "Play against the computer",
     "converter":      "Images, PDF tools, Base64",
     "text_workbench": "Lines, regex, JSON, diff",

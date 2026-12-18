@@ -68,9 +68,10 @@ for i in range(len(b.points)):
 assert b.count == 0 and b.solved, b.count
 assert sc.status.text.startswith("Untangled") and "Roundness" in sc.status.text, sc.status.text
 assert sc.best()[sc.level] >= 0
-assert not drag(b._px(b.points[0]), (b.center_x, b.center_y))      # a solved board stays put
+first = sc.best()[sc.level]
+assert drag(b._px(b.points[0]), (b.center_x, b.center_y))          # still movable when green
 sc.board.take_back()
-assert not b.solved
+assert sc.best()[sc.level] == first
 
 sc.flip_mode(); assert b.mode == "pull"
 sc.new("Normal"); assert len(b.points) == 14 and b.moves == 0
@@ -81,4 +82,49 @@ assert drag(mid, (mid[0] + 40, mid[1] + 20))
 changed = [i for i in range(14) if b.points[i] != before[i]]
 assert len(changed) >= 4 and b.moves == 1, changed                 # pulling takes neighbours along
 sc.board.take_back(); assert b.points == before and b.moves == 0
+# watching: ends solved, records nothing
+for kind in ("Loop", "Net"):
+    sc.kind_sp.text = kind
+    sc.level_sp.text = "Huge"
+    assert b.count > 0 and b.loop == (kind == "Loop")
+    kept = sc.best()
+    b.watch()
+    assert b.watching and sc.watch_btn.text == "Stop"
+    for _ in range(2000):
+        if not b.watching:
+            break
+        b.watch_step(0.2)
+    assert not b.watching and b.solved and b.count == 0, (kind, b.count)
+    assert "Solved for you" in sc.status.text and sc.best() == kept, sc.status.text
+    assert ("Roundness" in sc.status.text) == (kind == "Loop")
+    b.take_back()
+    assert b.count > 0 and not b.solved
+b.watch()
+assert drag(b._px(b.points[0]), (b.center_x, b.center_y)) and not b.watching   # a touch takes over
+
+# nets: solvable, several lines per point, pulling works
+for name, n in u.NET_LEVELS:
+    for seed in range(10):
+        pts, lines, sol = u.new_net(n, random.Random(seed))
+        assert u.crossings(sol, lines)[1] == 0 and u.crossings(pts, lines)[1] > 0, (name, seed)
+        assert all(sum(k in e for e in lines) >= 2 for k in range(n)), (name, seed)
+        assert len(lines) > n or n < 6
+assert u.crossings([(0.1, 0.1), (0.9, 0.1), (0.5, 0.1)], [(0, 1), (0, 2)])[1] == 1   # lying on top
+assert u.crossings([(0.1, 0.1), (0.9, 0.1), (0.5, 0.5)], [(0, 1), (0, 2)])[1] == 0
+sc.new("Easy"); assert b.mode == "pull" and not b.loop
+before, (i, j) = list(b.points), b.lines[0]
+mid = b._px(((before[i][0] + before[j][0]) / 2, (before[i][1] + before[j][1]) / 2))
+assert drag(mid, (mid[0] + 30, mid[1] + 15)) and b.moves == 1
+# on a tall board the circle must be round on screen, and then every point lights up
+tall = (400.0, 900.0)
+pts = u.circle_for(u.new_game(14, random.Random(3)), tall)
+assert u.roundness(pts, tall) == 100 and u.even_points(pts, tall) == set(range(14))
+assert u.roundness(pts) < 90
+dented = [(0.5, 0.5)] + pts[1:]
+assert 0 not in u.even_points(dented, tall) and len(u.even_points(dented, tall)) < 14
+assert u.even_points([square[0], square[2], square[1], square[3]]) == set()
+sc.kind_sp.text = "Loop"; b.watch()
+while b.watching:
+    b.watch_step(0.2)
+assert len(b.even()) == len(b.points) and "perfect circle" in sc.status.text, sc.status.text
 print("untangle OK")

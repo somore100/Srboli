@@ -529,6 +529,26 @@ def chess(ctx):
     assert board.status() is not None or board.legal_moves()
 
 
+@check("unhelpful_calc")
+def unhelpful_calc(ctx):
+    from screens import unhelpful_calc_screen as u
+    screen = u.UnhelpfulCalcScreen(name="check")
+    for key in "1+1":
+        screen._press(key)
+    _eq(screen.display.text, "1+1", "typed")
+    screen._equals()
+    screen._show_error(0)
+    assert screen.display.text in u.FAKE_ERRORS, screen.display.text
+
+
+@check("floating_button")
+def floating_button(ctx):
+    from core import calc_core, overlay_android
+    _eq(calc_core.fmt(calc_core.safe_eval("2+3*4")), "14", "bubble calculator")
+    text = "srboli\n+calc\napp|org.example.app|Example"
+    _eq(overlay_android.encode_items(overlay_android.parse_items(text)), text, "bubble items")
+
+
 @check("untangle")
 def untangle(ctx):
     import math
