@@ -509,8 +509,8 @@ class SettingsScreen(Screen):
             self._cfg.get("advanced_logging", False), self._toggle_adv_log)
         action("Reset all settings to defaults...", self._ask_reset_all, 40,
                background_color=(0.45, 0.3, 0.1, 1))
-        from core.version import VERSION as _V
-        content.add_widget(wrapped(f"Srboli v{_V}", 11, _theme.MUTED))
+        from core.version import full_version
+        content.add_widget(wrapped(f"Srboli v{full_version()}", 11, _theme.MUTED))
 
         self._status = Label(text="", size_hint_y=None, height=dp(22),
                              font_size=sp(11), color=(0.4, 1, 0.4, 1))

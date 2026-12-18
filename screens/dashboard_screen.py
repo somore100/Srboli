@@ -185,7 +185,10 @@ class Dashboard(Screen):
         self._list_sig = None
         self._fill_list()
 
-        root.add_widget(Label(text=f"Srboli v{self._version}", font_size=sp(9),
+        from core.version import VERSION, build_id
+        build = build_id() if self._version == VERSION else ""
+        root.add_widget(Label(text=f"Srboli v{self._version}" + (f" ({build})" if build else ""),
+                              font_size=sp(9),
                               size_hint_y=None, height=dp(18), color=theme.MUTED))
         anchor = AnchorLayout(anchor_x="center", anchor_y="top")
         anchor.add_widget(root)

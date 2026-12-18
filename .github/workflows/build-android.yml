@@ -20,6 +20,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Note which commit this build is from
+        shell: bash
+        run: printf 'BUILD = "%s"\n' "${GITHUB_SHA::7}" > core/build_info.py
+
       - name: Purge stray requirements files
         run: |
           find . -name "requirements.txt" -type f -delete

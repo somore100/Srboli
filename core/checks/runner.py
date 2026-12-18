@@ -116,7 +116,9 @@ def run(root, screens=None, sandboxed=True, open_screens=True, log=None):
 
 def report(results):
     count = {s: sum(r[1] == s for r in results) for s in ("PASS", "FAIL", "SKIP")}
-    lines = [f"{s}  {route}: {detail}" for route, s, detail in results]
+    from core.version import full_version
+    lines = [f"Srboli {full_version()} on {'Android' if 'ANDROID_ARGUMENT' in os.environ else sys.platform}"]
+    lines += [f"{s}  {route}: {detail}" for route, s, detail in results]
     lines.append(f"{count['PASS']} passed, {count['FAIL']} failed, "
                  f"{count['SKIP']} skipped")
     lines.append("FUNCTEST OK" if not count["FAIL"] else "FUNCTEST FAILED")

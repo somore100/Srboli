@@ -4,3 +4,29 @@
 # and a higher versionCode is what lets a new APK install over the old one).
 VERSION = "5.80"
 APP_NAME = "Srboli"
+
+
+def build_id():
+    """The short commit this copy was built from, or "" when unknown. Test builds share a
+    version number, so this is how to tell which one is installed."""
+    from core.build_info import BUILD
+    if BUILD:
+        return BUILD
+    try:
+        import os
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        head = os.path.join(root, ".git", "HEAD")
+        with open(head, encoding="utf-8") as f:
+            ref = f.read().strip()
+        if ref.startswith("ref: "):
+            with open(os.path.join(root, ".git", *ref[5:].split("/")), encoding="utf-8") as f:
+                ref = f.read().strip()
+        return ref[:7]
+    except OSError:
+        return ""
+
+
+def full_version():
+    """"5.80 (abc1234)" for footers and reports."""
+    build = build_id()
+    return f"{VERSION} ({build})" if build else VERSION

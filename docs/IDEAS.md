@@ -204,3 +204,18 @@ Save and restore desktop setups per project: window positions, applications, fol
 - Keep interfaces consistent with the existing Srboli design.
 - Consider cross-platform limits (many system tools are desktop only).
 - Estimate implementation complexity before recommending a feature.
+
+---
+
+## Noted for later: a "run this server room" game (idea from 18 Dec 2026, not started)
+
+The user's note: a connection-management game, "manage this server", with the feel of a
+cabling-in-a-data-centre game, but 2D and much smaller than a full game. Automation later.
+
+A possible shape, to be agreed before building (our own names, art and levels):
+
+- Racks of numbered ports, each port with a shape; a job says "connect this port to that one".
+- Drag a cable from port to port. Cables take up space and length is limited.
+- Traffic flows once a link is right; wrong or missing links show red. Earn from traffic.
+- Faults happen (a cable breaks, a port dies) and have to be fixed.
+- Spend earnings on longer cable, more racks, then automation that patches simple jobs itself.
