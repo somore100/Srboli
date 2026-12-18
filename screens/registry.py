@@ -40,6 +40,7 @@ SCREENS = [
     ("fast_transfer",  "screens.fast_transfer_screen",    "FastTransferScreen"),
     ("quickswitcher",  "screens.quickswitcher_screen",    "QuickSwitcherScreen"),
     ("minesweeper",    "screens.minesweeper_screen",      "MinesweeperScreen"),
+    ("untangle",       "screens.untangle_screen",         "UntangleScreen"),
     ("chess",          "screens.chess_screen",            "ChessScreen"),
     ("converter",      "screens.file_converter_screen",   "FileConverterScreen"),
     ("text_workbench", "screens.text_workbench_screen",   "TextWorkbenchScreen"),
@@ -95,6 +96,7 @@ LABELS = {
     "fast_transfer":  "Fast Copy",
     "quickswitcher":  "Global Hotkeys",
     "minesweeper":    "Minesweeper",
+    "untangle":       "Untangle",
     "chess":          "Chess",
     "converter":      "File Converter",
     "text_workbench": "Text Workbench",
@@ -152,6 +154,7 @@ DESCRIPTIONS = {
     "fast_transfer":  "Copy many small files quickly",
     "quickswitcher":  "Keyboard shortcuts for anything",
     "minesweeper":    "Classic and endless",
+    "untangle":       "Open a messy loop into a ring",
     "chess":          "Play against the computer",
     "converter":      "Images, PDF tools, Base64",
     "text_workbench": "Lines, regex, JSON, diff",
@@ -231,6 +234,7 @@ ALIASES = {
     "cover":          ["privacy", "blackout", "hide screen", "cover / privacy boxes"],
     "shortcut":       ["desktop", "launcher", "icon", ".desktop", "linux", "linux shortcut creator"],
     "minesweeper":    ["game", "mines", "infinite", "infinite mines", "endless", "sapper"],
+    "untangle":       ["game", "puzzle", "knot", "messy net", "lines", "circle", "planarity"],
     "chess":          ["game", "board"],
     "backrooms":      ["levels", "wiki", "game", "backrooms"],
     "draw_guess":     ["draw", "guess", "pictionary", "multiplayer", "skribbl", "lan", "party"],
@@ -288,6 +292,7 @@ _TASK_WORDS = {
     "morse":          ["morse code", "dots and dashes", "sos"],
     "binary":         ["binary", "hexadecimal", "convert numbers", "base 2", "ascii codes", "bits and bytes"],
     "minesweeper":    ["play a game", "bored", "puzzle", "mines"],
+    "untangle":       ["play a game", "bored", "puzzle", "untangle lines", "make a circle", "brain game"],
     "chess":          ["play chess", "board game", "play a game", "versus computer"],
     "backrooms":      ["scary", "horror", "play a game", "wiki"],
     "draw_guess":     ["party game", "play with friends", "pictionary", "multiplayer game"],
@@ -373,7 +378,7 @@ GROUPS = [
      ["system_stats", "cleanup", "disk_space", "startup", "quickswitcher", "cover",
       "cursor_overlay", "floating_button", "shortcut"]),
     ("fun", "Fun",
-     ["minesweeper", "chess", "random_tools", "backrooms", "unhelpful_calc", "draw_guess"]),
+     ["minesweeper", "untangle", "chess", "random_tools", "backrooms", "unhelpful_calc", "draw_guess"]),
 ]
 
 

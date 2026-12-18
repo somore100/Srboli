@@ -1,6 +1,6 @@
 # Srboli
 
-A pocket swiss-army knife: **52 small tools in one app**, for Linux, Windows,
+A pocket swiss-army knife: **53 small tools in one app**, for Linux, Windows,
 macOS and Android. Built with Python and Kivy.
 
 ![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20Android-lightgrey)

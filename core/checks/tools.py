@@ -529,6 +529,18 @@ def chess(ctx):
     assert board.status() is not None or board.legal_moves()
 
 
+@check("untangle")
+def untangle(ctx):
+    import math
+    import random
+    from core import untangle_core as u
+    start = u.new_game(12, random.Random(1))
+    assert u.crossings(start)[1] > 0, "a new game is already solved"
+    ring = [(0.5 + 0.4 * math.cos(i / 12 * 2 * math.pi), 0.5 + 0.4 * math.sin(i / 12 * 2 * math.pi))
+            for i in range(12)]
+    _eq((u.crossings(ring)[1], u.roundness(ring)), (0, 100), "a ring")
+
+
 @check("minesweeper", home=True)
 def minesweeper(ctx):
     from core import infinite_mines_core as m
