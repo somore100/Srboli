@@ -10,7 +10,7 @@ from screens.ai_settings import AISettings
 from screens.srboliai_popup import SrboliAIPopup
 
 core.engine_for = lambda *a: ("x.tar.gz", "0" * 64, 25)
-core.hardware = lambda: (8.0, 8)
+core.hardware = lambda: (16.0, 8)
 pop = SrboliAIPopup()
 assert pop.model_id() == "medium" and "To download" in pop.info.text
 assert not pop.get_btn.disabled and pop.use_btn.disabled and pop.remove_btn.disabled
@@ -22,6 +22,27 @@ core.install = fake_install
 pop.download(); pop.thread.join(5)
 for _ in range(5): EventLoop.idle()
 assert not pop.busy and pop.status.text == "Download cancelled.", pop.status.text
+
+# closing the window leaves the download running; opening it again shows it
+import threading, time
+gate = threading.Event()
+def slow_install(mid, progress, cancelled):
+    progress("Model", 2e6, 10e6)
+    while not gate.wait(0.02):
+        if cancelled():
+            raise core.SrboliAIError("Download cancelled.")
+core.install = slow_install
+pop.download(); time.sleep(0.1)
+pop.dismiss()
+assert pop.thread.is_alive(), "closing the window stopped the download"
+again = SrboliAIPopup()
+assert again.busy and again.model_id() == "medium" and not again.cancel_btn.disabled
+assert "goes on" in again.close_btn.text and "Model:" in again.status.text, again.status.text
+again.cancel(); again.thread.join(5)
+end = time.time() + 5
+while again.busy and time.time() < end:
+    EventLoop.idle(); time.sleep(0.05)
+assert not again.busy and again.status.text == "Download cancelled." and again.cancel_btn.disabled
 
 box = AISettings()
 box.use_srboliai("medium")

@@ -19,7 +19,7 @@ from core import srboliai_core as s
 # the pinned downloads are complete
 assert all(len(e[1]) == 64 for e in s.ENGINES.values())
 assert all(len(m["sha256"]) == 64 and len(m["revision"]) == 40 for m in s.MODELS.values())
-assert [s.suggest(r, 8) for r in (4, 7.6, 15.5)] == ["small", "medium", "large"]
+assert [s.suggest(r, 8) for r in (4, 7.6, 15.5, 64)] == ["small", "small", "medium", "medium"]   # never the biggest
 assert s.suggest(32, 2) == "small"
 
 # ---- Learn: close answers

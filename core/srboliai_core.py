@@ -96,14 +96,12 @@ def hardware():
 
 
 def suggest(ram_gb, cores):
-    """The biggest model this computer can comfortably run. A "16 GB" machine
-    reports a bit less, hence the margins."""
-    fitting = [k for k, m in MODELS.items() if ram_gb >= m["min_ram"]]
-    if not fitting:
-        return next(iter(MODELS))
-    if cores < 4:
-        return fitting[0]           # a weak processor would answer too slowly
-    return fitting[-1]
+    """An everyday model: one that answers without taking over the computer, not the
+    biggest that fits. The large one stays a choice. (A "16 GB" machine reports a bit
+    less than 16, hence the margin.)"""
+    if ram_gb >= 12 and cores >= 4:
+        return "medium"
+    return "small"
 
 
 def _engine_dir():

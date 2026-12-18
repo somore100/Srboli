@@ -101,15 +101,21 @@ class SystemStatsScreen(Screen):
         self._overlay_log_path    = None   # set at launch time
 
         root = BoxLayout(orientation="vertical", padding=6, spacing=6)
+        # Back (and the Pin button next to it) at the top, as on the other screens
+        bar = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(6))
+        back = Button(text="< Back", size_hint_x=None, width=dp(84))
+        back.bind(on_release=self._go_back)
+        bar.add_widget(back)
+        title = Label(text="[b]System Stats[/b]", markup=True, halign="left", valign="middle")
+        title.bind(size=lambda w, v: setattr(w, "text_size", v))
+        bar.add_widget(title)
+        root.add_widget(bar)
         self.tabs = TabbedPanel(do_default_tab=False, tab_height=dp(40))
         self.tabs.add_widget(self._build_system_tab())
         self.tabs.add_widget(self._build_graphs_tab())
         self.tabs.add_widget(self._build_overlay_tab())
         root.add_widget(self.tabs)
 
-        back = Button(text="Back", size_hint_y=None, height=dp(44))
-        back.bind(on_release=self._go_back)
-        root.add_widget(back)
         self.add_widget(root)
 
     # ── System tab ────────────────────────────────────────────────────────
