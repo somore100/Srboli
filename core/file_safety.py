@@ -231,6 +231,10 @@ def safe_copy(src, dst, overwrite=False):
         if not overwrite and os.path.lexists(dst):
             raise FileExistsError(f"{dst} already exists")
         os.replace(tmp, dst)
+        # seen on a phone: copies reported done and then not there. Check, so a
+        # move never deletes the original of a file that did not arrive.
+        if not os.path.isfile(dst) or os.path.getsize(dst) != before[0]:
+            raise OSError(f"the copy is not there after saving it ({dst})")
     except BaseException:
         try:
             os.remove(tmp)

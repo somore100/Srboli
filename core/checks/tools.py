@@ -63,6 +63,40 @@ def converter(ctx):
     assert os.path.getsize(c.convert_file(png, ctx.folder, "jpg")) > 0
 
 
+def _copy_probe(ctx):
+    """One line saying which way of writing a file still has it afterwards."""
+    import shutil
+    import time
+    folder = ctx.path("probe")
+    os.makedirs(folder, exist_ok=True)
+    src = ctx.write("probe/source.txt", "abc")
+
+    def plain(dst):
+        with open(dst, "w", encoding="utf-8") as f:
+            f.write("abc")
+
+    def renamed(dst):
+        plain(dst + ".part")
+        os.replace(dst + ".part", dst)
+
+    ways = [("write", plain), ("write+rename", renamed),
+            ("copyfile", lambda d: shutil.copyfile(src, d)),
+            ("copy2", lambda d: shutil.copy2(src, d)),
+            ("copy2+rename", lambda d: (shutil.copy2(src, d + ".part"), os.replace(d + ".part", d)))]
+    out, made = [], []
+    for name, way in ways:
+        dst = os.path.join(folder, name.replace("+", "_") + ".txt")
+        try:
+            way(dst)
+            out.append(f"{name}={'ok' if os.path.exists(dst) else 'GONE'}")
+            made.append((name, dst))
+        except OSError as e:
+            out.append(f"{name}=error {e.errno}")
+    time.sleep(0.5)
+    later = [name for name, dst in made if not os.path.exists(dst)]
+    return ", ".join(out) + f"; missing 0.5s later: {later or 'none'}; listed: {sorted(os.listdir(folder))}"
+
+
 @check("fast_transfer")
 def fast_transfer(ctx):
     from core import transfer_core as t
@@ -72,7 +106,10 @@ def fast_transfer(ctx):
     done = t.run_transfer(pairs, ctx.path("dst"), "copy", 2, settle=0)
     # name the real reason: a missing file alone says nothing (seen on a phone)
     _eq([(r[0], r[3]) for r in done if r[0] != "done"], [], "not copied")
-    _eq(ctx.read("dst", "d", "b.txt"), "bb")
+    try:
+        _eq(ctx.read("dst", "d", "b.txt"), "bb")
+    except FileNotFoundError as e:
+        raise AssertionError(f"{len(pairs)} found, {len(done)} reported done; probe: {_copy_probe(ctx)}") from e
     assert os.path.exists(ctx.path("src", "a.txt")), "copy removed the source"
 
 

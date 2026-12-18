@@ -101,6 +101,11 @@ class CursorOverlayScreen(ToolScreen):
         row.add_widget(self.run_btn)
         row.add_widget(self.show_btn)
         self.body.add_widget(row)
+        self.try_btn = None
+        if core.experimental():                    # Linux: off unless asked for
+            self.try_btn = Button(size_hint_y=None, height=dp(38), font_size=sp(13))
+            self.try_btn.bind(on_release=lambda *a: self.toggle_try())
+            self.body.add_widget(self.try_btn)
 
         row = _row()
         self.shape_sp = Spinner(text=core.SHAPES[self.cfg["shape"]], values=list(core.SHAPES.values()),
@@ -196,7 +201,7 @@ class CursorOverlayScreen(ToolScreen):
 
     def _poll(self):
         running = core.is_running()
-        if not core.supported():
+        if not core.usable(self.cfg):
             self.run_btn.text = "Not available on this system"
             self.run_btn.background_color = OFF
             return
@@ -210,7 +215,19 @@ class CursorOverlayScreen(ToolScreen):
         self.flash_btn.text = "Flash on click: " + ("on" if self.cfg["click_flash"] else "off")
         self.flash_btn.background_color = theme.ACCENT if self.cfg["click_flash"] else OFF
         self.show_btn.text = "Hide" if self.cfg["visible"] else "Show"
-        if not core.supported():
+        if self.try_btn is not None:
+            on = self.cfg.get("try_linux")
+            self.try_btn.text = "Try it on Linux anyway (experimental): " + ("on" if on else "off")
+            self.try_btn.background_color = theme.ACCENT if on else OFF
+        if core.experimental() and self.cfg.get("try_linux"):
+            self.info.text = ("Experimental on Linux. With Wayland the marker only follows over "
+                              "X11 windows (Srboli is one), not over native Wayland apps.")
+            self.info.color = (1, 0.8, 0.4, 1)
+            self.run_btn.disabled = False
+            if self.run_btn.text == "Not available on this system":
+                self.run_btn.text = "Start overlay"
+                self.run_btn.background_color = theme.ACCENT
+        elif not core.supported():
             self.info.text = ("The overlay itself works on Windows for now (Linux desktops can't "
                               "give a window that clicks pass through, Wayland also hides the "
                               "pointer position). You can still try the look here.")
@@ -222,6 +239,13 @@ class CursorOverlayScreen(ToolScreen):
             self.info.text = ("A marker that follows your mouse pointer, on top of everything. "
                               "Changes apply to a running overlay within a moment.")
             self.run_btn.disabled = False
+
+    def toggle_try(self):
+        if self.cfg.get("try_linux") and core.is_running():
+            core.stop()
+        self.cfg["try_linux"] = not self.cfg.get("try_linux")
+        core.save(self.cfg)
+        self._sync()
 
     def on_pre_enter(self, *a):
         self._poll()

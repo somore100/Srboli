@@ -16,7 +16,7 @@ from core.jsonio import read_json, write_json_atomic
 
 SHAPES = {"ring": "Ring", "dot": "Dot", "target": "Ring with dot", "crosshair": "Crosshair",
           "square": "Square", "arrow": "Arrow"}
-DEFAULTS = {"shape": "ring", "color": "#FFD400", "size": 56, "thickness": 4, "opacity": 0.8,
+DEFAULTS = {"try_linux": False, "shape": "ring", "color": "#FFD400", "size": 56, "thickness": 4, "opacity": 0.8,
             "click_flash": True, "visible": True, "quit": False}
 LIMITS = {"size": (16, 200), "thickness": (1, 16)}
 ALIVE_SECONDS = 3.0
@@ -27,9 +27,21 @@ def supported(platform=None):
     return (platform or sys.platform).startswith("win")
 
 
+def experimental(platform=None, env=None):
+    """Linux can be tried if the user asks: through X11. On a Wayland desktop the marker
+    only follows while the pointer is over X11 (XWayland) windows."""
+    env = os.environ if env is None else env
+    return (platform or sys.platform).startswith("linux") and bool(env.get("DISPLAY"))
+
+
+def usable(cfg):
+    return supported() or (experimental() and bool(cfg.get("try_linux")))
+
+
 def clean(d):
     out = dict(DEFAULTS)
     d = d if isinstance(d, dict) else {}
+    out["try_linux"] = bool(d.get("try_linux", False))
     if d.get("shape") in SHAPES:
         out["shape"] = d["shape"]
     if isinstance(d.get("color"), str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", d["color"]):
@@ -93,7 +105,7 @@ def launch_cmd():
 
 def start():
     """Start the overlay process unless it already runs. Returns (ok, message)."""
-    if not supported():
+    if not usable(load()):
         return False, "The cursor overlay works on Windows for now."
     if is_running():
         return True, "Already running."

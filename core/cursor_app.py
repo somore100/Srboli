@@ -52,7 +52,10 @@ def _click_through(ctypes, win):
 
 def run():
     if os.name != "nt":
-        print("The cursor overlay works on Windows only.")
+        if cc.experimental():
+            from core import cursor_x11
+            return cursor_x11.run(_log)
+        print("The cursor overlay works on Windows (and, experimentally, on Linux with X11).")
         return 1
     import ctypes
     import tkinter as tk
