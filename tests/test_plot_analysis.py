@@ -96,5 +96,8 @@ for bad in ("x", "__import__('os')", "1/0", "2**9999"):
 lo, hi, st = A.slider_range(2); check("slider range", (lo, hi, st) == (-5.0, 5.0, 0.1))
 lo, hi, st = A.slider_range(40); check("slider range big", lo == -80.0 and st == 1.0)
 
+# a minimum found a hair from 0 is shown as 0
+_r = A.analyse([("f", lambda x: x * x / 4 - 3)], -7.3, 11.1)
+assert [e[0] for e in _r["extrema"]] == [0.0] and _r["yint"][0][1] == -3, _r
 print("OK" if not fails else f"{fails} FAILED")
 sys.exit(1 if fails else 0)

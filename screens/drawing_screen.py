@@ -1,7 +1,10 @@
 # screens/drawing_screen.py - Drawing: a simple sketchpad. Brush, eraser, line, rectangle,
-# oval, colours, size, undo/redo, background, save as PNG. Logic: core/drawing_core.py.
+# oval, colours, size, undo/redo, background, pages, save as PNG or PDF. Shift+click (or the
+# Straight button) draws a straight line from the last point; Ctrl keeps it to 15 degree
+# steps (and makes boxes square). Logic: core/drawing_core.py.
 import time
 
+from kivy.core.window import Window
 from kivy.graphics import Color, Ellipse, Line, Rectangle
 from kivy.metrics import dp, sp
 from kivy.uix.boxlayout import BoxLayout
@@ -40,6 +43,8 @@ class DrawCanvas(StencilView):
         self.pan = (0.0, 0.0)           # picture's top-left, in panel pixels (y down)
         self.hand = False               # one finger moves the picture instead of drawing
         self._last = None
+        self.straight = False           # the button: what Shift does, for touch screens
+        self._straight = False          # this stroke is a straight line
         self.bind(pos=self.redraw, size=self.redraw)
 
     # coordinates: widget (y up) <-> picture (y down from the top), through the zoom view
@@ -106,8 +111,13 @@ class DrawCanvas(StencilView):
         if self.hand:
             self._last = touch.pos
             return True
-        self.drawing.begin(self.tool, self.color, self.brush, self.filled,
-                           self.to_pic(*touch.pos))
+        point = self.to_pic(*touch.pos)
+        line_tool = self.tool in ("brush", "eraser", "line")
+        self._straight = line_tool and (self.straight or "shift" in self._keys())
+        anchor = self.drawing.last_point() if self._straight else None
+        self.drawing.begin(self.tool, self.color, self.brush, self.filled, anchor or point)
+        if anchor:
+            self._move(point)
         self.redraw()
         return True
 
@@ -120,10 +130,23 @@ class DrawCanvas(StencilView):
             self.redraw()
             return True
         if touch is self._touch:
-            self.drawing.move(self.to_pic(*touch.pos))
+            self._move(self.to_pic(*touch.pos))
             self.redraw()
             return True
         return super().on_touch_move(touch)
+
+    def _keys(self):
+        return getattr(Window, "modifiers", None) or []
+
+    def _move(self, point):
+        live = self.drawing.live
+        if live and "ctrl" in self._keys():
+            start = live["points"][0]
+            if self._straight or live["tool"] == "line":
+                point = core.snap_angle(start, point)
+            elif live["tool"] in ("rect", "oval"):
+                point = core.square(start, point)
+        self.drawing.move(point, self._straight)
 
     def on_touch_up(self, touch):
         if touch is self._touch:
@@ -193,10 +216,28 @@ class DrawingScreen(ToolScreen):
         self.hand_btn = Button(text="Move: off", font_size=sp(12))
         self.hand_btn.bind(on_release=lambda *a: self.toggle_hand())
         view.add_widget(self.hand_btn)
+        self.straight_btn = Button(text="Straight", font_size=sp(12))
+        self.straight_btn.bind(on_release=lambda *a: self.toggle_straight())
+        view.add_widget(self.straight_btn)
         self.body.add_widget(view)
+
+        pages = BoxLayout(size_hint_y=None, height=dp(34), spacing=dp(3))
+        self.page_label = Label(text="Page 1/1", font_size=sp(12), size_hint_x=None, width=dp(80))
+        pages.add_widget(self.page_label)
+        for text, fn in (("<", lambda: self.show_page(self.page - 1)),
+                         (">", lambda: self.show_page(self.page + 1)),
+                         ("New page", self.new_page), ("Delete page", self.delete_page),
+                         ("Save PDF", self.save_pdf)):
+            b = Button(text=text, font_size=sp(12), size_hint_x=0.5 if text in "<>" else 1)
+            b.bind(on_release=lambda *a, f=fn: f())
+            pages.add_widget(b)
+            if text == "Delete page":
+                self.delete_btn = b
+        self.body.add_widget(pages)
 
         self.canvas_w = DrawCanvas()
         self.canvas_w.on_change = self._changed
+        self.pages, self.page = [self.canvas_w.drawing], 0
         self.body.add_widget(self.canvas_w)
 
         act = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(3))
@@ -215,6 +256,7 @@ class DrawingScreen(ToolScreen):
                             height=dp(30), halign="center", valign="middle")
         self.status.bind(size=lambda w, v: setattr(w, "text_size", v))
         self.body.add_widget(self.status)
+        self.status.text = "Shift+click: straight line from the last point. Ctrl: 15\u00b0 steps."
         self.set_tool("brush")
         self._sync_size()
         self._sync_buttons()
@@ -224,6 +266,57 @@ class DrawingScreen(ToolScreen):
         self.canvas_w.tool = t
         for k, b in self.tool_btns.items():
             b.background_color = theme.ACCENT if k == t else OFF
+
+    def toggle_straight(self):
+        self.canvas_w.straight = not self.canvas_w.straight
+        on = self.canvas_w.straight
+        self.straight_btn.background_color = theme.ACCENT if on else OFF
+        if on:
+            self.status.text = "Each tap joins to the last point with a straight line."
+
+    # ----- pages -----
+    def show_page(self, n):
+        self.page = max(0, min(len(self.pages) - 1, n))
+        self.canvas_w.drawing = d = self.pages[self.page]
+        self.page_label.text = f"Page {self.page + 1}/{len(self.pages)}"
+        self.delete_btn.text = "Delete page"
+        self.bg_sp.text = next(k for k, v in core.BACKGROUNDS.items() if v == d.bg)
+        self.canvas_w.redraw()
+        self._sync_buttons()
+
+    def new_page(self):
+        """A blank page after this one, with the same background."""
+        now = self.canvas_w.drawing
+        self.pages.insert(self.page + 1, core.Drawing(size=now.size, bg=now.bg))
+        self.show_page(self.page + 1)
+
+    def delete_page(self):
+        """Asks by changing the button first when there is something on the page."""
+        d = self.canvas_w.drawing
+        if len(self.pages) == 1:
+            self.clear()
+            return
+        if not d.is_empty() and self.delete_btn.text == "Delete page":
+            self.delete_btn.text = "Tap again"
+            return
+        del self.pages[self.page]
+        self.show_page(self.page)
+
+    def save_pdf(self):
+        if all(d.is_empty() for d in self.pages):
+            self.status.text = "Nothing drawn yet."
+            return
+        try:
+            import os
+            path = os.path.join(app_data.subdir("drawings"),
+                                time.strftime("drawing-%Y%m%d-%H%M%S.pdf"))
+            first, *rest = [d.render() for d in self.pages]
+            first.save(path, "PDF", save_all=True, append_images=rest)
+            self.status.text = f"Saved {len(self.pages)} page(s): {path}"
+            self.status.color = theme.SUCCESS
+        except Exception as e:
+            self.status.text = f"Could not save: {e}"
+            self.status.color = theme.DANGER
 
     def zoom_by(self, k):
         self.canvas_w.set_zoom(self.canvas_w.zoom * k)

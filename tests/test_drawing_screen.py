@@ -43,3 +43,36 @@ assert len(d.strokes) == n, (len(d.strokes), n, c.hand)
 assert abs(c.pan[0] - min(0, before[0] + 30)) < 1e-6 and c.pan[1] == before[1], (before, c.pan)
 sc.toggle_hand(); sc.zoom_fit(); assert c.zoom == 1 and c.pan == (0, 0)
 print("drawing screen OK")
+
+# straight lines: Shift (or the button) joins to the last point; Ctrl keeps 15 degree steps
+sc.bg_sp.text = "White"; sc.set_tool("brush"); sc.new_page(); d = c.drawing
+assert sc.page_label.text == "Page 2/2" and d.is_empty() and len(sc.pages) == 2
+def stroke(a, b=None):
+    t = T(*a); c.on_touch_down(t)
+    if b:
+        t.pos = b; c.on_touch_move(t)
+    c.on_touch_up(t)
+stroke((c.x + 20, c.y + 20), (c.x + 60, c.y + 30))
+c._keys = lambda: ["shift"]
+stroke((c.x + 200, c.y + 90))
+s = d.strokes[-1]["points"]
+assert len(s) == 2 and s[0] == d.strokes[0]["points"][-1] and s[1] == c.to_pic(c.x + 200, c.y + 90), s
+c._keys = lambda: ["shift", "ctrl"]
+stroke((c.x + 300, c.y + 95))
+(x0, y0), (x1, y1) = d.strokes[-1]["points"]
+assert abs(y1 - y0) < 1e-6 and x1 > x0, d.strokes[-1]
+c._keys = lambda: []
+sc.toggle_straight(); stroke((c.x + 100, c.y + 200), (c.x + 110, c.y + 220))
+assert len(d.strokes[-1]["points"]) == 2 and d.strokes[-1]["points"][0] == (x1, y1)
+sc.toggle_straight(); sc.set_tool("rect"); c._keys = lambda: ["ctrl"]
+stroke((c.x + 10, c.y + 100), (c.x + 90, c.y + 120))
+(x0, y0), (x1, y1) = d.strokes[-1]["points"]
+assert abs(abs(x1 - x0) - abs(y1 - y0)) < 1e-6
+c._keys = lambda: []
+sc.show_page(0); assert c.drawing is sc.pages[0] and sc.page_label.text == "Page 1/2"
+sc.save_pdf(); assert "Saved 2 page(s)" in sc.status.text, sc.status.text
+path = sc.status.text.split(": ", 1)[1]
+assert open(path, "rb").read(4) == b"%PDF"
+sc.show_page(1); sc.delete_page(); assert sc.delete_btn.text == "Tap again" and len(sc.pages) == 2
+sc.delete_page(); assert len(sc.pages) == 1 and sc.page_label.text == "Page 1/1"
+print("drawing pages and straight lines OK")

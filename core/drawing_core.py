@@ -3,6 +3,8 @@
 #
 # The picture is a list of strokes; undo/redo move strokes between two lists, so
 # "Clear" is just another stroke (a marker) and can be undone too.
+import math
+
 TOOLS = ("brush", "eraser", "line", "rect", "oval")
 BACKGROUNDS = {"White": (255, 255, 255), "Cream": (250, 244, 225),
                "Grey": (60, 63, 70), "Black": (0, 0, 0)}
@@ -35,12 +37,19 @@ class Drawing:
                      "points": [tuple(point)]}
         return self.live
 
-    def move(self, point):
+    def last_point(self):
+        """Where the last freehand or straight line ended, or None."""
+        done = self.visible()
+        if done and done[-1]["tool"] in ("brush", "eraser", "line"):
+            return done[-1]["points"][-1]
+        return None
+
+    def move(self, point, straight=False):
         s = self.live
         if s is None:
             return
         point = tuple(point)
-        if s["tool"] in ("brush", "eraser"):
+        if s["tool"] in ("brush", "eraser") and not straight:
             if point != s["points"][-1]:
                 s["points"].append(point)
         else:                                   # shapes: start point + current end
@@ -121,6 +130,21 @@ def draw_stroke(d, s, bg):
             d.rectangle(box, outline=col, fill=fill, width=w)
         else:
             d.ellipse(box, outline=col, fill=fill, width=w)
+
+
+def snap_angle(start, end, step=15):
+    """`end` turned to the nearest `step` degrees around `start`, keeping the distance."""
+    dx, dy = end[0] - start[0], end[1] - start[1]
+    a = math.radians(round(math.degrees(math.atan2(dy, dx)) / step) * step)
+    r = math.hypot(dx, dy)
+    return (start[0] + r * math.cos(a), start[1] + r * math.sin(a))
+
+
+def square(start, end):
+    """The corner that makes the box from `start` to `end` a square."""
+    dx, dy = end[0] - start[0], end[1] - start[1]
+    side = max(abs(dx), abs(dy))
+    return (start[0] + math.copysign(side, dx), start[1] + math.copysign(side, dy))
 
 
 # ---- zoom / pan (the view onto the picture; the picture itself never changes) ---------

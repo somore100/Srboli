@@ -218,10 +218,19 @@ def analyse(funcs, lo, hi, intersect=True, max_pairs=15):
         for i in range(len(funcs)):
             for j in range(i + 1, len(funcs)):
                 if pairs >= max_pairs:
-                    return res
+                    return _tidy(res, hi - lo)
                 pairs += 1
                 res["cross"] += [(x, y, funcs[i][0], funcs[j][0])
                                  for x, y in intersections(funcs[i][1], funcs[j][1], lo, hi)]
+    return _tidy(res, hi - lo)
+
+
+def _tidy(res, span):
+    """A search that lands a hair from 0 means 0: "8.9e-08" was drawn over "0"."""
+    tiny = abs(span) * 1e-6
+    for key, found in res.items():
+        res[key] = [tuple(0.0 if i < 2 and isinstance(v, float) and abs(v) < tiny else v
+                          for i, v in enumerate(item)) for item in found]
     return res
 
 
