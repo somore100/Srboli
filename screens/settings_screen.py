@@ -124,6 +124,7 @@ def load_settings():
     data["removed"] = tool_removal.clean(data.get("removed"), known)
     data["onboarded"] = bool(data.get("onboarded", False))
     data["rounded"] = bool(data.get("rounded", True))
+    data["look"] = data.get("look") if data.get("look") in ("classic", "modern", "glass") else "classic"
     data["transition"] = data.get("transition") if data.get("transition") in TRANSITIONS else "fade"
     data["loading_style"] = data.get("loading_style") if data.get("loading_style") in LOADING_STYLES else "none"
     from core import theme as _theme
@@ -315,6 +316,9 @@ class SettingsScreen(Screen):
 
         # ══ Appearance ═══════════════════════════════════════════════════
         head("Appearance", "Changes here apply after you restart Srboli.")
+        self._look_btns = {}
+        choice("Look (shapes and surfaces)", list(_theme.LOOKS.items()),
+               self._set_look, self._look_btns, None)
         self._theme_btns = {}
         choice("Theme", [(k, p["label"]) for k, p in _theme.PRESETS.items()],
                self._set_theme, self._theme_btns, None)
@@ -359,6 +363,7 @@ class SettingsScreen(Screen):
                lambda v: self._set_pick("loading_style", v), self._pick_btns,
                ("loading_style",))
         self._mark_theme()
+        self._mark_look()
         self._mark_picks()
 
         # ══ Dashboard ════════════════════════════════════════════════════
@@ -808,6 +813,18 @@ class SettingsScreen(Screen):
         self._mark_theme()
         self._status.text = "Custom colours saved - restart Srboli to apply."
         return True
+
+    def _mark_look(self):
+        from core import theme as _theme
+        for key, b in self._look_btns.items():
+            b.background_color = (_theme.ACCENT if key == self._cfg.get("look", "classic")
+                                  else _theme.button_colour())
+
+    def _set_look(self, key):
+        self._cfg["look"] = key
+        save_settings(self._cfg)
+        self._mark_look()
+        self._status.text = "Look saved - restart Srboli to apply."
 
     def _set_theme(self, key):
         self._cfg["theme"] = key

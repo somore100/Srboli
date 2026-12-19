@@ -90,10 +90,29 @@ def try_connect():
     raises — every flavour of "nothing there" collapses to None, since
     the caller only cares about the yes/no."""
     address, family = _address_and_family()
-    try:
-        return Client(address, family=family, authkey=get_authkey())
-    except Exception:
+    if family == "AF_UNIX" and not os.path.exists(address):
         return None
+    # Client() has no time limit: a service that is bound but no longer answering (one
+    # that is stopping or stuck) left it waiting for ever, freezing the caller.
+    result, done, late = [], threading.Event(), threading.Lock()
+
+    def connect():
+        try:
+            conn = Client(address, family=family, authkey=get_authkey())
+        except Exception:
+            conn = None
+        with late:
+            if done.is_set() and conn is not None:
+                conn.close()                        # nobody is waiting any more
+            else:
+                result.append(conn)
+        done.set()
+
+    threading.Thread(target=connect, daemon=True).start()
+    done.wait(_CONNECT_TIMEOUT)
+    with late:
+        done.set()
+        return result[0] if result else None
 
 
 def send_command(cmd, timeout=_CONNECT_TIMEOUT, **fields):

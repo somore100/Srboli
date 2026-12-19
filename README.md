@@ -121,13 +121,14 @@ Latest release: **5.80**. Work on **5.81** is in progress.
 - [x] Drawing: straight lines, pages, PDF of all pages
 - [x] "Start here" for first-time users
 - [x] Speech: more room between controls
+- [x] Looks: Classic, Modern and Liquid glass (Settings, "Look")
+- [x] Sliders that show the exact spot, with fine control by dragging away from the bar
 
 **Next**
 
 - [ ] Arrange your own home screen (move, hide, rename, resize)
 - [ ] Transcribe: audio or video to text
 - [ ] Photograph a sum in Math and Learn
-- [ ] "Liquid glass" theme
 - [ ] Home-screen shortcut to a single tool on phones
 
 **Later / ideas**

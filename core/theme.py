@@ -144,17 +144,68 @@ POPUP_BORDER = (16, 16, 16, 16)
 POPUP_TINT = (1, 1, 1, 1)
 rounded = True
 
+# The look changes shapes and surfaces, not only colours. Colours stay with the theme.
+LOOKS = {"classic": "Classic", "modern": "Modern", "glass": "Liquid glass"}
+GLASS_PNG = os.path.join(os.path.dirname(ROUND_PNG), "glass.png")
+look = "classic"
+EDGE, SHEEN, BTN_LIFT = 0.0, 0.0, 0.0       # outline and top shine of a button
 
-def apply_shape(on):
-    """Rounded (True) or flat square (False) buttons."""
+
+def apply_shape(on, style="classic"):
+    """Rounded (True) or flat square (False) buttons; the Modern and Liquid glass looks
+    are always rounded."""
     global BTN_IMG, BTN_BORDER, BTN_RADIUS, POPUP_IMG, POPUP_BORDER, rounded
-    rounded = bool(on) and os.path.isfile(ROUND_PNG)
-    BTN_IMG = ROUND_PNG if rounded else ""
+    global look, EDGE, SHEEN, BTN_LIFT
+    look = style if style in LOOKS else "classic"
+    rounded = (bool(on) or look != "classic") and os.path.isfile(ROUND_PNG)
+    image = GLASS_PNG if look == "glass" and os.path.isfile(GLASS_PNG) else ROUND_PNG
+    BTN_IMG = image if rounded else ""
     BTN_BORDER = (18, 18, 18, 18) if rounded else (0, 0, 0, 0)
     BTN_RADIUS = dp(10) if rounded else 0
     POPUP_IMG = ROUND_PNG if rounded else "atlas://data/images/defaulttheme/modalview-background"
     POPUP_BORDER = (18, 18, 18, 18) if rounded else (16, 16, 16, 16)
+    EDGE, SHEEN = {"classic": (0.0, 0.0), "modern": (0.14, 0.0), "glass": (0.34, 0.09)}[look]
+    BTN_LIFT = 0.16 if look == "glass" else 0.0      # see-through surfaces need a lighter tint
     return rounded
+
+
+def button_colour():
+    return mix(SURFACE2, TEXT, BTN_LIFT)
+
+
+def saved_look():
+    try:
+        from screens.settings_screen import _raw_settings
+        return _raw_settings().get("look", "classic")
+    except Exception:
+        return "classic"
+
+
+_backdrop = None
+
+
+def glass_backdrop(window, size=96):
+    """Soft colour glows behind everything, so the glass has something to show."""
+    global _backdrop
+    from kivy.graphics import Color, Rectangle
+    from kivy.graphics.texture import Texture
+    glows = ((0.12, 0.88, ACCENT), (0.95, 0.55, mix(ACCENT, DANGER, 0.7)),
+             (0.35, 0.05, mix(ACCENT, SUCCESS, 0.8)))
+    pixels = bytearray()
+    for y in range(size):
+        for x in range(size):
+            c = BG
+            for gx, gy, glow in glows:
+                near = max(0.0, 1 - ((x / size - gx) ** 2 + (y / size - gy) ** 2) ** 0.5 / 0.75)
+                c = mix(c, glow, 0.34 * near * near)
+            pixels += bytes(int(v * 255) for v in c[:3])
+    texture = Texture.create(size=(size, size), colorfmt="rgb")
+    texture.blit_buffer(bytes(pixels), colorfmt="rgb", bufferfmt="ubyte")
+    texture.mag_filter = "linear"
+    with window.canvas.before:
+        Color(1, 1, 1, 1)
+        _backdrop = Rectangle(texture=texture, pos=(0, 0), size=window.size)
+    window.bind(size=lambda w, s: setattr(_backdrop, "size", s))
 
 
 def saved_rounded():
@@ -210,7 +261,7 @@ KV = """
     background_down: T.BTN_IMG
     background_disabled_normal: T.BTN_IMG
     border: T.BTN_BORDER
-    background_color: T.SURFACE2
+    background_color: T.button_colour()
     color: T.TEXT
     canvas.after:
         Color:
@@ -219,6 +270,16 @@ KV = """
             pos: self.pos
             size: self.size
             radius: [T.BTN_RADIUS]
+        Color:
+            rgba: (1, 1, 1, T.SHEEN)
+        RoundedRectangle:
+            pos: self.x + dp(2), self.y + self.height * 0.55
+            size: max(0, self.width - dp(4)), max(0, self.height * 0.45 - dp(2))
+            radius: [(T.BTN_RADIUS, T.BTN_RADIUS), (T.BTN_RADIUS, T.BTN_RADIUS), (dp(3), dp(3)), (dp(3), dp(3))]
+        Color:
+            rgba: (1, 1, 1, T.EDGE)
+        Line:
+            rounded_rectangle: (self.x + 1, self.y + 1, max(0, self.width - 2), max(0, self.height - 2), T.BTN_RADIUS)
 
 <TextInput>:
     background_normal: T.BTN_IMG
@@ -248,10 +309,14 @@ def install():
         return
     set_custom(saved_custom())
     apply(saved_name())
-    apply_shape(saved_rounded())
+    apply_shape(saved_rounded(), saved_look())
     from kivy.core.window import Window
     Window.clearcolor = BG
+    if look == "glass":
+        glass_backdrop(Window)
     Builder.load_string(KV)
+    from core import sliders
+    sliders.install()
     from core import textfit
     textfit.install()
     _installed = True

@@ -19,6 +19,7 @@ datas = [
     ('presplash.png', '.'),
     ('loading.png', '.'),
     ('round.png', '.'),
+    ('glass.png', '.'),
     ('logo.png', '.'),
     ('backrooms_data.json', '.'),
     ('backrooms_data.json', 'screens'),

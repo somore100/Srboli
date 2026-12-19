@@ -63,7 +63,7 @@ class MiniPlayer:
         from kivy.uix.checkbox import CheckBox
         from kivy.uix.label import Label
         from kivy.uix.slider import Slider
-        from core import music_prefs, theme
+        from core import music_prefs, sliders, theme
 
         self.path, self._on_open, self._on_close = path, on_open_in_app, on_close
         self._name = name
@@ -113,6 +113,7 @@ class MiniPlayer:
         self.body.add_widget(self.time)
 
         self.seek = Slider(min=0, max=1, value=0, size_hint_y=None, height=dp(36))
+        self.seek.bubble = sliders.clock
         self.seek.bind(on_touch_down=self._seek_down, on_touch_up=self._seek_up)
         self.body.add_widget(self.seek)
 

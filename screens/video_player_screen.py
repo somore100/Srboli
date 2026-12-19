@@ -17,7 +17,7 @@ from kivy.uix.textinput import TextInput
 from kivy.uix.togglebutton import ToggleButton
 from kivy.utils import platform
 
-from core import theme
+from core import sliders, theme
 from core import video_player_core as core
 from core.android_storage import shared_storage_root
 from screens.dialogs import confirm_popup, message_popup
@@ -83,6 +83,7 @@ class VideoPlayerScreen(ToolScreen):
             bar = BoxLayout(size_hint_y=None, height=dp(30), spacing=dp(6))
             self.pos_label = Label(text="0:00", size_hint_x=None, width=dp(58), font_size=sp(12))
             self.seek = Slider(min=0, max=1, value=0)
+            self.seek.bubble = lambda share: sliders.clock(share * (getattr(self.video, "duration", 0) or 0))
             self.seek.bind(on_touch_down=self._seek_down, on_touch_up=self._seek_up)
             self.dur_label = Label(text="0:00", size_hint_x=None, width=dp(58), font_size=sp(12))
             for w in (self.pos_label, self.seek, self.dur_label):

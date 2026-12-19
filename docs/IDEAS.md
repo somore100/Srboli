@@ -224,7 +224,7 @@ A possible shape, to be agreed before building (our own names, art and levels):
 
 ## Noted for later: ideas from 19 Dec 2026 (not started)
 
-**A "liquid glass" theme.** A theme with see-through, softly lit panels and buttons, beside
+**A "liquid glass" theme.** (First version built the same day: Settings, "Look". No real blur yet.) A theme with see-through, softly lit panels and buttons, beside
 the existing ones in Settings. Real blur behind panels needs shaders: try the look on one
 screen first and check it on a phone.
 
