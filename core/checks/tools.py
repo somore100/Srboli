@@ -529,6 +529,18 @@ def chess(ctx):
     assert board.status() is not None or board.legal_moves()
 
 
+@check("combine")
+def combine(ctx):
+    from core import combine_core
+    texts = [ctx.write("one.txt", "1"), ctx.write("two.txt", "2")]
+    out, _ = combine_core.combine(texts, ctx.path("out"))
+    with open(out, encoding="utf-8") as f:
+        _eq(f.read(), "===== one.txt =====\n1\n\n===== two.txt =====\n2\n", "joined text")
+    pictures = [_picture(ctx.path("a.png")), _picture(ctx.path("b.png"), color=(30, 200, 30))]
+    out, _ = combine_core.combine(pictures, ctx.path("out"), cols=2)
+    assert os.path.getsize(out) > 0 and out.endswith(".jpg"), out
+
+
 @check("picture_text")
 def picture_text(ctx):
     from core import ocr_core
