@@ -202,7 +202,7 @@ def scan_once(cfg=None, stop_check=None):
         return 0
 
     fsc.clear_meta_cache()
-    plan = fsc.build_plan(candidates, rules)
+    plan = fsc.build_plan(candidates, rules, folder)
     settle = cfg["settle_seconds"]
     acted = 0
     counter = 1
@@ -216,6 +216,9 @@ def scan_once(cfg=None, stop_check=None):
                 _waiting[path] = ready.reason
                 _log_line(f"{path}\n  waiting: {ready.reason}")
             continue
+        extra = [s for s, _ in fsc.sidecars(path)] if fsc.wants_sidecars(matched) else []
+        if not all(safety.is_ready(s, settle) for s in extra):
+            continue                  # its .txt is still being written: next poll
         _waiting.pop(path, None)
         _log_line(path)
         current, exists = path, True
@@ -229,7 +232,7 @@ def scan_once(cfg=None, stop_check=None):
             current, exists = fsc.apply_action(
                 current, rule["action"], counter, _log_line,
                 confirm_delete=lambda p: False, errors=errs,   # no one to ask
-                root=folder)
+                root=fsc.keep_root(rule, current, folder))
         counter += 1
         acted += 1
         if errs:
@@ -245,11 +248,12 @@ def scan_once(cfg=None, stop_check=None):
                 pass
         # the original path is "done" too (e.g. after a copy or a skipped
         # delete it still exists in place)
-        if os.path.exists(path):
-            try:
-                state[path] = _sig(path)
-            except OSError:
-                pass
+        for p in [path] + extra:
+            if os.path.exists(p):
+                try:
+                    state[p] = _sig(p)
+                except OSError:
+                    pass
     if len(_waiting) > 1000:          # forget files that came and went
         _waiting.clear()
     _save_state(state)

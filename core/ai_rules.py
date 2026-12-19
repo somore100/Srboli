@@ -25,6 +25,9 @@ def system_prompt():
             extra = " value is comma-separated extensions without dots, e.g. jpg,png"
         elif spec["kind"] == "size":
             extra = ' value like "500 MB" (units B KB MB GB)'
+        elif spec["kind"] == "folder":
+            extra = (" value is the name of a folder somewhere below the source folder, "
+                     "e.g. duo")
         elif spec["kind"] == "days":
             extra = " value is a number of days"
         elif spec["kind"] == "bool":

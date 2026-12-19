@@ -54,6 +54,7 @@ from core.file_sorter_core import (
     export_ruleset_to_path, import_ruleset_from_path,
     build_plan, wait_for_stable_file, apply_action, clear_meta_cache,
     rule_one_liner, rule_title, auto_rule_name, condition_problem,
+    keep_root, sidecars,
 )
 from core import file_safety
 
@@ -113,7 +114,8 @@ class ConditionRow(BoxLayout):
             self._value_row.add_widget(self.value_input)
         else:
             hint = {"text_list": "jpg, png, mp4", "text": "text or pattern",
-                    "size": "e.g. 500MB or 1GB", "days": "e.g. 30"}.get(kind, "")
+                    "size": "e.g. 500MB or 1GB", "days": "e.g. 30",
+                    "folder": "folder name, e.g. duo"}.get(kind, "")
             self.value_input = TextInput(text=self._init_value or "",
                                          hint_text=hint, multiline=False,
                                          font_size=sp(13), size_hint_x=0.55)
@@ -300,6 +302,8 @@ class RuleEditorPopup(Popup):
             action = {"type": kind, "dest": getattr(self, "_dest_path", "")}
             if self.keep_path_cb.active:
                 action["keep_path"] = True
+            if self.sidecar_cb.active:
+                action["sidecars"] = True
         elif kind == "rename":
             action = {"type": "rename",
                       "pattern": self._rename_input.text.strip() or "{name}{ext}"}
@@ -402,7 +406,14 @@ class RuleEditorPopup(Popup):
             keep_lbl.bind(size=keep_lbl.setter("text_size"))
             keep.add_widget(keep_lbl)
             col.add_widget(keep)
-            self._action_row.height = dp(134)
+            side = BoxLayout(size_hint_y=None, height=dp(30), spacing=6)
+            self.sidecar_cb = CheckBox(active=bool(init.get("sidecars")),
+                                       size_hint=(None, None), size=(dp(24), dp(24)))
+            side.add_widget(self.sidecar_cb)
+            side.add_widget(FileSorterScreen._left_label(
+                "Take the matching .txt file along (picture.txt)"))
+            col.add_widget(side)
+            self._action_row.height = dp(168)
             self._action_row.add_widget(col)
 
         elif kind == "rename":
@@ -499,6 +510,7 @@ class FileSorterScreen(Screen):
         self._rules = []
         self._source_folder = ""
         self._plan = None       # last computed preview plan
+        self._excluded = set()  # files unticked under "Choose files"
         self._plan_stale = True
         self._busy = False
         self._stop_requested = False
@@ -615,7 +627,10 @@ class FileSorterScreen(Screen):
         self._stop_btn = Button(text="Stop", disabled=True, size_hint_x=None,
                                 width=dp(70))
         self._stop_btn.bind(on_release=self._request_stop)
+        self._pick_btn = Button(text="Choose files", font_size=sp(13), disabled=True)
+        self._pick_btn.bind(on_release=lambda *a: self._choose_files())
         act_row.add_widget(self._preview_btn)
+        act_row.add_widget(self._pick_btn)
         act_row.add_widget(self._apply_btn)
         act_row.add_widget(self._stop_btn)
         root.add_widget(act_row)
@@ -757,6 +772,21 @@ class FileSorterScreen(Screen):
     def _mark_stale(self):
         self._plan_stale = True
         self._apply_btn.disabled = True
+        self._pick_btn.disabled = True
+
+    def _choose_files(self):
+        if self._busy or self._plan_stale or not self._plan:
+            return
+        from screens import file_sorter_pick
+        return file_sorter_pick.open_popup(
+            self._plan, self._source_folder, self._excluded, self._on_chosen)
+
+    def _on_chosen(self, excluded):
+        self._excluded = excluded
+        chosen = len(self._plan) - len(excluded)
+        self._apply_btn.disabled = self._plan_stale or chosen == 0
+        self._status.text = (f"{chosen} of {len(self._plan)} files chosen. "
+                             "The others stay where they are.")
 
     def _open_rule_editor(self, index=None):
         existing = self._rules[index] if index is not None else None
@@ -1159,15 +1189,17 @@ class FileSorterScreen(Screen):
         self._busy = True
         self._preview_btn.disabled = True
         self._apply_btn.disabled = True
+        self._pick_btn.disabled = True
         self._status.text = "Scanning..."
         self._log_lbl.text = ""
         clear_meta_cache()
 
         rules_snapshot = [dict(r) for r in self._rules]
+        source = self._source_folder
 
         def worker():
             files = self._collect_files()
-            plan = build_plan(files, rules_snapshot)
+            plan = build_plan(files, rules_snapshot, source)
             # Only on the (small) matched set: say which files are not ready
             # to be touched yet (still being written, empty, open elsewhere,
             # editor lock file ...), so Apply's waiting isn't a surprise.
@@ -1187,6 +1219,8 @@ class FileSorterScreen(Screen):
         self._busy = False
         self._preview_btn.disabled = False
         self._plan = plan
+        self._excluded = set()
+        self._pick_btn.disabled = not plan
         self._plan_stale = False
         self._apply_btn.disabled = (len(plan) == 0)
         note = f" - {len(incomplete)} aren't ready to be touched yet" \
@@ -1211,11 +1245,13 @@ class FileSorterScreen(Screen):
         self._busy = True
         self._stop_requested = False
         self._apply_btn.disabled = True
+        self._pick_btn.disabled = True
         self._preview_btn.disabled = True
         self._stop_btn.disabled = False
-        self._status.text = f"Applying to {len(self._plan)} files..."
+        plan_snapshot = [e for e in self._plan if e[0] not in self._excluded]
+        self._status.text = f"Applying to {len(plan_snapshot)} files..."
         self._log_lines = []
-        plan_snapshot = self._plan
+        source = self._source_folder
         settle = self._settle()
 
         def log(msg):
@@ -1274,11 +1310,19 @@ class FileSorterScreen(Screen):
                         exists = False
                         continue
 
+                    if rule["action"].get("sidecars"):
+                        for side, _tail in sidecars(current):
+                            wait_for_stable_file(
+                                side, log=log, stop_check=lambda: self._stop_requested,
+                                settle=settle, max_wait=APPLY_MAX_WAIT)
+                        if self._stop_requested:
+                            continue
+
                     set_status(f"Applying ({i}/{total})...")
                     current, exists = apply_action(
                         current, rule["action"], counter, log,
                         confirm_delete=self._confirm_delete_blocking,
-                        root=self._source_folder)
+                        root=keep_root(rule, current, source))
                 counter += 1
             Clock.schedule_once(lambda dt: self._on_apply_done())
 

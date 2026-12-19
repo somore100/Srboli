@@ -110,9 +110,9 @@ Good to know:
 
 ## Status and roadmap
 
-Latest release: **5.80**. Work on **5.81** is in progress.
+Latest release: **5.81**.
 
-**Done in 5.81 (built, still being tried on real devices)**
+**New in 5.81 (some of it still being tried on real devices)**
 
 - [x] Picture to Text: photo or picture in, text out
 - [x] Natural Kokoro voices on phones
@@ -125,6 +125,8 @@ Latest release: **5.80**. Work on **5.81** is in progress.
 - [x] Sliders that show the exact spot, with fine control by dragging away from the bar
 - [x] File Rules can keep the folder structure when moving or copying
 - [x] Rules and reminders from any AI: copy the format, paste the answer
+- [x] File Rules: a "Folder" condition, taking .txt files along, and choosing which files to
+      apply after a preview
 
 **Next**
 

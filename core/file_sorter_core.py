@@ -60,6 +60,8 @@ FIELDS = {
     "name":          {"label": "File name",              "kind": "text",
                       "ops": ["contains", "not_contains", "starts_with",
                              "ends_with", "equals", "regex"]},
+    "folder":        {"label": "Folder (inside source)",  "kind": "folder",
+                      "ops": ["is_inside", "is_not_inside"]},
     "size":          {"label": "File size",              "kind": "size",
                       "ops": ["greater_than", "less_than"]},
     "modified":      {"label": "Date modified",          "kind": "days",
@@ -267,11 +269,52 @@ def _get_meta(path):
     return meta
 
 
-def gather_file_info(path):
+def folders_below(path, root):
+    """The names of the folders between `root` and the file, or None when the file is not
+    inside `root` (or no root is known)."""
+    if not root:
+        return None
+    try:
+        below = os.path.relpath(os.path.dirname(os.path.abspath(path)), os.path.abspath(root))
+    except ValueError:                          # Windows: another drive
+        return None
+    if below == os.curdir:
+        return []
+    parts = below.split(os.sep)
+    return None if parts[0] == os.pardir or os.path.isabs(below) else parts
+
+
+def _folder_match(value, folders):
+    """How many of `folders` lead up to and include the first folder called `value`
+    ("duo", or "wait list/duo" for one inside another); 0 when it is not there."""
+    want = [w.strip().lower() for w in str(value or "").replace("\\", "/").split("/") if w.strip()]
+    have = [f.lower() for f in folders or []]
+    for i in range(len(have) - len(want) + 1):
+        if want and have[i:i + len(want)] == want:
+            return i + len(want)
+    return 0
+
+
+def keep_root(rule, path, root):
+    """The folder that "keep the folder structure" starts below: the source folder, or the
+    folder a "is inside" condition of the rule names, so that rule `inside duo -> Duos`
+    gives Duos/pair/..., not Duos/duo/pair/..."""
+    folders = folders_below(path, root)
+    if not folders:
+        return root
+    for c in rule.get("conditions", []):
+        if c.get("field") == "folder" and c.get("op") == "is_inside":
+            n = _folder_match(c.get("value"), folders)
+            if n:
+                return os.path.join(root, *folders[:n])
+    return root
+
+
+def gather_file_info(path, root=None):
     st = os.stat(path)
     name, ext = os.path.splitext(os.path.basename(path))
     return {
-        "path": path, "name": name, "ext": ext.lstrip(".").lower(),
+        "path": path, "folders": folders_below(path, root), "name": name, "ext": ext.lstrip(".").lower(),
         "size": st.st_size, "mtime": st.st_mtime,
         "ctime": getattr(st, "st_birthtime", st.st_ctime),
     }
@@ -318,6 +361,12 @@ def evaluate_condition(cond, info):
         wanted = {v.strip().lower().lstrip(".") for v in value.split(",") if v.strip()}
         hit = info["ext"] in wanted
         return hit if op == "is_one_of" else not hit
+
+    if field == "folder":
+        if info.get("folders") is None or not str(value).strip():
+            return False                        # unknown is neither inside nor outside
+        hit = bool(_folder_match(value, info["folders"]))
+        return hit if op == "is_inside" else not hit
 
     if field == "name":
         return _text_match(op, value, info["name"])
@@ -374,7 +423,20 @@ def evaluate_rule(rule, info):
     return all(results) if logic == "AND" else any(results)
 
 
-def build_plan(files, rules):
+def sidecars(path):
+    """The .txt files that belong to `path` (picture.txt or picture.png.txt next to
+    picture.png), as (sidecar path, what its name adds: the part after the stem)."""
+    stem, ext = os.path.splitext(path)
+    if ext.lower() == ".txt":
+        return []
+    found = []
+    for tail in (".txt", ".TXT", ext + ".txt"):
+        if os.path.isfile(stem + tail) and not any(os.path.samefile(stem + tail, p) for p, _ in found):
+            found.append((stem + tail, tail))
+    return found
+
+
+def build_plan(files, rules, root=None):
     """Returns list of (path, [rule, rule, ...]) for files with at least
     one matching rule, respecting each rule's continue_after_match flag.
     Disabled rules (rule["enabled"] == False) are skipped entirely, as
@@ -383,7 +445,7 @@ def build_plan(files, rules):
     plan = []
     for path in files:
         try:
-            info = gather_file_info(path)
+            info = gather_file_info(path, root)
         except Exception:
             continue
         matched = []
@@ -396,7 +458,34 @@ def build_plan(files, rules):
                     break
         if matched:
             plan.append((path, matched))
-    return plan
+    # a .txt that travels with its picture is not handled a second time on its own
+    taken = {os.path.abspath(side) for path, matched in plan if wants_sidecars(matched)
+             for side, _ in sidecars(path)}
+    return [(p, m) for p, m in plan if os.path.abspath(p) not in taken]
+
+
+def wants_sidecars(rules):
+    return any(r.get("action", {}).get("sidecars") and r["action"].get("type") in ("move", "copy")
+               for r in rules)
+
+
+def folder_tree(paths, root):
+    """The files grouped by their folders below `root`: {"folders": {name: node},
+    "files": [path]}."""
+    top = {"folders": {}, "files": []}
+    for path in paths:
+        node = top
+        for name in folders_below(path, root) or []:
+            node = node["folders"].setdefault(name, {"folders": {}, "files": []})
+        node["files"].append(path)
+    return top
+
+
+def tree_files(node):
+    out = list(node["files"])
+    for child in node["folders"].values():
+        out += tree_files(child)
+    return out
 
 
 def _unique_path(folder, filename):
@@ -407,6 +496,35 @@ def _unique_path(folder, filename):
         candidate = os.path.join(folder, f"{base} ({n}){ext}")
         n += 1
     return candidate
+
+
+def _free_name(folder, filename, tails):
+    """Like _unique_path, but also free for the sidecar names that go with it."""
+    base, ext = os.path.splitext(filename)
+    stem, n = base, 1
+    while any(os.path.exists(os.path.join(folder, stem + t)) for t in [ext] + tails):
+        stem = f"{base} ({n})"
+        n += 1
+    return os.path.join(folder, stem + ext)
+
+
+def _transfer_sidecars(found, dest, copy, log, errors):
+    """Move or copy the sidecars so they are named after `dest`."""
+    stem = os.path.splitext(dest)[0]
+    for side, tail in found:
+        target = stem + tail
+        try:
+            if os.path.exists(target):
+                import filecmp
+                if copy and filecmp.cmp(side, target, shallow=False):
+                    continue
+                target = _unique_path(*os.path.split(target))
+            (file_safety.safe_copy if copy else file_safety.safe_move)(side, target)
+            log(f"  {'copied' if copy else 'moved'} -> {target}")
+        except Exception as e:
+            log(f"  ERROR ({os.path.basename(side)}): {e}")
+            if errors is not None:
+                errors.append(str(e))
 
 
 def _apply_rename_pattern(pattern, current_path, counter):
@@ -486,21 +604,26 @@ def apply_action(current_path, action, counter, log, confirm_delete=None, errors
         if a_type == "move":
             dest_folder = destination_folder(current_path, action, root)
             os.makedirs(dest_folder, exist_ok=True)
-            dest = _unique_path(dest_folder, os.path.basename(current_path))
+            found = sidecars(current_path) if action.get("sidecars") else []
+            dest = _free_name(dest_folder, os.path.basename(current_path), [t for _, t in found])
             file_safety.safe_move(current_path, dest)
             log(f"  moved -> {dest}")
+            _transfer_sidecars(found, dest, False, log, errors)
             return dest, True
 
         if a_type == "copy":
             dest_folder = destination_folder(current_path, action, root)
             os.makedirs(dest_folder, exist_ok=True)
+            found = sidecars(current_path) if action.get("sidecars") else []
             same = _identical_copy_in(dest_folder, current_path)
             if same:
                 log(f"  already copied -> {same}")
+                _transfer_sidecars(found, same, True, log, errors)
                 return current_path, True
-            dest = _unique_path(dest_folder, os.path.basename(current_path))
+            dest = _free_name(dest_folder, os.path.basename(current_path), [t for _, t in found])
             file_safety.safe_copy(current_path, dest)
             log(f"  copied -> {dest}")
+            _transfer_sidecars(found, dest, True, log, errors)
             return current_path, True   # chain continues on the original
 
         if a_type == "rename":
@@ -544,6 +667,7 @@ _OP_WORDS = {
     "older_than_days": "older than", "newer_than_days": "newer than",
     "is_true": "is true", "is_false": "is false", "is_missing": "is missing",
     "is": "is", "is_not": "is not",
+    "is_inside": "is inside", "is_not_inside": "is not inside",
 }
 
 
@@ -565,6 +689,7 @@ def _action_one_liner(action):
     if kind in ("move", "copy"):
         verb = "Move" if kind == "move" else "Copy"
         keep = " (keeping folders)" if action.get("keep_path") else ""
+        keep += " (with .txt)" if action.get("sidecars") else ""
         return f"{verb} TO {action.get('dest') or '?'}{keep}"
     if kind == "rename":
         return f"Rename TO {action.get('pattern', '?')}"
@@ -615,7 +740,8 @@ def _cond_norm(c):
 
 _EXCLUSIVE_OPS = {"is", "equals"}
 _OPPOSITE_OPS = {("is", "is_not"), ("is_true", "is_false"),
-                 ("contains", "not_contains"), ("is_one_of", "is_not_one_of")}
+                 ("contains", "not_contains"), ("is_one_of", "is_not_one_of"),
+                 ("is_inside", "is_not_inside")}
 
 
 def condition_problem(conditions, logic="AND"):

@@ -21,8 +21,10 @@ def rules_format():
         '{"name":"short name","logic":"AND" or "OR","conditions":[{"field":...,"op":...,'
         '"value":...}],"action":{...}}\n\n' + base[start:end]
         + '\n\nA move or copy action may add "keep_path": true to keep the file\'s folders '
-          "below the source folder.\nUse only these fields, ops and actions. Folder paths "
-          "must be full paths.\n\nWhat I want: ")
+          'below the source folder (below the named folder when the rule says a folder '
+          '"is_inside"), and "sidecars": true to take a file\'s matching .txt along.\n'
+          "Use only these fields, ops and actions. Folder paths must be full paths."
+          "\n\nWhat I want: ")
 
 
 def reminders_format(today=None):
@@ -70,8 +72,9 @@ def parse_rules(text):
             if not os.path.isabs(action["dest"]):
                 notes.append(f"Rule {n}: the destination must be a full folder path.")
                 continue
-            if given.get("keep_path") is True:
-                action["keep_path"] = True
+            for key in ("keep_path", "sidecars"):
+                if given.get(key) is True:
+                    action[key] = True
         if note:
             notes.append(f"Rule {n}: {note}")
         name = str(item.get("name") or "").strip()[:80]
