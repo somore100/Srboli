@@ -228,7 +228,8 @@ def scan_once(cfg=None, stop_check=None):
                 break
             current, exists = fsc.apply_action(
                 current, rule["action"], counter, _log_line,
-                confirm_delete=lambda p: False, errors=errs)   # no one to ask
+                confirm_delete=lambda p: False, errors=errs,   # no one to ask
+                root=folder)
         counter += 1
         acted += 1
         if errs:

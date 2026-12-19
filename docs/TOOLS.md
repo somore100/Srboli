@@ -30,8 +30,8 @@
 | **Backrooms Guide** | JSON-driven Backrooms level guide |
 | **Unhelpful Calculator** | A calculator that never gives you the right answer |
 | **Logo & Pattern Maker** | Procedural logo / pattern generator (PNG + SVG export) |
-| **File Rules** (was File Sorter) | Sort tab: rule-based file organizer (extension / name / size / date / image metadata → move / copy / rename / delete). Leaves files alone that are still being written, empty, open in another program or locked by an editor; moves are verified before the original is deleted |
-| **Reminders** | To-do + timed reminders, daily/weekly repeats, desktop notifications via the background service |
+| **File Rules** (was File Sorter) | Sort tab: rule-based file organizer (extension / name / size / date / image metadata → move / copy / rename / delete). Leaves files alone that are still being written, empty, open in another program or locked by an editor; moves are verified before the original is deleted. Moves and copies can keep the folder structure. *Rules from any AI*: copy the format into any chat, paste the answer; the rules arrive switched off |
+| **Reminders** | To-do + timed reminders, daily/weekly repeats, desktop notifications via the background service. Reminders can be written by any AI: copy the format, paste the answer |
 | **Fast Copy** | Parallel copy / move for folders of many smaller files, with a real Auto-tune that measures the best worker count on your disk; same "is it finished?" protection and verified moves |
 | **Backup** | Full, incremental and differential backups of a folder, with a preview first, a list of your backups and restore. Restoring never overwrites, deleting a backup is refused while later ones need it |
 | **Folder Sync** | One way (mirror) or two way, with a preview first. Two way carries changes and deletions both ways and keeps both versions on a conflict. Overwritten or removed files are moved to a ".srboli-replaced" folder, never deleted |

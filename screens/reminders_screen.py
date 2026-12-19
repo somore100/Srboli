@@ -358,6 +358,11 @@ class RemindersScreen(Screen):
         sv.add_widget(self._list)
         root.add_widget(sv)
 
+        from_ai = Button(text="From any AI: copy the format, paste the answer",
+                         size_hint_y=None, height=dp(38), font_size=sp(12))
+        from_ai.bind(on_release=lambda *a: self._from_ai())
+        root.add_widget(from_ai)
+
         back = Button(text="< Back", size_hint_y=None, height=dp(42))
         back.bind(on_release=self._go_back)
         root.add_widget(back)
@@ -434,6 +439,19 @@ class RemindersScreen(Screen):
             self._reminders[i]["enabled"] = bool(value)
             self._save()
             self._render()
+
+    def _from_ai(self):
+        from core import ai_format
+        from screens import ai_format_popup
+
+        def add(text):
+            found, notes = ai_format.parse_reminders(text)
+            if found:
+                self._reminders.extend(found)
+                self._save()
+                self._render()
+            return "\n".join([f"Added {len(found)} reminder(s)."] + notes[:5])
+        ai_format_popup.open_popup("Reminders from any AI", ai_format.reminders_format(), add)
 
     def _open_editor(self, reminder):
         ReminderEditPopup(on_save=self._on_editor_save, existing=reminder).open()

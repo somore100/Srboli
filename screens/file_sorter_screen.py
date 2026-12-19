@@ -298,6 +298,8 @@ class RuleEditorPopup(Popup):
         kind = self._action_key()
         if kind in ("move", "copy"):
             action = {"type": kind, "dest": getattr(self, "_dest_path", "")}
+            if self.keep_path_cb.active:
+                action["keep_path"] = True
         elif kind == "rename":
             action = {"type": "rename",
                       "pattern": self._rename_input.text.strip() or "{name}{ext}"}
@@ -391,6 +393,16 @@ class RuleEditorPopup(Popup):
             btn.bind(on_release=_pick)
             col.add_widget(btn)
             col.add_widget(lbl)
+            keep = BoxLayout(size_hint_y=None, height=dp(30), spacing=6)
+            self.keep_path_cb = CheckBox(active=bool(init.get("keep_path")),
+                                         size_hint=(None, None), size=(dp(24), dp(24)))
+            keep.add_widget(self.keep_path_cb)
+            keep_lbl = Label(text="Keep the folder structure from the source folder",
+                             font_size=sp(11), halign="left", valign="middle")
+            keep_lbl.bind(size=keep_lbl.setter("text_size"))
+            keep.add_widget(keep_lbl)
+            col.add_widget(keep)
+            self._action_row.height = dp(134)
             self._action_row.add_widget(col)
 
         elif kind == "rename":
@@ -538,6 +550,10 @@ class FileSorterScreen(Screen):
         add_rule_btn = Button(text="+ Add Rule", size_hint_y=None, height=dp(38))
         add_rule_btn.bind(on_release=lambda *a: self._open_rule_editor())
         root.add_widget(add_rule_btn)
+        format_btn = Button(text="Rules from any AI: copy the format, paste the answer",
+                            size_hint_y=None, height=dp(36), font_size=sp(12))
+        format_btn.bind(on_release=lambda *a: self._rules_from_ai())
+        root.add_widget(format_btn)
 
         # AI: only there when switched on in Settings (see ai_ui.sync_button)
         self._ai_btn = Button(text="Describe a rule in words (AI)...",
@@ -719,6 +735,23 @@ class FileSorterScreen(Screen):
             ai_ui._msg("Written by the AI - check it", note + "\n\nThe rule is "
                        "open in the editor. Nothing is saved until you press "
                        "Save Rule.", 0.4)
+
+    def _rules_from_ai(self):
+        from core import ai_format
+        from screens import ai_format_popup
+
+        def add(text):
+            rules, notes = ai_format.parse_rules(text)
+            self._rules.extend(rules)
+            if rules:
+                self._refresh_group_filter_values()
+                self._refresh_rules_list()
+                self._mark_stale()
+                self._autosave_last_used()
+            done = (f"Added {len(rules)} rule(s), switched OFF. Read each one, then tick it."
+                    if rules else "No rule could be used.")
+            return "\n".join([done] + notes[:5])
+        ai_format_popup.open_popup("Rules from any AI", ai_format.rules_format(), add)
 
     # ── rules list management ───────────────────────────────────────────
     def _mark_stale(self):
@@ -1244,7 +1277,8 @@ class FileSorterScreen(Screen):
                     set_status(f"Applying ({i}/{total})...")
                     current, exists = apply_action(
                         current, rule["action"], counter, log,
-                        confirm_delete=self._confirm_delete_blocking)
+                        confirm_delete=self._confirm_delete_blocking,
+                        root=self._source_folder)
                 counter += 1
             Clock.schedule_once(lambda dt: self._on_apply_done())
 

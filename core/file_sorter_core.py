@@ -457,7 +457,21 @@ def _identical_copy_in(folder, path):
     return None
 
 
-def apply_action(current_path, action, counter, log, confirm_delete=None, errors=None):
+def destination_folder(current_path, action, root=None):
+    """Where a move / copy puts a file. With "keep_path" the file's folders below the
+    source folder `root` are made again under the destination."""
+    dest = action["dest"]
+    if not (action.get("keep_path") and root):
+        return dest
+    below = os.path.relpath(os.path.dirname(os.path.abspath(current_path)), os.path.abspath(root))
+    if below == os.curdir or below == os.pardir or below.startswith(os.pardir + os.sep) \
+            or os.path.isabs(below):
+        return dest                             # not inside the source folder
+    return os.path.join(dest, below)
+
+
+def apply_action(current_path, action, counter, log, confirm_delete=None, errors=None,
+                 root=None):
     """Returns (new_path_or_None, still_exists). When `errors` is a list, the text of a
     failure is appended to it, so an unattended caller can retry instead of recording
     "done" (a failed action still returns (path, True) for the chain).
@@ -470,7 +484,7 @@ def apply_action(current_path, action, counter, log, confirm_delete=None, errors
     a_type = action["type"]
     try:
         if a_type == "move":
-            dest_folder = action["dest"]
+            dest_folder = destination_folder(current_path, action, root)
             os.makedirs(dest_folder, exist_ok=True)
             dest = _unique_path(dest_folder, os.path.basename(current_path))
             file_safety.safe_move(current_path, dest)
@@ -478,7 +492,7 @@ def apply_action(current_path, action, counter, log, confirm_delete=None, errors
             return dest, True
 
         if a_type == "copy":
-            dest_folder = action["dest"]
+            dest_folder = destination_folder(current_path, action, root)
             os.makedirs(dest_folder, exist_ok=True)
             same = _identical_copy_in(dest_folder, current_path)
             if same:
@@ -550,7 +564,8 @@ def _action_one_liner(action):
     kind = action.get("type")
     if kind in ("move", "copy"):
         verb = "Move" if kind == "move" else "Copy"
-        return f"{verb} TO {action.get('dest') or '?'}"
+        keep = " (keeping folders)" if action.get("keep_path") else ""
+        return f"{verb} TO {action.get('dest') or '?'}{keep}"
     if kind == "rename":
         return f"Rename TO {action.get('pattern', '?')}"
     if kind == "delete":
