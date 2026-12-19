@@ -411,7 +411,7 @@ class RuleEditorPopup(Popup):
                                        size_hint=(None, None), size=(dp(24), dp(24)))
             side.add_widget(self.sidecar_cb)
             side.add_widget(FileSorterScreen._left_label(
-                "Take the matching .txt file along (picture.txt)"))
+                "Take the matching .txt file along (also from a text folder)"))
             col.add_widget(side)
             self._action_row.height = dp(168)
             self._action_row.add_widget(col)
@@ -510,6 +510,7 @@ class FileSorterScreen(Screen):
         self._rules = []
         self._source_folder = ""
         self._plan = None       # last computed preview plan
+        self._scanned, self._incomplete = [], {}
         self._excluded = set()  # files unticked under "Choose files"
         self._plan_stale = True
         self._busy = False
@@ -542,30 +543,28 @@ class FileSorterScreen(Screen):
         filter_row.add_widget(Label(text="Show group:", size_hint_x=None,
                                     width=dp(90), font_size=sp(11)))
         self._group_filter_sp = Spinner(text="All groups", values=["All groups"],
-                                        font_size=sp(11), size_hint_x=0.5)
+                                        font_size=sp(11))
         self._group_filter_sp.bind(text=lambda *a: self._refresh_rules_list())
         filter_row.add_widget(self._group_filter_sp)
-        note = Label(text="(Up/Down move a rule's real evaluation position, "
-                          "even while filtered)", font_size=sp(9),
-                     color=(0.55, 0.55, 0.55, 1), halign="left")
-        note.bind(size=note.setter("text_size"))
-        filter_row.add_widget(note)
         root.add_widget(filter_row)
 
-        rules_sv = ScrollView(size_hint_y=0.42)
+        rules_sv = ScrollView(do_scroll_x=False, bar_width=dp(8),
+                              scroll_type=["bars", "content"], scroll_wheel_distance=dp(60))
         self._rules_box = BoxLayout(orientation="vertical", size_hint_y=None,
-                                    spacing=3)
+                                    spacing=6)
         self._rules_box.bind(minimum_height=self._rules_box.setter("height"))
         rules_sv.add_widget(self._rules_box)
         root.add_widget(rules_sv)
+        self._rules_sv = rules_sv
 
-        add_rule_btn = Button(text="+ Add Rule", size_hint_y=None, height=dp(38))
+        add_row = BoxLayout(size_hint_y=None, height=dp(38), spacing=4)
+        add_rule_btn = Button(text="+ Add Rule", font_size=sp(13))
         add_rule_btn.bind(on_release=lambda *a: self._open_rule_editor())
-        root.add_widget(add_rule_btn)
-        format_btn = Button(text="Rules from any AI: copy the format, paste the answer",
-                            size_hint_y=None, height=dp(36), font_size=sp(12))
+        add_row.add_widget(add_rule_btn)
+        format_btn = Button(text="Rules from any AI", font_size=sp(13))
         format_btn.bind(on_release=lambda *a: self._rules_from_ai())
-        root.add_widget(format_btn)
+        add_row.add_widget(format_btn)
+        root.add_widget(add_row)
 
         # AI: only there when switched on in Settings (see ai_ui.sync_button)
         self._ai_btn = Button(text="Describe a rule in words (AI)...",
@@ -589,21 +588,17 @@ class FileSorterScreen(Screen):
         self._recursive_cb = CheckBox(active=True, size_hint=(None, None),
                                       size=(dp(24), dp(24)))
         self._recursive_cb.bind(active=lambda *a: self._mark_stale())
-        rec_row = BoxLayout(size_hint_y=None, height=dp(30), spacing=6)
-        rec_row.add_widget(self._recursive_cb)
-        rec_row.add_widget(self._left_label("Include subfolders"))
-        root.add_widget(rec_row)
-
         # How long a file must stay unchanged before a rule touches it, so a
         # file that is still being generated / downloaded / saved is left alone.
-        settle_row = BoxLayout(size_hint_y=None, height=dp(34), spacing=6)
-        settle_row.add_widget(self._left_label(
-            "Only touch files unchanged for (seconds):"))
+        opt_row = BoxLayout(size_hint_y=None, height=dp(34), spacing=6)
+        opt_row.add_widget(self._recursive_cb)
+        opt_row.add_widget(self._left_label("Include subfolders"))
+        opt_row.add_widget(self._left_label("Skip files changed in the last (s):"))
         self._settle_in = TextInput(text=f"{SETTLE_SECONDS:g}", multiline=False,
                                     input_filter="float", font_size=sp(13),
-                                    size_hint_x=None, width=dp(64))
-        settle_row.add_widget(self._settle_in)
-        root.add_widget(settle_row)
+                                    size_hint_x=None, width=dp(56))
+        opt_row.add_widget(self._settle_in)
+        root.add_widget(opt_row)
 
         # Background watching (desktop): the Background service applies the
         # saved rules to this folder every ~20 s, even with the app closed.
@@ -618,62 +613,35 @@ class FileSorterScreen(Screen):
                 "Auto-apply in background: runs the folder and rules shown now"))
             root.add_widget(watch_row)
 
-        # actions
-        act_row = BoxLayout(size_hint_y=None, height=dp(44), spacing=6)
+        # actions: Preview opens the plan; applying happens from there
+        act_row = BoxLayout(size_hint_y=None, height=dp(48), spacing=6)
         self._preview_btn = Button(text="Preview")
         self._preview_btn.bind(on_release=self._run_preview)
+        self._pick_btn = Button(text="Show plan", disabled=True)
+        self._pick_btn.bind(on_release=lambda *a: self._choose_files())
         self._apply_btn = Button(text="Apply", disabled=True)
         self._apply_btn.bind(on_release=self._run_apply)
         self._stop_btn = Button(text="Stop", disabled=True, size_hint_x=None,
-                                width=dp(70))
+                                width=dp(64))
         self._stop_btn.bind(on_release=self._request_stop)
-        self._pick_btn = Button(text="Choose files", font_size=sp(13), disabled=True)
-        self._pick_btn.bind(on_release=lambda *a: self._choose_files())
-        act_row.add_widget(self._preview_btn)
-        act_row.add_widget(self._pick_btn)
-        act_row.add_widget(self._apply_btn)
-        act_row.add_widget(self._stop_btn)
+        for w in (self._preview_btn, self._pick_btn, self._apply_btn, self._stop_btn):
+            act_row.add_widget(w)
         root.add_widget(act_row)
 
-        self._status = Label(text="", size_hint_y=None, height=dp(20),
-                             font_size=sp(11), color=(0.6, 0.8, 1, 1))
+        self._status = Label(text="", size_hint_y=None, height=dp(34), halign="center",
+                             valign="middle", font_size=sp(11), color=(0.6, 0.8, 1, 1))
+        self._status.bind(size=self._status.setter("text_size"))
         root.add_widget(self._status)
 
-        log_sv = ScrollView(size_hint_y=0.26)
-        self._log_lbl = Label(text="", font_size=sp(10), halign="left",
-                              valign="top", size_hint_y=None, markup=False)
-        self._log_lbl.bind(texture_size=lambda *a: setattr(
-            self._log_lbl, "height", self._log_lbl.texture_size[1]))
-        self._log_lbl.bind(width=lambda *a: setattr(
-            self._log_lbl, "text_size", (self._log_lbl.width, None)))
-        log_sv.add_widget(self._log_lbl)
-        root.add_widget(log_sv)
-
-        # ruleset save/load - one "Rulesets..." button opens a popup with
-        # its own save-as-new / overwrite-existing / load-existing
-        # options, instead of an always-visible name field + two buttons
-        # taking up permanent space on the main screen.
-        rs_row = BoxLayout(size_hint_y=None, height=dp(36), spacing=4)
+        # saved rule sets inside the app, and rule files to share
         self._current_ruleset_name = ""
-        rulesets_btn = Button(text="Rulesets... (Save/Load)")
-        rulesets_btn.bind(on_release=self._show_rulesets_popup)
-        rs_row.add_widget(rulesets_btn)
-        root.add_widget(rs_row)
-
-        # export/import to an arbitrary file location - distinct from
-        # Save/Load above, which only ever read/write the app's own
-        # internal named rulesets folder. This is what makes a ruleset
-        # actually shareable or backupable outside the app.
         io_row = BoxLayout(size_hint_y=None, height=dp(36), spacing=4)
-        export_btn = Button(text="Export...", size_hint_x=None, width=dp(90))
-        export_btn.bind(on_release=self._show_export_popup)
-        import_btn = Button(text="Import...", size_hint_x=None, width=dp(90))
-        import_btn.bind(on_release=self._show_import_popup)
-        io_row.add_widget(export_btn)
-        io_row.add_widget(import_btn)
-        io_row.add_widget(Label(
-            text="(save/load a ruleset to any file, e.g. to share it)",
-            font_size=sp(10), color=(0.6, 0.6, 0.6, 1), halign="left"))
+        for text, call in (("Save / Load", self._show_rulesets_popup),
+                           ("Export file", self._show_export_popup),
+                           ("Import file", self._show_import_popup)):
+            b = Button(text=text, font_size=sp(13))
+            b.bind(on_release=call)
+            io_row.add_widget(b)
         root.add_widget(io_row)
 
         back = Button(text="< Back", size_hint_y=None, height=dp(40))
@@ -775,11 +743,12 @@ class FileSorterScreen(Screen):
         self._pick_btn.disabled = True
 
     def _choose_files(self):
-        if self._busy or self._plan_stale or not self._plan:
+        if self._busy or self._plan_stale:
             return
         from screens import file_sorter_pick
         return file_sorter_pick.open_popup(
-            self._plan, self._source_folder, self._excluded, self._on_chosen)
+            self._plan, self._source_folder, self._excluded, self._on_chosen,
+            self._scanned, self._incomplete, self._run_apply)
 
     def _on_chosen(self, excluded):
         self._excluded = excluded
@@ -830,15 +799,13 @@ class FileSorterScreen(Screen):
             self._rules_box.add_widget(self._build_rule_card(i, rule))
 
     def _build_rule_card(self, index, rule):
-        card = BoxLayout(size_hint_y=None, height=dp(46), spacing=4,
-                         padding=(4, 2))
-        n_cond = len(rule.get("conditions", []))
+        narrow = Window.width < dp(700)
+        card = BoxLayout(orientation="vertical" if narrow else "horizontal",
+                         size_hint_y=None, spacing=4, padding=(4, 2))
         group = rule.get("group", "")
-        group_tag = f"[{group}] " if group else ""
         enabled = rule.get("enabled", True)
 
-        enabled_cb = CheckBox(active=enabled, size_hint=(None, None),
-                              size=(dp(24), dp(24)))
+        enabled_cb = CheckBox(active=enabled, size_hint=(None, 1), width=dp(30))
 
         def _toggle(cb, value, idx=index):
             self._rules[idx]["enabled"] = value
@@ -846,25 +813,53 @@ class FileSorterScreen(Screen):
             self._autosave_last_used()
 
         enabled_cb.bind(active=_toggle)
-        card.add_widget(enabled_cb)
-
-        summary = f"{group_tag}{rule_title(rule)}"
-        text_color = (0.9, 0.9, 0.9, 1) if enabled else (0.5, 0.5, 0.5, 1)
-        lbl = Label(text=summary, font_size=sp(10), halign="left", color=text_color)
+        top = BoxLayout(spacing=4, size_hint_y=None, height=dp(58))
+        top.add_widget(enabled_cb)
+        name = "" if rule.get("auto_name") else rule.get("name", "")
+        head = " ".join(t for t in (f"[{group}]" if group else "", name) if t)
+        summary = rule_one_liner(rule)
+        lbl = Label(text=f"{head}\n{summary}" if head else summary, font_size=sp(11),
+                    halign="left", valign="middle", shorten=False, max_lines=4,
+                    color=(0.9, 0.9, 0.9, 1) if enabled else (0.5, 0.5, 0.5, 1))
         lbl.bind(size=lbl.setter("text_size"))
-        card.add_widget(lbl)
+        top.add_widget(lbl)
+        card.add_widget(top)
 
-        up = Button(text="Up", font_size=sp(11), size_hint_x=None, width=dp(40))
-        up.bind(on_release=lambda *a: self._move_rule(index, -1))
-        down = Button(text="Dn", font_size=sp(11), size_hint_x=None, width=dp(40))
-        down.bind(on_release=lambda *a: self._move_rule(index, 1))
-        edit = Button(text="Edit", size_hint_x=None, width=dp(50))
-        edit.bind(on_release=lambda *a: self._open_rule_editor(index))
-        rm = Button(text="Del", size_hint_x=None, width=dp(44))
-        rm.bind(on_release=lambda *a: self._delete_rule(index))
-        for w in (up, down, edit, rm):
-            card.add_widget(w)
+        buttons = BoxLayout(spacing=4, size_hint_y=None, height=dp(34))
+        if not narrow:
+            buttons.size_hint_x, buttons.width = None, dp(236)
+            buttons.pos_hint = {"center_y": 0.5}
+        for text, width, call in (
+                ("Up", 40, lambda *a: self._move_rule(index, -1)),
+                ("Down", 52, lambda *a: self._move_rule(index, 1)),
+                ("Edit", 52, lambda *a: self._open_rule_editor(index)),
+                ("Remove", 80, lambda *a: self._confirm_remove(index))):
+            b = Button(text=text, font_size=sp(12),
+                       size_hint_x=1 if narrow else None, width=dp(width))
+            b.bind(on_release=call)
+            buttons.add_widget(b)
+        card.add_widget(buttons)
+        card.height = dp(100) if narrow else dp(62)
         return card
+
+    def _confirm_remove(self, index):
+        content = BoxLayout(orientation="vertical", spacing=8, padding=10)
+        text = Label(text=f"Remove this rule?\n\n{rule_title(self._rules[index])}\n\n"
+                          "Only the rule goes. No files are touched.",
+                     font_size=sp(12), halign="center", valign="middle")
+        text.bind(size=text.setter("text_size"))
+        content.add_widget(text)
+        row = BoxLayout(size_hint_y=None, height=dp(44), spacing=8)
+        yes, no = Button(text="Remove rule"), Button(text="Keep it")
+        row.add_widget(yes)
+        row.add_widget(no)
+        content.add_widget(row)
+        popup = Popup(title="Remove rule", content=content, size_hint=(0.85, 0.55))
+        yes.bind(on_release=lambda *a: (popup.dismiss(), self._delete_rule(index)))
+        no.bind(on_release=lambda *a: popup.dismiss())
+        popup.parts = {"yes": yes, "no": no}
+        popup.open()
+        return popup
 
     def _move_rule(self, index, direction):
         j = index + direction
@@ -1191,7 +1186,6 @@ class FileSorterScreen(Screen):
         self._apply_btn.disabled = True
         self._pick_btn.disabled = True
         self._status.text = "Scanning..."
-        self._log_lbl.text = ""
         clear_meta_cache()
 
         rules_snapshot = [dict(r) for r in self._rules]
@@ -1220,23 +1214,17 @@ class FileSorterScreen(Screen):
         self._preview_btn.disabled = False
         self._plan = plan
         self._excluded = set()
-        self._pick_btn.disabled = not plan
+        self._pick_btn.disabled = not files
         self._plan_stale = False
         self._apply_btn.disabled = (len(plan) == 0)
         note = f" - {len(incomplete)} aren't ready to be touched yet" \
             if incomplete else ""
+        self._scanned, self._incomplete = files, incomplete
         self._status.text = (
             f"Scanned {len(files)} files - {len(plan)} match at least "
             f"one rule{note}.")
-        lines = []
-        for path, rules in plan[:200]:
-            names = " -> ".join(f"{r['name']}({r['action']['type']})" for r in rules)
-            flag = (f"  [!] not ready: {incomplete[path]} - Apply will wait "
-                    f"for it" if path in incomplete else "")
-            lines.append(f"{path}{flag}\n    {names}")
-        if len(plan) > 200:
-            lines.append(f"... and {len(plan) - 200} more (not shown in preview)")
-        self._log_lbl.text = "\n".join(lines) if lines else "No files matched any rule."
+        if files and self.manager is None or files and self.manager.current == self.name:
+            self._choose_files()
 
     # ── apply ────────────────────────────────────────────────────────────
     def _run_apply(self, *a):
@@ -1263,11 +1251,13 @@ class FileSorterScreen(Screen):
         def worker():
             counter = 1
             total = len(plan_snapshot)
+            tally = {"done": 0, "skipped": 0, "failed": 0}
             for i, (path, rules) in enumerate(plan_snapshot, start=1):
                 if self._stop_requested:
                     log("Stopped by user.")
                     break
                 log(f"{path}")
+                first_line = len(self._log_lines)
                 current = path
                 exists = True
                 for rule in rules:
@@ -1311,7 +1301,7 @@ class FileSorterScreen(Screen):
                         continue
 
                     if rule["action"].get("sidecars"):
-                        for side, _tail in sidecars(current):
+                        for side, _name, _tail in sidecars(current):
                             wait_for_stable_file(
                                 side, log=log, stop_check=lambda: self._stop_requested,
                                 settle=settle, max_wait=APPLY_MAX_WAIT)
@@ -1324,7 +1314,11 @@ class FileSorterScreen(Screen):
                         confirm_delete=self._confirm_delete_blocking,
                         root=keep_root(rule, current, source))
                 counter += 1
-            Clock.schedule_once(lambda dt: self._on_apply_done())
+                said = " ".join(self._log_lines[first_line:])
+                tally["failed" if "ERROR" in said else
+                      "skipped" if "skipped" in said else "done"] += 1
+            tally["not reached"] = total - sum(tally.values())
+            Clock.schedule_once(lambda dt: self._on_apply_done(tally))
 
         threading.Thread(target=worker, daemon=True).start()
 
@@ -1374,14 +1368,17 @@ class FileSorterScreen(Screen):
         self._stop_btn.disabled = True
         self._status.text = "Stopping... (finishing current file)"
 
-    def _on_apply_done(self):
+    def _on_apply_done(self, tally):
         self._busy = False
         self._preview_btn.disabled = False
         self._stop_btn.disabled = True
         self._plan_stale = True
         self._apply_btn.disabled = True
-        self._status.text = "Done. Re-run Preview before applying again."
-        self._log_lbl.text = "\n".join(self._log_lines)
+        self._pick_btn.disabled = True
+        self._status.text = ", ".join(f"{n} {what}" for what, n in tally.items()
+                                      if n or what == "done") + ". Preview again to go on."
+        from screens import file_sorter_pick
+        self._results = file_sorter_pick.open_log(self._status.text, self._log_lines)
 
     # ── nav ──────────────────────────────────────────────────────────────
     def _go_back(self, *a):

@@ -423,16 +423,31 @@ def evaluate_rule(rule, info):
     return all(results) if logic == "AND" else any(results)
 
 
+# folders next to a picture that hold its text ("text output files", "captions", ...)
+_TEXT_FOLDER_WORDS = ("text", "txt", "caption", "prompt")
+
+
 def sidecars(path):
-    """The .txt files that belong to `path` (picture.txt or picture.png.txt next to
-    picture.png), as (sidecar path, what its name adds: the part after the stem)."""
+    """The .txt files that belong to `path`: picture.txt or picture.png.txt next to
+    picture.png, or picture.txt in a text folder next to it. Each is (sidecar path,
+    that folder's name or "", what its name adds after the stem)."""
     stem, ext = os.path.splitext(path)
     if ext.lower() == ".txt":
         return []
+    folder, base = os.path.split(stem)
+    try:
+        subs = [""] + sorted(
+            d for d in os.listdir(folder or ".")
+            if any(w in d.lower() for w in _TEXT_FOLDER_WORDS)
+            and os.path.isdir(os.path.join(folder, d)))
+    except OSError:
+        subs = [""]
     found = []
-    for tail in (".txt", ".TXT", ext + ".txt"):
-        if os.path.isfile(stem + tail) and not any(os.path.samefile(stem + tail, p) for p, _ in found):
-            found.append((stem + tail, tail))
+    for name in subs:
+        for tail in (".txt", ".TXT", ext + ".txt"):
+            side = os.path.join(folder, name, base + tail)
+            if os.path.isfile(side) and not any(os.path.samefile(side, f[0]) for f in found):
+                found.append((side, name, tail))
     return found
 
 
@@ -459,8 +474,8 @@ def build_plan(files, rules, root=None):
         if matched:
             plan.append((path, matched))
     # a .txt that travels with its picture is not handled a second time on its own
-    taken = {os.path.abspath(side) for path, matched in plan if wants_sidecars(matched)
-             for side, _ in sidecars(path)}
+    taken = {os.path.abspath(f[0]) for path, matched in plan if wants_sidecars(matched)
+             for f in sidecars(path)}
     return [(p, m) for p, m in plan if os.path.abspath(p) not in taken]
 
 
@@ -498,11 +513,12 @@ def _unique_path(folder, filename):
     return candidate
 
 
-def _free_name(folder, filename, tails):
+def _free_name(folder, filename, found):
     """Like _unique_path, but also free for the sidecar names that go with it."""
     base, ext = os.path.splitext(filename)
     stem, n = base, 1
-    while any(os.path.exists(os.path.join(folder, stem + t)) for t in [ext] + tails):
+    wanted = [("", ext)] + [(name, tail) for _, name, tail in found]
+    while any(os.path.exists(os.path.join(folder, name, stem + tail)) for name, tail in wanted):
         stem = f"{base} ({n})"
         n += 1
     return os.path.join(folder, stem + ext)
@@ -510,10 +526,11 @@ def _free_name(folder, filename, tails):
 
 def _transfer_sidecars(found, dest, copy, log, errors):
     """Move or copy the sidecars so they are named after `dest`."""
-    stem = os.path.splitext(dest)[0]
-    for side, tail in found:
-        target = stem + tail
+    folder, base = os.path.split(os.path.splitext(dest)[0])
+    for side, name, tail in found:
+        target = os.path.join(folder, name, base + tail)
         try:
+            os.makedirs(os.path.dirname(target), exist_ok=True)
             if os.path.exists(target):
                 import filecmp
                 if copy and filecmp.cmp(side, target, shallow=False):
@@ -605,7 +622,7 @@ def apply_action(current_path, action, counter, log, confirm_delete=None, errors
             dest_folder = destination_folder(current_path, action, root)
             os.makedirs(dest_folder, exist_ok=True)
             found = sidecars(current_path) if action.get("sidecars") else []
-            dest = _free_name(dest_folder, os.path.basename(current_path), [t for _, t in found])
+            dest = _free_name(dest_folder, os.path.basename(current_path), found)
             file_safety.safe_move(current_path, dest)
             log(f"  moved -> {dest}")
             _transfer_sidecars(found, dest, False, log, errors)
@@ -620,7 +637,7 @@ def apply_action(current_path, action, counter, log, confirm_delete=None, errors
                 log(f"  already copied -> {same}")
                 _transfer_sidecars(found, same, True, log, errors)
                 return current_path, True
-            dest = _free_name(dest_folder, os.path.basename(current_path), [t for _, t in found])
+            dest = _free_name(dest_folder, os.path.basename(current_path), found)
             file_safety.safe_copy(current_path, dest)
             log(f"  copied -> {dest}")
             _transfer_sidecars(found, dest, True, log, errors)

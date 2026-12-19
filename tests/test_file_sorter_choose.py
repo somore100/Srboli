@@ -73,6 +73,8 @@ assert "Characters/Jess/v2/y.png.txt" in files(gal)
 # the screen: preview, untick a folder, apply
 shutil.rmtree(src); shutil.rmtree(gal)
 fill()
+from kivy.config import Config
+Config.set("graphics", "width", "420"); Config.set("graphics", "height", "420")
 from kivy.base import EventLoop
 EventLoop.ensure_window()
 from kivy.core.window import Window
@@ -100,14 +102,52 @@ sc._run_preview()
 wait(lambda: not sc._busy)
 assert len(sc._plan) == 4 and not sc._pick_btn.disabled
 pop = sc._choose_files()
-assert "4 of 4" in pop.parts["count"].text
-pop.parts["toggle"](("Jess",)); pop.parts["toggle"](("Jess", "v2"))
+assert "4 of 4" in pop.parts["count"].text and pop.parts["apply"].text == "Apply to 4"
+
+# the wheel scrolls the same way as everywhere in Kivy ("scrollup" = wheel down)
+from kivy.input.motionevent import MotionEvent
+class Wheel(MotionEvent):
+    def depack(self, args):
+        self.is_touch, self.profile = True, ["pos", "button"]
+        self.sx, self.sy = args
+        super().depack(args)
+for k in (("Jess",), ("Jess", "v2"), ("duo",), ("duo", "A+B"), ("duo", "A+B", "v1")):
+    pop.parts["toggle"](k)
+for _ in range(20):
+    Clock.tick(); time.sleep(0.02)
+sv = pop.parts["scroll"]
+assert pop.parts["box"].height > sv.height and sv.scroll_y == 1, (pop.parts["box"].height, sv.height)
+x, y = sv.to_window(*sv.center, False)
+wheel = Wheel("test", 1, [x / Window.width, y / Window.height])
+wheel.scale_for_screen(Window.width, Window.height)
+wheel.pos = sv.center
+wheel.button = "scrollup"
+sv.on_touch_down(wheel)
+for _ in range(10):
+    Clock.tick(); time.sleep(0.02)
+assert sv.scroll_y < 1, ("wheel down must move the list down", sv.scroll_y)
 pop.parts["set"]([os.path.join(src, "Jess", "v2", n) for n in ("y.png", "z.png")], False)
 assert "2 of 4" in pop.parts["count"].text
 pop.parts["done"].dispatch("on_release")
 assert "2 of 4" in sc._status.text and not sc._apply_btn.disabled
 sc._run_apply()
 wait(lambda: not sc._busy)
+assert sc._status.text.startswith("2 done."), sc._status.text
+assert sc._results.parts["box"].children
+sc._results.dismiss()
 assert files(src) == ["Jess/v2/y.png", "Jess/v2/y.png.txt", "Jess/v2/z.png"], files(src)
 assert files(gal) == ["Characters/Jess/notes.txt", "Duos/A+B/v1/x.png", "Duos/A+B/v1/x.txt"], files(gal)
 print("file sorter choose OK")
+
+# a .txt kept in a text folder beside the pictures travels too, into the same folder
+base = tempfile.mkdtemp()
+src2, dst2 = os.path.join(base, "in"), os.path.join(base, "out")
+os.makedirs(os.path.join(src2, "gen 01", "text output files"))
+pic, note = os.path.join(src2, "gen 01", "p.png"), os.path.join(src2, "gen 01", "text output files", "p.txt")
+open(pic, "w").write("p"); open(note, "w").write("t")
+move = {"type": "move", "dest": dst2, "keep_path": True, "sidecars": True}
+r = {"name": "n", "conditions": [{"field": "name", "op": "contains", "value": "p"}], "action": move}
+assert [p for p, _ in fs.build_plan([pic, note], [r], src2)] == [pic]
+fs.apply_action(pic, move, 1, lambda m: None, root=src2)
+assert files(dst2) == ["gen 01/p.png", "gen 01/text output files/p.txt"], files(dst2)
+print("file sorter text folders OK")

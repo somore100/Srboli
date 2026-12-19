@@ -68,5 +68,5 @@ def walk(w):
 walk(scr)
 order = lambda s: next(i for i, t in enumerate(texts) if s in t)
 assert order("Rules (evaluated") < order("+ Add Rule") < order("Pick Source") \
-    < order("Preview") < order("Rulesets...") < order("Export...") < order("< Back")
+    < order("Preview") < order("Save / Load") < order("Export file") < order("< Back")
 print("file sorter editor passed")
