@@ -5,7 +5,7 @@ package.name = srboli
 package.domain = org.somore100
 
 source.dir = .
-source.include_exts = py,png,jpg,jpeg,json,ttf,txt
+source.include_exts = py,png,jpg,jpeg,json,ttf,txt,wav
 
 # srboli_data/ is the developer's own runtime data (settings, rules, reminders,
 # autosaves, caches, daemon authkey). It must never ship inside the APK: it
@@ -14,7 +14,7 @@ source.include_exts = py,png,jpg,jpeg,json,ttf,txt
 source.exclude_dirs = tests,docs,.git,.github,__pycache__,srboli_data,.venv,venv,build,dist,bin,.buildozer
 source.exclude_patterns = *.pyc,*.spec,.srboli_config.json,*.log,*.zip,*.7z,*.keystore,*.apk,*.egg-info,build.txt,license.txt,README.md,SrboliLight.spec,requirements-desktop.txt,requirements.txt
 
-version = 5.80
+version = 5.81
 
 # Core dependencies. Don't pin python3's own version here — p4a.branch
 # below is what actually controls which CPython gets built.
@@ -45,6 +45,10 @@ android.manifest.intent_filters = intent_filters.xml
 # lets Speech find the phone's text-to-speech engine (Android 11+)
 android.extra_manifest_xml = extra_manifest.xml
 android.add_src = java
+
+# Picture to Text: Google's on-device text recogniser, model included (works offline)
+android.gradle_dependencies = com.google.mlkit:text-recognition:16.0.1
+android.enable_androidx = True
 
 android.api = 34
 android.minapi = 24

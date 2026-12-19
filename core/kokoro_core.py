@@ -3,7 +3,8 @@
 # Srboli bundles none of it. On request it downloads the official sherpa-onnx
 # program and the Kokoro model from that project's releases, and runs the
 # program like any other system tool. (The program contains GPL code from
-# espeak-ng, which is why it is never built into Srboli itself.)
+# espeak-ng, which is why it is never built into Srboli itself.) On Android the
+# project's libraries are downloaded instead: core/kokoro_android.py.
 import os
 import platform
 import shutil
@@ -31,6 +32,9 @@ for _machine in ("arm64", "x86_64"):
     PROGRAMS[("Darwin", _machine)] = (
         f"sherpa-onnx-{_VERSION}-osx-universal2-shared",
         "2249f97f10df7d828af1b0d10e3d1eeaa2198b60b9a999a7ed853c150181ccfd")
+# one archive with the libraries for every phone chip; only this phone's are kept
+ANDROID_LIBS = (f"sherpa-onnx-{_VERSION}-android",
+                "2ff63469a71cb6009aa2e3ed5f4a670f8abdcbe4bb9ffd23776afc792a6b4f44")
 MODEL = ("kokoro-int8-en-v0_19",
          "c9f0dd393615805b0bab050c340834d5e684e732aec91c0e860cd30e982c08bd")
 DOWNLOAD_MB = 130
@@ -41,9 +45,9 @@ VOICES = ["US female", "Bella (US)", "Nicole (US)", "Sarah (US)", "Sky (US)",
 
 
 def program_for(system=None, machine=None):
-    """The download for this computer, or None (phones and unusual chips)."""
+    """The download for this computer or phone, or None (unusual chips)."""
     if "ANDROID_ARGUMENT" in os.environ:
-        return None
+        return ANDROID_LIBS
     return PROGRAMS.get((system or platform.system(), machine or platform.machine()))
 
 
@@ -51,10 +55,17 @@ def _root(data_dir):
     return os.path.join(data_dir, "speech", "kokoro")
 
 
+def on_android():
+    return "ANDROID_ARGUMENT" in os.environ
+
+
 def program_path(data_dir):
     entry = program_for()
     if not entry:
         return None
+    if on_android():
+        from core import kokoro_android
+        return os.path.join(kokoro_android.library_dir(), kokoro_android.LIBRARIES[-1])
     exe = "sherpa-onnx-offline-tts" + (".exe" if os.name == "nt" else "")
     return os.path.join(_root(data_dir), entry[0], "bin", exe)
 
@@ -86,6 +97,36 @@ def unpack(archive, folder):
         tar.extractall(folder)
 
 
+def unpack_libraries(archive, folder, abi, names):
+    """Only jniLibs/<abi>/<name> from the Android archive, into `folder`."""
+    os.makedirs(folder, exist_ok=True)
+    wanted = {f"jniLibs/{abi}/{n}": n for n in names}
+    found = set()
+    with tarfile.open(archive, "r:bz2") as tar:
+        for m in tar:
+            name = wanted.get(m.name[2:] if m.name.startswith("./") else m.name)
+            if name and m.isfile():
+                with tar.extractfile(m) as src, open(os.path.join(folder, name + ".part"), "wb") as out:
+                    shutil.copyfileobj(src, out)
+                os.replace(os.path.join(folder, name + ".part"), os.path.join(folder, name))
+                found.add(name)
+    if found != set(names):
+        raise FetchError("The download does not have the voice for this phone's chip.")
+
+
+def _install_libraries(root, progress, cancelled):
+    from core import kokoro_android
+    folder = kokoro_android.library_dir()
+    if all(os.path.isfile(os.path.join(folder, n)) for n in kokoro_android.LIBRARIES):
+        return
+    name, sha256 = ANDROID_LIBS
+    with tempfile.TemporaryDirectory(dir=root) as tmp:
+        archive = os.path.join(tmp, name + ".tar.bz2")
+        fetch(f"{_BASE}{_VERSION}/{name}.tar.bz2", archive, sha256,
+              progress and (lambda d, t: progress("voice program", d, t)), cancelled)
+        unpack_libraries(archive, folder, kokoro_android.abi(), kokoro_android.LIBRARIES)
+
+
 def install(data_dir, progress=None, cancelled=lambda: False):
     """progress(what, done_bytes, total_bytes)"""
     entry = program_for()
@@ -96,6 +137,9 @@ def install(data_dir, progress=None, cancelled=lambda: False):
     jobs = [("voice program", entry, f"{_BASE}{_VERSION}/"),
             ("voice model", MODEL, f"{_BASE}tts-models/")]
     try:
+        if on_android():
+            _install_libraries(root, progress, cancelled)
+            jobs = jobs[1:]
         for what, (name, sha256), base in jobs:
             final = os.path.join(root, name)
             if os.path.isfile(os.path.join(final, ".complete")):
@@ -213,9 +257,12 @@ class KokoroEngine:
         if upcoming and not cancelled():
             self._ahead = self._start(*upcoming)
         if path:
-            self._run(self._play(path), cancelled)
+            self.playback(path, cancelled)
             if os.path.exists(path):
                 os.remove(path)
+
+    def playback(self, path, cancelled):
+        self._run(self._play(path), cancelled)
 
     def stop(self):
         with self._lock:

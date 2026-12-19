@@ -36,4 +36,7 @@ def factory(data_dir, name):
     if name == SYSTEM:
         return speech_core.default_engine
     number = KOKORO.index(name)
+    if kokoro.on_android():
+        from core import kokoro_android
+        return lambda: kokoro_android.AndroidKokoroEngine(data_dir, number)
     return lambda: kokoro.KokoroEngine(data_dir, number)

@@ -73,7 +73,7 @@ class SpeechScreen(ToolScreen):
         self._show_speed()
 
         self.voice = None
-        if kokoro.program_for():        # desktop only
+        if kokoro.program_for():
             self.voice = Spinner(text=SYSTEM_VOICE, values=[SYSTEM_VOICE] + KOKORO,
                                  size_hint_y=None, height=dp(40), font_size=sp(13))
             self._use_voice(self._saved_voice())
@@ -159,7 +159,10 @@ class SpeechScreen(ToolScreen):
 
     def _use_voice(self, name):
         self.voice.text = name
-        self.speaker.set_engine(voice_prefs.factory(get_data_dir(), name))
+        factory = voice_prefs.factory(get_data_dir(), name)
+        if name == SYSTEM_VOICE and self.android:
+            factory = lambda: self.android      # the one the phone-voice box sets
+        self.speaker.set_engine(factory)
 
     def _voice_picked(self, name):
         if name != SYSTEM_VOICE and not kokoro.installed(get_data_dir()):
@@ -172,7 +175,8 @@ class SpeechScreen(ToolScreen):
     def ask_voice_download(self, name):
         self._ask("Download the Kokoro voices?",
                   f"A more natural English voice that works offline: about "
-                  f"{kokoro.DOWNLOAD_MB} MB from the sherpa-onnx project on GitHub. "
+                  f"{150 if kokoro.on_android() else kokoro.DOWNLOAD_MB} MB from the sherpa-onnx "
+                  f"project on GitHub. "
                   f"It needs a few seconds before it starts speaking.",
                   lambda: self.download_voice(name),
                   extra=("Hear sample", lambda: self.play_sample(name)))
@@ -180,6 +184,21 @@ class SpeechScreen(ToolScreen):
     def play_sample(self, name):
         self.stop_sample()
         try:
+            if kokoro.on_android():
+                from core import kokoro_android
+                player = self._sample_player = kokoro_android.AndroidPlayer()
+                path = voice_prefs.sample_path(name)
+
+                def work():
+                    from jnius import detach
+                    try:
+                        player.play(path)
+                    except Exception as e:
+                        print(f"Srboli speech: sample: {e}")
+                    finally:
+                        detach()
+                threading.Thread(target=work, daemon=True).start()
+                return
             self._sample = subprocess.Popen(
                 kokoro.play_command(voice_prefs.sample_path(name)),
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -187,6 +206,8 @@ class SpeechScreen(ToolScreen):
             self.say(f"Couldn't play the sample: {e}")
 
     def stop_sample(self):
+        if getattr(self, "_sample_player", None):
+            self._sample_player.stop()
         if self._sample and self._sample.poll() is None:
             self._sample.kill()
         self._sample = None

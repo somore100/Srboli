@@ -529,6 +529,12 @@ def chess(ctx):
     assert board.status() is not None or board.legal_moves()
 
 
+@check("picture_text")
+def picture_text(ctx):
+    from core import ocr_core
+    _eq(ocr_core.tidy("Hello  \n\n\n\nworld\n\f"), "Hello\n\nworld", "tidied text")
+
+
 @check("unhelpful_calc")
 def unhelpful_calc(ctx):
     from screens import unhelpful_calc_screen as u
