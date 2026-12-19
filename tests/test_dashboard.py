@@ -241,3 +241,17 @@ assert runs[0] == 0, f"dashboard never settles: {runs[0]} layouts in 10 idle fra
 Window.remove_widget(d7)
 EvenRows.do_layout = _orig
 print("layout settles OK")
+
+# a newcomer gets "Start here"; Explore, or having used a tool, shows everything
+from screens.settings_screen import update_dashboard_state, load_settings
+from screens.dashboard_screen import STARTERS
+update_dashboard_state(recent=[], pinned=[], onboarded=False)
+w = Dashboard(name="w", welcome=True); w.manager = MagicMock()
+shown = tool_labels(w)
+assert len(shown) == len(STARTERS), shown
+w.explore()
+assert load_settings()["onboarded"] and len(tool_labels(w)) >= 50, tool_labels(w)
+update_dashboard_state(onboarded=False, recent=["chess"])
+w2 = Dashboard(name="w2", welcome=True)
+assert len(tool_labels(w2)) >= 50
+print("start here OK")

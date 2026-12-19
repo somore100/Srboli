@@ -7,7 +7,7 @@ macOS and Android. Built with Python and Kivy.
 
 <img width="1920" height="1008" alt="Screenshot From 2026-11-23 15-24-34" src="https://github.com/user-attachments/assets/dcc789af-2a73-4c54-bddf-74f7aef60e0a" />
 
-[Download](#download) · [Tools](#tools) · [Run from source](#run-from-source) · [Docs](#more-documentation)
+[Download](#download) · [Tools](#tools) · [Status and roadmap](#status-and-roadmap) · [Run from source](#run-from-source) · [Docs](#more-documentation)
 
 ## Download
 
@@ -107,6 +107,37 @@ Good to know:
   hide tools.
 - **Something broken?** Settings, "Run tests", checks the tools on your device.
 - **AI is optional** and off until you turn it on in Settings.
+
+## Status and roadmap
+
+Latest release: **5.80**. Work on **5.81** is in progress.
+
+**Done in 5.81 (built, still being tried on real devices)**
+
+- [x] Picture to Text: photo or picture in, text out
+- [x] Natural Kokoro voices on phones
+- [x] Combine: text files into one, pictures and video frames into one picture
+- [x] Untangle: net puzzles, "Watch it solve", yellow points for an even circle
+- [x] Drawing: straight lines, pages, PDF of all pages
+- [x] "Start here" for first-time users
+- [x] Speech: more room between controls
+
+**Next**
+
+- [ ] Arrange your own home screen (move, hide, rename, resize)
+- [ ] Transcribe: audio or video to text
+- [ ] Photograph a sum in Math and Learn
+- [ ] "Liquid glass" theme
+- [ ] Home-screen shortcut to a single tool on phones
+
+**Later / ideas**
+
+- [ ] SrboliAI on phones
+- [ ] Add-on screens for command-line tools (computer only)
+- [ ] A "run this server room" game
+- [ ] Teleprompter and batch copier, a companion app for the tap macro
+
+The notes behind these are in [docs/IDEAS.md](docs/IDEAS.md).
 
 ## Run from source
 

@@ -116,9 +116,15 @@ class ToolButton(Button):
         return super().on_touch_up(touch)
 
 
+# what "Start here" offers a newcomer, before the full list
+STARTERS = ("text_editor", "explorer", "basic_tools", "image_tools", "converter", "drawing")
+
+
 class Dashboard(Screen):
-    def __init__(self, open_route, version="?", **kw):
+    def __init__(self, open_route, version="?", welcome=False, **kw):
+        """welcome: show "Start here" to someone who has not opened anything yet."""
         super().__init__(**kw)
+        self._welcome = welcome
         self._open_route = open_route
         self._version = version
         self._show_desc = load_settings().get("tile_descriptions", True)
@@ -295,12 +301,14 @@ class Dashboard(Screen):
         pinned = dash.visible_recent(cfg["pinned"], menu, shown=dash.PINNED_KEPT)
         recent = [] if not cfg.get("show_recent", True) else dash.visible_recent(
             cfg["recent"], menu, shown=dash.recent_shown(width, dp(1)))
-        sig = (tuple(menu), query, tuple(recent), tuple(pinned),
+        new_here = (self._welcome and not cfg["onboarded"] and not cfg["recent"]
+                    and not cfg["pinned"])
+        sig = (new_here, tuple(menu), query, tuple(recent), tuple(pinned),
                tuple(cfg["collapsed"]), cols, tuple(sorted(cfg["group_overrides"].items())))
         if sig == getattr(self, "_list_sig", None) and not force:
             return                      # nothing changed: no flash on Back
         old = getattr(self, "_list_sig", None)
-        if old is None or old[1] != query:
+        if old is None or old[2] != query:
             Clock.schedule_once(lambda dt: self._scroll_top())
         self._list_sig = sig
         grid = self._grid
@@ -323,6 +331,9 @@ class Dashboard(Screen):
             return
         self._hits = []
 
+        if new_here:
+            self._start_here(grid, menu, cols)
+            return
         if pinned:
             grid.add_widget(self._section_title("Pinned"))
             grid.add_widget(self._tiles(pinned, cols, pinned=pin_set, slot="pinned"))
@@ -341,6 +352,26 @@ class Dashboard(Screen):
             grid.add_widget(head)
             if not folded:
                 grid.add_widget(self._tiles(members, cols, pinned=pin_set))
+
+    def _start_here(self, grid, menu, cols):
+        """A few everyday tools instead of the whole list."""
+        first = [(r, l) for r, l in menu if r in STARTERS] or menu[:6]
+        first.sort(key=lambda t: STARTERS.index(t[0]) if t[0] in STARTERS else 99)
+        grid.add_widget(self._section_title("Start here"))
+        hint = Label(text="What do you want to do? Type it in the box above, or pick one.",
+                     size_hint_y=None, height=dp(40), font_size=sp(13), color=theme.MUTED,
+                     halign="center", valign="middle")
+        hint.bind(size=lambda w, v: setattr(w, "text_size", v))
+        grid.add_widget(hint)
+        grid.add_widget(self._tiles(first, min(cols, 3), slot="start"))
+        explore = Button(text=f"Explore all {len(menu)} tools", size_hint_y=None, height=dp(52),
+                         font_size=sp(16), background_color=theme.ACCENT)
+        explore.bind(on_release=lambda *a: self.explore())
+        grid.add_widget(explore)
+
+    def explore(self):
+        update_dashboard_state(onboarded=True)
+        self._fill_list()
 
     def _open_first_hit(self, *a):
         if getattr(self, "_hits", None):

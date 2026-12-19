@@ -446,7 +446,7 @@ class SrboliApp(App):
             _trans = NoTransition()
         sm = GuardedScreenManager(transition=_trans)
         sm.add_widget(Dashboard(open_route=self._open_route,
-                                version=_APP_VERSION, name="dashboard"))
+                                version=_APP_VERSION, welcome=True, name="dashboard"))
         sm.add_widget(try_import(SETTINGS_ROUTE[1], SETTINGS_ROUTE[2])(
             name=SETTINGS_ROUTE[0]))
         sm.add_widget(try_import("screens.manage_tools_screen",

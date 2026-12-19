@@ -40,6 +40,14 @@ def _row(*buttons):
     return row
 
 
+def _heading(text):
+    """A small title that separates one group of controls from the next."""
+    label = Label(text=f"[b]{text}[/b]", markup=True, font_size=sp(12), color=theme.ACCENT,
+                  size_hint_y=None, height=dp(24), halign="left", valign="bottom")
+    label.bind(size=lambda w, v: setattr(w, "text_size", v))
+    return label
+
+
 class SpeechScreen(ToolScreen):
     title = "Speech"
 
@@ -57,10 +65,15 @@ class SpeechScreen(ToolScreen):
         self._sample = None         # a voice sample being played
         self.discarded = set()      # runs whose late words are not wanted
         self.job = None             # downloading or transcribing: an Event to cancel
+        self.body.spacing = theme.PAD["m"]       # this screen holds a lot: let it breathe
         self.input = TextInput(hint_text="Type or paste text to hear it, or press "
                                          "Dictate and speak",
                                font_size=sp(14))
         self.body.add_widget(self.input)
+        self.body.add_widget(_row(("Open file", self.open_file), ("Paste", self.paste),
+                                  ("Copy", self.copy), ("Clear", self.clear)))
+
+        self.body.add_widget(_heading("Read aloud"))
 
         speed = BoxLayout(size_hint_y=None, height=dp(40), spacing=theme.PAD["s"])
         self.speed_label = Label(size_hint_x=None, width=dp(90), font_size=sp(13))
@@ -87,6 +100,8 @@ class SpeechScreen(ToolScreen):
             threading.Thread(target=self._load_phone_voices, daemon=True).start()
 
         self.body.add_widget(_row(("Read aloud", self.play), ("Stop", self.stop)))
+
+        self.body.add_widget(_heading("Speech to text"))
         rec = _row(("Dictate", self.dictate),
                    ("Transcribe a recording", self.open_audio))
         self.dictate_btn = rec.children[1]
@@ -96,8 +111,7 @@ class SpeechScreen(ToolScreen):
         self.punct_btn = punct.children[0]
         self._show_punct()
         self.body.add_widget(punct)
-        self.body.add_widget(_row(("Open file", self.open_file), ("Paste", self.paste),
-                                  ("Copy", self.copy), ("Clear", self.clear)))
+        self.body.add_widget(_heading("Save"))
         self.body.add_widget(_row(("Save the text", self.save),
                                   ("Save as a sound file", self.save_audio)))
         self.status = Label(text="", size_hint_y=None, height=dp(48),

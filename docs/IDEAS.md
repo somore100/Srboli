@@ -219,3 +219,27 @@ A possible shape, to be agreed before building (our own names, art and levels):
 - Traffic flows once a link is right; wrong or missing links show red. Earn from traffic.
 - Faults happen (a cable breaks, a port dies) and have to be fixed.
 - Spend earnings on longer cable, more racks, then automation that patches simple jobs itself.
+
+---
+
+## Noted for later: ideas from 19 Dec 2026 (not started)
+
+**A "liquid glass" theme.** A theme with see-through, softly lit panels and buttons, beside
+the existing ones in Settings. Real blur behind panels needs shaders: try the look on one
+screen first and check it on a phone.
+
+**Add-on screens for command-line tools (computer only).** Srboli draws a screen for a tool
+that has only commands (examples given: sleepytoken, graphify; they are examples, not a
+request to include them). A small description file lists commands and options; Srboli can
+draft it from `--help` and the user fixes it; favourites get hand-made screens. It runs
+someone else's code: install only on a yes, keep the chosen version, show the exact command
+before running it.
+
+**Arrange your own layout.** An edit mode to move, hide, rename and resize tools on the home
+screen, later the buttons inside a tool.
+
+**More breathing room** on crowded screens (Speech done first).
+
+**A home-screen shortcut to a single tool** on phones (computers already have
+`srboli --open <tool>`).
+
