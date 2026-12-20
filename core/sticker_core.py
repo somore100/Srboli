@@ -198,15 +198,16 @@ def save(frames, times, out_dir, name, kind="gif"):
         raise StickerError("This copy of Srboli cannot write WebP stickers. Choose GIF.")
     os.makedirs(out_dir, exist_ok=True)
     path = _free(os.path.join(out_dir, name + (".gif" if kind == "gif" else ".webp")))
+    timing = times if len(frames) > 1 else times[0]     # one frame takes one number, not a list
     if kind == "gif":
         ready = [_gif_frame(f) for f in frames]
-        ready[0].save(path, save_all=len(ready) > 1, append_images=ready[1:], duration=times,
+        ready[0].save(path, save_all=len(ready) > 1, append_images=ready[1:], duration=timing,
                       loop=0, disposal=2, transparency=255, optimize=False)
     else:
         square = [_square(f) for f in frames]
         for quality in (80, 60, 40, 20):        # until it is under the chat apps' limit
             square[0].save(path, "WEBP", save_all=len(square) > 1, append_images=square[1:],
-                           duration=times, loop=0, quality=quality)
+                           duration=timing, loop=0, quality=quality)
             if os.path.getsize(path) <= STICKER_BYTES:
                 break
     size = os.path.getsize(path)

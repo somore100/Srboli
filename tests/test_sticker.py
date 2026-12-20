@@ -46,6 +46,15 @@ with Image.open(out) as im:
     assert im.size == (512, 512) and im.n_frames == 3, (im.size, about)
     assert alpha(im.convert("RGBA"), (2, 2)) == 0
 
+# one still picture, both ways
+one = os.path.join(r, "one.png")
+picture((0, 200, 40)).save(one)
+got, times = s.load_frames(one)
+for kind, ext in (("gif", ".gif"), ("sticker", ".webp")):
+    out, _ = s.save(s.cut_out(got, "green"), times, os.path.join(r, "out"), "one", kind)
+    with Image.open(out) as im:
+        assert out.endswith(ext) and alpha(im.convert("RGBA"), (2, 2)) == 0
+
 # a video, cut to the asked length
 if shutil.which("ffmpeg"):
     video = os.path.join(r, "v.mp4")
