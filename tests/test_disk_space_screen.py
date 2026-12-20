@@ -45,6 +45,13 @@ assert "Biggest files:" in Clipboard.paste()
 s.start(r); assert pump(lambda: not s._busy) and s.result is not None
 print("disk space screen: all ok")
 
+# real bars, not characters, in the tree
+assert not any("#" in t for t in texts())
+assert any(getattr(b, "meter", 0) > 0 for b in s.list_box.children)
+# what couldn't be read can be listed
+s.result.errors, s.result.unread = 2, ["/x/locked", "/x/other"]
+pop = s.show_unread(); assert pop is not None; pop.dismiss(animation=False)
+
 # bars, columns and the map show the same folder; a tap goes in, Up comes back
 from core import disk_usage_core as core
 from screens import disk_views

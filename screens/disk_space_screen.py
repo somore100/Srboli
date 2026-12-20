@@ -8,6 +8,8 @@ import threading
 
 from kivy.clock import Clock
 from kivy.core.clipboard import Clipboard
+from kivy.core.text import Label as CoreLabel
+from kivy.graphics import Color, RoundedRectangle
 from kivy.metrics import dp, sp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
@@ -121,6 +123,7 @@ class DiskSpaceScreen(ToolScreen):
                             font_size=sp(11), color=theme.MUTED, size_hint_y=None,
                             height=dp(34), halign="left", valign="middle")
         self.status.bind(size=lambda w, v: setattr(w, "text_size", v))
+        self.status.bind(on_touch_down=self._tap_status)
         root.add_widget(self.status)
 
         r = _row(40)
@@ -215,9 +218,42 @@ class DiskSpaceScreen(ToolScreen):
         elif r.stopped == "limit":
             notes.append("Too many files; the numbers are partial.")
         if r.errors:
-            notes.append(f"{r.errors} item(s) couldn't be read.")
+            notes.append(f"{r.errors} item(s) couldn't be read. Tap here to see which.")
         self.status.text = " ".join(notes) or "Done. Tap a folder to look inside."
         self.show_tab(self.tab)
+
+    def _tap_status(self, label, touch):
+        if "Tap here to see which" in label.text and label.collide_point(*touch.pos):
+            self.show_unread()
+            return True
+        return False
+
+    def show_unread(self):
+        r = self.result
+        if not r or not r.unread:
+            return None
+        more = r.errors - len(r.unread)
+        text = ("Usually these belong to the system or to another program, and your "
+                "user is not allowed to look inside. Their size is not counted.\n\n"
+                + "\n".join(r.unread) + (f"\n...and {more} more" if more else ""))
+        lab = Label(text=text, font_size=sp(12), size_hint_y=None, halign="left", valign="top")
+        lab.bind(width=lambda w, v: setattr(w, "text_size", (v, None)),
+                 texture_size=lambda w, v: setattr(w, "height", v[1] + dp(10)))
+        sv = ScrollView()
+        sv.add_widget(lab)
+        box = BoxLayout(orientation="vertical", spacing=dp(6))
+        box.add_widget(sv)
+        r2 = _row(44)
+        copy = Button(text="Copy list")
+        copy.bind(on_release=lambda *a: Clipboard.copy("\n".join(r.unread)))
+        close = Button(text="Close")
+        r2.add_widget(copy)
+        r2.add_widget(close)
+        box.add_widget(r2)
+        pop = Popup(title="Couldn't be read", content=box, size_hint=(0.92, 0.8))
+        close.bind(on_release=pop.dismiss)
+        pop.open()
+        return pop
 
     # ── tabs ────────────────────────────────────────────────────────────
     def show_tab(self, key):
@@ -281,7 +317,7 @@ class DiskSpaceScreen(ToolScreen):
             self.at = self.at.parent
             self.show_tab("folders")
 
-    def _line(self, text, on_tap=None, h=34):
+    def _line(self, text, on_tap=None, h=34, meter=None):
         b = Button(text=text, font_size=sp(11), font_name=MONO, halign="left",
                    valign="middle", size_hint_y=None, height=dp(h),
                    background_normal="", background_color=(0.16, 0.16, 0.16, 1)
@@ -292,7 +328,28 @@ class DiskSpaceScreen(ToolScreen):
         else:
             b.disabled_color = b.color
             b.disabled = True
+        if meter:
+            self._meter(b, *meter)
         self.list_box.add_widget(b)
+
+    def _meter(self, row, column, chars, share):
+        """A real bar over the blank stretch of a row: `chars` characters from `column`."""
+        probe = CoreLabel(font_size=sp(11), font_name=MONO)
+        char = probe.get_extents("0" * 20)[0] / 20.0
+
+        def draw(*a):
+            x = row.x + dp(5) + column * char
+            y, w, h = row.center_y - dp(4), chars * char, dp(8)
+            row.canvas.after.clear()
+            with row.canvas.after:
+                Color(0.30, 0.31, 0.35, 1)
+                RoundedRectangle(pos=(x, y), size=(w, h), radius=[dp(4)])
+                if share > 0:
+                    Color(0.30, 0.62, 0.95, 1)
+                    RoundedRectangle(pos=(x, y), size=(max(h, w * min(1, share)), h), radius=[dp(4)])
+
+        row.bind(pos=draw, size=draw)
+        row.meter = share
 
     def _show_folders(self):
         lines = core.flatten(self.result.root, self.expanded)
@@ -303,10 +360,11 @@ class DiskSpaceScreen(ToolScreen):
                 mark = "[-]" if node.path in self.expanded else "[+]"
             else:
                 mark = "   "
-            text = (f"{'  ' * min(depth, 8)}{mark} {human_size(size):>9} "
-                    f"{share * 100:3.0f}% {core.bar(share, 6)} {label}")
-            self._line(text, (lambda n=node: self.toggle(n))
-                       if node is not None and node.children else None)
+            head = (f"{'  ' * min(depth, 8)}{mark} {human_size(size):>9} "
+                    f"{share * 100:3.0f}% ")
+            self._line(head + " " * 9 + label, (lambda n=node: self.toggle(n))
+                       if node is not None and node.children else None,
+                       meter=(len(head), 8, share))
 
     def toggle(self, node):
         if node.path in self.expanded:
@@ -352,8 +410,8 @@ class DiskSpaceScreen(ToolScreen):
 
     def _show_types(self):
         for kind, size, count, share in core.type_rows(self.result):
-            self._line(f"{human_size(size):>10} {share * 100:4.0f}% {core.bar(share, 8)} "
-                       f"{kind} ({count:,} files)")
+            head = f"{human_size(size):>10} {share * 100:4.0f}% "
+            self._line(f"{head}{' ' * 11}{kind} ({count:,} files)", meter=(len(head), 10, share))
 
     def copy(self):
         if self.result:

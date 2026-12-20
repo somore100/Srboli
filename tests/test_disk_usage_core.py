@@ -60,7 +60,6 @@ try:
 except NotADirectoryError:
     pass
 assert c.kind_of("X.JPG") == "Pictures" and c.kind_of("noext") == "Other" and c.kind_of("a.tar") == "Archives"
-assert c.bar(0.5, 10) == "#####....." and c.bar(0) == "." * 12 and c.bar(2, 4) == "####"
 tr = c.type_rows(s); assert tr[0][0] == "Video" and abs(sum(x[3] for x in tr) - 1) < 1e-9
 rep = c.report(s)
 assert "Total: 8.9 KB in 8 files" in rep and "Biggest folders:" in rep and "movie.mp4" in rep and "Video" in rep

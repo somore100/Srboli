@@ -14,6 +14,7 @@ import shutil
 from core.file_inspect_core import human_size
 
 TOP_FILES = 100
+UNREAD = 200                     # paths kept of what couldn't be read
 MAX_ENTRIES = 3_000_000          # stop (and say so) beyond this many files
 FOLDER_FILES = 30                # biggest files remembered per folder, for the pictures
 
@@ -56,6 +57,7 @@ class Scan:
         self.files = 0
         self.folders = 0
         self.errors = 0          # entries that couldn't be read
+        self.unread = []         # their paths (the first UNREAD of them)
         self.stopped = ""        # "", "cancelled" or "limit"
         self.free = self.disk_total = None
 
@@ -91,6 +93,8 @@ def scan(root, progress=None, cancelled=None, top=TOP_FILES, same_device=True,
         except OSError:
             node.denied = True
             result.errors += 1
+            if len(result.unread) < UNREAD:
+                result.unread.append(node.path)
             continue
         with it:
             for entry in it:
@@ -126,6 +130,8 @@ def scan(root, progress=None, cancelled=None, top=TOP_FILES, same_device=True,
                             heapq.heapreplace(heap, (size, entry.path))
                 except OSError:
                     result.errors += 1
+                    if len(result.unread) < UNREAD:
+                        result.unread.append(entry.path)
                 tick += 1
                 if tick % 500 == 0:
                     if progress:
@@ -288,11 +294,6 @@ def map_rects(node, x, y, w, h, head=16, smallest=5, depth=3, limit=1500):
 
     place(node, x, y, w, h, 1)
     return out
-
-
-def bar(share, width=12):
-    full = max(0, min(width, round(share * width)))
-    return "#" * full + "." * (width - full)
 
 
 def type_rows(scan_result):
