@@ -111,7 +111,15 @@ Good to know:
 
 ## Status and roadmap
 
-Latest release: **5.81**.
+Latest release: **5.82**.
+
+**New in 5.82 (some of it still being tried on real devices)**
+
+- [x] Sticker & GIF Maker: a video or picture to a GIF or a chat sticker, with green screen, black, white or colour removal (AI removal if `rembg` is installed)
+- [x] Disk Space: folders as a tree, bars, columns or a map
+- [x] File Rules: a readable full-size plan before anything moves
+- [x] Floating button: tiny size, app-logo look, "how to allow it" pictures
+- [x] Fixes: invisible on/off button, Folder Colors on Android, the phone self-test, the Windows test run and window icon
 
 **New in 5.81 (some of it still being tried on real devices)**
 
@@ -128,13 +136,6 @@ Latest release: **5.81**.
 - [x] Rules and reminders from any AI: copy the format, paste the answer
 - [x] File Rules: a "Folder" condition, taking .txt files along, and choosing which files to
       apply after a preview
-
-**Since 5.81 (not released yet)**
-
-- Sticker & GIF Maker: a video or picture to a GIF or a chat sticker, with green screen, black, white or colour removal (AI removal if `rembg` is installed).
-- Floating button: tiny size, app-logo look, "how to allow it" pictures; fixes for an invisible on/off button, Folder Colors on Android and a failing phone self-test.
-- [x] Disk Space: folders as a tree, bars, columns or a map
-- [x] File Rules: a readable full-size plan before anything moves
 
 **Next**
 
