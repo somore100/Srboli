@@ -1,6 +1,6 @@
 # screens/disk_space_screen.py - Disk Space: where did the space go?
 # Pick a folder (or a whole drive), scan it once, then look at three tabs:
-# Folders (tap one to go inside, "Up" to come back), Largest files, and By kind.
+# Folders (as a tree, bars, columns or a map), Largest files, and By kind.
 # Read-only: it never deletes anything. Logic: core/disk_usage_core.py.
 
 import os
@@ -20,12 +20,14 @@ from kivy.uix.textinput import TextInput
 from core import disk_usage_core as core
 from core import theme
 from core.file_inspect_core import human_size
+from screens import disk_views
 from screens.scaffold import ToolScreen
 
 TABS = [("folders", "Folders"), ("files", "Largest files"), ("types", "By kind")]
 ON = (0.2, 0.45, 0.75, 1)
 OFF = (0.25, 0.25, 0.25, 1)
 GREEN = (0.2, 0.55, 0.2, 1)
+VIEWS = [("tree", "Tree"), ("bars", "Bars"), ("columns", "Columns"), ("map", "Map")]
 MONO = "RobotoMono-Regular"
 
 
@@ -39,6 +41,8 @@ class DiskSpaceScreen(ToolScreen):
     def __init__(self, **kw):
         super().__init__(**kw)
         self.tab = "folders"
+        self.view = "tree"
+        self.at = None                 # the folder the bars / columns / map show
         self.result = None
         self.expanded = set()          # paths of the folders opened in the tree
         self._cancel = False
@@ -74,6 +78,16 @@ class DiskSpaceScreen(ToolScreen):
             tabs.add_widget(b)
         root.add_widget(tabs)
 
+        self.view_row = _row(32)
+        self.view_btns = {}
+        for key, label in VIEWS:
+            b = Button(text=label, font_size=sp(11), background_normal="",
+                       background_color=OFF)
+            b.bind(on_release=lambda i, k=key: self.show_view(k))
+            self.view_btns[key] = b
+            self.view_row.add_widget(b)
+        root.add_widget(self.view_row)
+
         self.nav = _row(36)
         for text, fn in (("Open the big ones", lambda: self.open_big()),
                          ("Open all", lambda: self.open_all()),
@@ -85,9 +99,23 @@ class DiskSpaceScreen(ToolScreen):
 
         self.list_box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(2))
         self.list_box.bind(minimum_height=self.list_box.setter("height"))
-        sv = ScrollView(do_scroll_x=False)
-        sv.add_widget(self.list_box)
-        root.add_widget(sv)
+        self.scroller = ScrollView(do_scroll_x=False, bar_width=dp(8),
+                                   scroll_type=["bars", "content"])
+        self.scroller.add_widget(self.list_box)
+        self.holder = BoxLayout()
+        self.holder.add_widget(self.scroller)
+        root.add_widget(self.holder)
+
+        # shown instead of the tree's buttons in the other views
+        self.where = _row(36)
+        self.up_btn = Button(text="Up", size_hint_x=None, width=dp(60), font_size=sp(12))
+        self.up_btn.bind(on_release=lambda *a: self.go_up())
+        self.where_lbl = Label(font_size=sp(11), halign="left", valign="middle",
+                               shorten=True, shorten_from="left")
+        self.where_lbl.bind(size=lambda w, v: setattr(w, "text_size", v))
+        self.where.add_widget(self.up_btn)
+        self.where.add_widget(self.where_lbl)
+        root.add_widget(self.where, index=root.children.index(self.holder) + 1)
 
         self.status = Label(text="Choose a folder and press Scan. Nothing is deleted or changed.",
                             font_size=sp(11), color=theme.MUTED, size_hint_y=None,
@@ -175,6 +203,7 @@ class DiskSpaceScreen(ToolScreen):
             self.status.text = err
             return
         self.result = res
+        self.at = res.root
         self.expanded = core.big_paths(res.root)
         r = res
         disk = (f"   Disk: {human_size(r.free)} free of {human_size(r.disk_total)}"
@@ -187,7 +216,7 @@ class DiskSpaceScreen(ToolScreen):
             notes.append("Too many files; the numbers are partial.")
         if r.errors:
             notes.append(f"{r.errors} item(s) couldn't be read.")
-        self.status.text = " ".join(notes) or "Done. Tap a folder to open or close it."
+        self.status.text = " ".join(notes) or "Done. Tap a folder to look inside."
         self.show_tab(self.tab)
 
     # ── tabs ────────────────────────────────────────────────────────────
@@ -195,16 +224,62 @@ class DiskSpaceScreen(ToolScreen):
         self.tab = key
         for k, b in self.tab_btns.items():
             b.background_color = ON if k == key else OFF
-        show_nav = key == "folders"
-        self.nav.opacity = 1 if show_nav else 0
-        self.nav.disabled = not show_nav
-        self.nav.size_hint_y = None
-        self.nav.height = dp(36) if show_nav else 0
+        folders = key == "folders"
+        for row, shown, height in ((self.view_row, folders, 32),
+                                   (self.nav, folders and self.view == "tree", 36),
+                                   (self.where, folders and self.view != "tree", 36)):
+            row.opacity = 1 if shown else 0
+            row.disabled = not shown
+            row.size_hint_y = None
+            row.height = dp(height) if shown else 0
+        for k, b in self.view_btns.items():
+            b.background_color = ON if k == self.view else OFF
         self.list_box.clear_widgets()
+        self.holder.clear_widgets()
+        self.holder.add_widget(self.scroller)
         if not self.result:
             return
+        if folders and self.view != "tree":
+            return self._show_picture()
         {"folders": self._show_folders, "files": self._show_files,
          "types": self._show_types}[key]()
+
+    def show_view(self, key):
+        self.view = key
+        self.show_tab("folders")
+
+    def _show_picture(self):
+        node = self.at
+        entries = core.items(node)
+        self.up_btn.disabled = node.parent is None
+        self.where_lbl.text = f"{node.path}   {human_size(node.size)}"
+        self.scroller.scroll_y = 1
+        if not entries:
+            return self._line("(empty)")
+        if self.view == "bars":
+            for item in entries[:100]:
+                self.list_box.add_widget(disk_views.BarRow(item, entries[0][1], self.pick))
+            return
+        self.holder.clear_widgets()
+        self.holder.add_widget(disk_views.Columns(entries, self.pick) if self.view == "columns"
+                               else disk_views.TreeMap(node, self.pick))
+
+    def pick(self, item):
+        """A tap on a bar, column or rectangle: go into a folder, or show a file's path."""
+        _label, size, kind, node, path = item
+        if node is not None and (node.children or node.own):
+            self.at = node
+            self.show_tab("folders")
+        elif kind == "rest":
+            self.status.text = f"Smaller files in {path}"
+        else:
+            self._say_path(path)
+            self.status.text += f"  {human_size(size)}"
+
+    def go_up(self):
+        if self.at is not None and self.at.parent is not None:
+            self.at = self.at.parent
+            self.show_tab("folders")
 
     def _line(self, text, on_tap=None, h=34):
         b = Button(text=text, font_size=sp(11), font_name=MONO, halign="left",

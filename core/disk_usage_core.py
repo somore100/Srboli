@@ -15,6 +15,7 @@ from core.file_inspect_core import human_size
 
 TOP_FILES = 100
 MAX_ENTRIES = 3_000_000          # stop (and say so) beyond this many files
+FOLDER_FILES = 30                # biggest files remembered per folder, for the pictures
 
 KINDS = {
     "Pictures":  {"jpg", "jpeg", "png", "gif", "bmp", "webp", "heic", "tif", "tiff", "svg", "raw", "cr2", "nef", "ico"},
@@ -35,7 +36,7 @@ def kind_of(name):
 
 class Node:
     """One folder: total size of everything inside it, and its sub-folders."""
-    __slots__ = ("name", "path", "size", "own", "files", "children", "parent", "denied")
+    __slots__ = ("name", "path", "size", "own", "files", "children", "parent", "denied", "big")
 
     def __init__(self, name, path, parent=None):
         self.name, self.path, self.parent = name, path, parent
@@ -44,6 +45,7 @@ class Node:
         self.files = 0           # files inside, all levels
         self.children = []
         self.denied = False
+        self.big = []            # min-heap of (size, name): the biggest files right here
 
 
 class Scan:
@@ -110,6 +112,10 @@ def scan(root, progress=None, cancelled=None, top=TOP_FILES, same_device=True,
                         node.own += size
                         node.files += 1
                         result.files += 1
+                        if len(node.big) < FOLDER_FILES:
+                            heapq.heappush(node.big, (size, entry.name))
+                        elif size > node.big[0][0]:
+                            heapq.heapreplace(node.big, (size, entry.name))
                         k = kind_of(entry.name)
                         t = result.types.setdefault(k, [0, 0])
                         t[0] += size
@@ -210,6 +216,78 @@ def rows(node, limit=200):
                     node.own, node.own / total, "files", None))
     out.sort(key=lambda r: r[1], reverse=True)
     return out if limit is None else out[:limit]
+
+
+def items(node):
+    """What is directly in a folder, biggest first, for the pictures:
+    (label, size, "folder" / a kind of file / "rest", node_or_None, path)."""
+    out = [(c.name, c.size, "folder", c, c.path) for c in node.children if c.size]
+    out += [(name, size, kind_of(name), None, os.path.join(node.path, name))
+            for size, name in node.big if size]
+    rest = node.own - sum(size for size, _ in node.big)
+    if rest > 0:
+        count = node.files - sum(c.files for c in node.children) - len(node.big)
+        out.append((f"{count} smaller files", rest, "rest", None, node.path))
+    out.sort(key=lambda i: i[1], reverse=True)
+    return out
+
+
+def squarify(sizes, x, y, w, h):
+    """Rectangles (x, y, w, h) filling the box, areas in proportion to `sizes` (biggest
+    first), kept as close to square as possible."""
+    total = float(sum(sizes))
+    if not total or w <= 0 or h <= 0:
+        return [(x, y, 0, 0) for _ in sizes]
+    areas = [s * w * h / total for s in sizes]
+    out = []
+
+    def worst(row, side):
+        length = sum(row) / side
+        return max(max(length * length / a, a / (length * length)) for a in row if a)
+
+    i = 0
+    while i < len(areas):
+        side = max(1e-9, min(w, h))
+        row = [areas[i]]
+        i += 1
+        while i < len(areas) and areas[i] and worst(row + [areas[i]], side) <= worst(row, side):
+            row.append(areas[i])
+            i += 1
+        thick = sum(row) / side
+        along = 0.0
+        for a in row:
+            length = a / thick if thick else 0
+            # a strip down the left of a wide box, or along the top of a tall one
+            out.append((x, y + h - along - length, thick, length) if w >= h
+                       else (x + along, y + h - thick, length, thick))
+            along += length
+        if w >= h:
+            x, w = x + thick, max(0.0, w - thick)
+        else:
+            h = max(0.0, h - thick)
+    return out
+
+
+def map_rects(node, x, y, w, h, head=16, smallest=5, depth=3, limit=1500):
+    """[(rect, item, has_inside)] for a map of `node`, outer rectangles first. A folder
+    big enough gets a header strip and its own contents inside; parts thinner than
+    `smallest` are left out."""
+    out = []
+
+    def place(node, x, y, w, h, level):
+        entries = items(node)
+        for rect, item in zip(squarify([i[1] for i in entries], x, y, w, h), entries):
+            rx, ry, rw, rh = rect
+            if rw < smallest or rh < smallest or len(out) >= limit:
+                continue
+            child = item[3]
+            inside = bool(child and level < depth and rw > head * 2 and rh > head * 2)
+            out.append((rect, item, inside))
+            if inside:
+                place(child, rx + 3, ry + 3, rw - 6, rh - head - 3, level + 1)
+
+    place(node, x, y, w, h, 1)
+    return out
 
 
 def bar(share, width=12):

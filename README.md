@@ -128,6 +128,11 @@ Latest release: **5.81**.
 - [x] File Rules: a "Folder" condition, taking .txt files along, and choosing which files to
       apply after a preview
 
+**Since 5.81 (not released yet)**
+
+- [x] Disk Space: folders as a tree, bars, columns or a map
+- [x] File Rules: a readable full-size plan before anything moves
+
 **Next**
 
 - [ ] Arrange your own home screen (move, hide, rename, resize)

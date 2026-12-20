@@ -44,3 +44,32 @@ s.copy(); from kivy.core.clipboard import Clipboard
 assert "Biggest files:" in Clipboard.paste()
 s.start(r); assert pump(lambda: not s._busy) and s.result is not None
 print("disk space screen: all ok")
+
+# bars, columns and the map show the same folder; a tap goes in, Up comes back
+from core import disk_usage_core as core
+from screens import disk_views
+s.size = (800, 700)
+rects = core.squarify([6, 3, 2, 1], 0, 0, 120, 100)
+assert [round(w * h) for _, _, w, h in rects] == [6000, 3000, 2000, 1000], rects
+assert all(x >= -0.01 and y >= -0.01 and x + w <= 120.01 and y + h <= 100.01 for x, y, w, h in rects)
+items = core.items(s.result.root)
+assert [i[0] for i in items] == ["big", "small"] and items[0][2] == "folder", items
+s.show_view("bars")
+assert [w.item[0] for w in s.list_box.children][::-1] == ["big", "small"] and s.nav.height == 0
+s.list_box.children[-1].on_pick(items[0])
+assert s.at.name == "big" and not s.up_btn.disabled
+assert sorted(w.item[0] for w in s.list_box.children) == ["a.mp4", "sub"]
+s.go_up(); assert s.at is s.result.root and s.up_btn.disabled
+for view, cls in (("columns", disk_views.Columns), ("map", disk_views.TreeMap)):
+    s.show_view(view)
+    picture = s.holder.children[0]
+    assert isinstance(picture, cls)
+    picture.pos, picture.size = (0, 0), (600, 400)
+    picture.redraw()
+    names = [i[0] for _, i in picture.hits]
+    assert "big" in names and "small" in names, (view, names)
+    if view == "map":
+        assert "a.mp4" in names, names              # the folder shows what is inside it
+s.show_tab("types"); assert s.holder.children[0] is s.scroller and s.view_row.height == 0
+s.show_view("tree"); assert any("sub" in t or "big" in t for t in texts())
+print("disk space views: all ok")
