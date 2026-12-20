@@ -24,6 +24,7 @@ import app_data
 from core import calc_core
 from core import macro_core as mc
 from core import theme
+from screens.permission_pictures import show_steps
 
 FOLDER = "macros"
 LONG_PRESS_MS = 400
@@ -935,6 +936,9 @@ class Sandbox(Widget):
         sv.add_widget(lab)
         box = BoxLayout(orientation="vertical", spacing=dp(6))
         box.add_widget(sv)
+        pictures = Button(text="Show me with pictures", size_hint_y=None, height=dp(40))
+        pictures.bind(on_release=lambda *_: show_steps())
+        box.add_widget(pictures)
         ok = Button(text="Close", size_hint_y=None, height=dp(40))
         box.add_widget(ok)
         pop = Popup(title="Allowing floating tools on your phone", content=box, size_hint=(0.94, 0.85))
@@ -1137,7 +1141,7 @@ class OverlaySandboxScreen(Screen):
         root.add_widget(bar)
         root.add_widget(self.sb)
         hint = _lab("A practice screen for the floating tools. Drag a dot to move it, or onto the X to dismiss it.",
-                    10, theme.MUTED, size_hint_y=None, height=dp(18), halign="left")
+                    10, theme.MUTED, size_hint_y=None, height=dp(34), halign="left")
         hint.bind(size=lambda w, s: setattr(w, "text_size", s))
         root.add_widget(hint)
         self.add_widget(root)

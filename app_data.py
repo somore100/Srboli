@@ -27,6 +27,8 @@ _FROZEN   = getattr(sys, "frozen", False)
 def _user_data_root():
     """Platform-appropriate, always-writable location for app data.
     Only used for frozen/packaged builds — see module docstring."""
+    if _android_root():                       # Android's "~" is /data: not writable
+        return _android_root()
     if sys.platform.startswith("win"):
         base = os.environ.get("APPDATA") or os.path.expanduser("~")
         return os.path.join(base, "Srboli")

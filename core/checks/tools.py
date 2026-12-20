@@ -549,6 +549,10 @@ def picture_text(ctx):
 
 @check("unhelpful_calc")
 def unhelpful_calc(ctx):
+    ctx.on_main(_unhelpful_calc)
+
+
+def _unhelpful_calc():
     from screens import unhelpful_calc_screen as u
     screen = u.UnhelpfulCalcScreen(name="check")
     for key in "1+1":

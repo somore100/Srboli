@@ -54,6 +54,23 @@ def open_app_info():
     _open("android.settings.APPLICATION_DETAILS_SETTINGS")
 
 
+# ── how the SRB button looks ─────────────────────────────────────────────────
+SIZE_NAMES = ["tiny", "small", "medium", "large"]
+
+
+def look():
+    """(index into SIZE_NAMES, True when it shows the app logo instead of "SRB")."""
+    if not supported():
+        return 1, False
+    size, _, logo = str(_button().getLook(_activity())).partition("|")
+    return int(size), logo == "1"
+
+
+def set_look(size, logo):
+    if supported():
+        _button().setLook(_activity(), int(size), bool(logo))
+
+
 # ── the buttons in the ring ──────────────────────────────────────────────────
 # Stored on the Java side, one per line: "srboli", "calc" or "app|package|label".
 DEFAULT_ITEMS = ["srboli", "calc"]

@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import traceback
 
 CHECKS = {}             # route -> (function, needs the throw-away home)
@@ -36,6 +37,28 @@ class Context:
             found = [os.path.relpath(os.path.join(r, n), self.folder)
                      for r, _d, names in os.walk(self.folder) for n in names]
             raise FileNotFoundError(f"{e} - the folder holds: {sorted(found)[:12]}") from None
+
+    def on_main(self, fn, timeout=60):
+        """Run fn on the app's own thread and hand back its result. Widgets can only
+        be built there, and on a phone the checks run beside it."""
+        if threading.current_thread() is threading.main_thread():
+            return fn()
+        from kivy.clock import Clock
+        done, got = threading.Event(), {}
+
+        def call(dt):
+            try:
+                got["value"] = fn()
+            except BaseException as e:
+                got["error"] = e
+            done.set()
+
+        Clock.schedule_once(call)
+        if not done.wait(timeout):
+            raise TimeoutError("the app's thread did not answer")
+        if "error" in got:
+            raise got["error"]
+        return got.get("value")
 
     def skip(self, why):
         raise Skip(why)

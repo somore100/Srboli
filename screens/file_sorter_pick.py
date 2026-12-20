@@ -12,6 +12,7 @@ from kivy.uix.label import Label
 from kivy.uix.popup import Popup
 from kivy.uix.scrollview import ScrollView
 
+from core import theme
 from core import file_sorter_core as fs
 
 ROWS_PER_FOLDER = 100       # more rows than this make a phone crawl
@@ -167,7 +168,7 @@ def open_popup(plan, root, excluded, done, scanned=(), incomplete=None, apply=No
             apply_btn.text = f"Apply to {chosen}"
             apply_btn.disabled = chosen == 0
         for key, button in tabs.items():
-            button.background_color = (0.3, 0.6, 1, 1) if key == view["key"] else (1, 1, 1, 1)
+            button.background_color = (0.3, 0.6, 1, 1) if key == view["key"] else theme.button_colour()
 
     def show(key):
         view["key"] = key

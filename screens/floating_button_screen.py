@@ -11,6 +11,7 @@ from kivy.uix.scrollview import ScrollView
 
 from core import overlay_android as real
 from core import theme
+from screens.permission_pictures import show_steps
 from screens.scaffold import ToolScreen
 
 ABOUT = ("A small SRB button that stays on top of other apps. Tap it for a ring of "
@@ -37,6 +38,18 @@ class FloatingButtonScreen(ToolScreen):
         self.body.add_widget(self.switch)
         self.status = self._text("", dp(170))
         self.body.add_widget(self.status)
+        looks = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(6))
+        self.size_btn = Button(font_size=sp(13))
+        self.size_btn.bind(on_release=lambda *a: self._do(self.next_size))
+        self.logo_btn = Button(font_size=sp(13))
+        self.logo_btn.bind(on_release=lambda *a: self._do(self.swap_logo))
+        looks.add_widget(self.size_btn)
+        looks.add_widget(self.logo_btn)
+        self.body.add_widget(looks)
+        pictures = Button(text="How to allow it (pictures)", size_hint_y=None, height=dp(46),
+                          font_size=sp(13))
+        pictures.bind(on_release=lambda *a: show_steps())
+        self.body.add_widget(pictures)
         self.helpers = []
         for text, fn in (("Open in Settings", real.open_overlay_settings),
                          ("App info (for \"restricted\")", real.open_app_info)):
@@ -44,7 +57,7 @@ class FloatingButtonScreen(ToolScreen):
             b.bind(on_release=lambda w, fn=fn: self._do(fn))
             self.helpers.append(b)
             self.body.add_widget(b)
-        self.body.add_widget(self._text("Buttons: in the ring (tap SRB) or each with a bubble of its own:", dp(22)))
+        self.body.add_widget(self._text("Buttons: in the ring (tap SRB) or each with a bubble of its own:", dp(40)))
         self.rows = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(3))
         self.rows.bind(minimum_height=self.rows.setter("height"))
         self.body.add_widget(self.rows)
@@ -52,7 +65,29 @@ class FloatingButtonScreen(ToolScreen):
                               font_size=sp(13))
         self.add_app.bind(on_release=lambda *a: self._do(self.pick_app))
         self.body.add_widget(self.add_app)
+        practice = Button(text="Practice screen (inside Srboli only)", size_hint_y=None,
+                          height=dp(44), font_size=sp(13))
+        practice.bind(on_release=lambda *a: self.open_practice())
+        self.body.add_widget(practice)
         self.refresh()
+
+    def next_size(self):
+        size, logo = real.look()
+        real.set_look((size + 1) % len(real.SIZE_NAMES), logo)
+
+    def swap_logo(self):
+        size, logo = real.look()
+        real.set_look(size, not logo)
+
+    def open_practice(self):
+        sm = self.manager
+        if not sm:
+            return
+        if not sm.has_screen("overlay_sandbox"):
+            from screens.overlay_sandbox_screen import OverlaySandboxScreen
+            sm.add_widget(OverlaySandboxScreen(name="overlay_sandbox"))
+        sm.get_screen("overlay_sandbox").back_to = self.name
+        sm.current = "overlay_sandbox"
 
     def _text(self, text, height):
         lb = Label(text=text, font_size=sp(13), size_hint_y=None, height=height,
@@ -144,9 +179,13 @@ class FloatingButtonScreen(ToolScreen):
         self.switch.disabled = not phone
         self.switch.text = ("On - press to turn off" if shown
                             else "Off - press to turn on")
-        self.switch.background_color = theme.ACCENT if shown else (1, 1, 1, 1)
+        self.switch.background_color = theme.ACCENT if shown else theme.button_colour()
         for b in self.helpers:
             b.disabled = not phone
+        size, logo = real.look()
+        self.size_btn.text = f"Size: {real.SIZE_NAMES[size]}"
+        self.logo_btn.text = "Shows: app logo" if logo else "Shows: SRB"
+        self.size_btn.disabled = self.logo_btn.disabled = not phone
         self.draw_rows()
         if self._error:
             self.status.text = self._error

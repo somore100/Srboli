@@ -28,6 +28,7 @@ o.set_items = lambda new: state.update(items=list(new))
 o.installed_apps = lambda: apps
 o.is_shown = lambda: False
 o.is_on = lambda: True
+o.look = lambda: (1, False)
 scr = FloatingButtonScreen()
 Window.add_widget(scr)
 for _ in range(4): Clock.tick()
@@ -49,3 +50,25 @@ state["items"] = [("app", f"p{i}", f"A{i}", False) for i in range(o.MAX_ITEMS)]
 scr.refresh()
 assert scr.add_app.disabled                                                # the ring is full
 print("overlay items OK")
+
+# size and logo buttons
+look = {"v": (1, False)}
+o.look = lambda: look["v"]
+o.set_look = lambda size, logo: look.update(v=(size, logo))
+scr.refresh()
+assert scr.size_btn.text == "Size: small" and scr.logo_btn.text == "Shows: SRB"
+scr._do(scr.next_size); scr._do(scr.swap_logo)
+assert look["v"] == (2, True) and scr.size_btn.text == "Size: medium"
+from screens.permission_pictures import show_steps
+pop = show_steps()
+for _ in range(3): Clock.tick()
+pop.dismiss(animation=False)
+
+# Android: a writable data folder, and no folder icons
+import app_data
+from core import folder_icons_core as fic
+os.environ["ANDROID_ARGUMENT"], os.environ["ANDROID_PRIVATE"] = "x", "/tmp/priv"
+assert app_data._user_data_root() == os.path.join("/tmp/priv", "srboli_userdata")
+assert not fic.supported() and fic.supported("linux")
+del os.environ["ANDROID_ARGUMENT"], os.environ["ANDROID_PRIVATE"]
+print("floating look and Android folder checks OK")

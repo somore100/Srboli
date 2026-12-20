@@ -130,6 +130,7 @@ Latest release: **5.81**.
 
 **Since 5.81 (not released yet)**
 
+- Floating button: tiny size, app-logo look, "how to allow it" pictures; fixes for an invisible on/off button, Folder Colors on Android and a failing phone self-test.
 - [x] Disk Space: folders as a tree, bars, columns or a map
 - [x] File Rules: a readable full-size plan before anything moves
 

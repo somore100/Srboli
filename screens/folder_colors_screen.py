@@ -89,6 +89,7 @@ class FolderColorsScreen(ToolScreen):
         root.add_widget(r)
 
         if not core.supported():
+            ap.disabled = rs.disabled = True
             self.status.text = ("Folder icons work on Linux and Windows. Your system "
                                 "can't show custom folder icons from here.")
         else:

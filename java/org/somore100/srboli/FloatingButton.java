@@ -1,9 +1,16 @@
 package org.somore100.srboli;
 
+import android.app.ActivityManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.PixelFormat;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -25,6 +32,7 @@ import android.view.WindowManager;
 import android.widget.GridLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 /**
  * The floating button over other apps: tap it to get back to Srboli, hold it to
@@ -44,8 +52,8 @@ public class FloatingButton {
     private static LinearLayout calcWindow;
     private static final List<View> extras = new ArrayList<View>();  // items with their own bubble
 
-    private static final int[] SIZES = {40, 52, 68};
-    private static final String[] SIZE_NAMES = {"small", "medium", "large"};
+    private static final int[] SIZES = {32, 40, 52, 68};
+    private static final String[] SIZE_NAMES = {"tiny", "small", "medium", "large"};
     private static final int[] SOLID = {100, 75, 50};
 
     // ---- called from the app (any thread) ---------------------------------
@@ -68,6 +76,55 @@ public class FloatingButton {
                 rebuildExtras(app);
             }
         });
+    }
+
+    /** "size|logo": the size's index, and 1 when the app logo is shown. */
+    public static String getLook(Context c) {
+        return sizeIndex(c) + "|" + (prefs(c).getBoolean("logo", false) ? "1" : "0");
+    }
+
+    public static void setLook(Context c, int size, boolean logo) {
+        prefs(c).edit().putInt("size4", size).putBoolean("logo", logo).apply();
+        final Context app = c.getApplicationContext();
+        main.post(new Runnable() {
+            public void run() {
+                if (bubble != null) applyLook(app);
+            }
+        });
+    }
+
+    /** Index into SIZES. "size" is the older three-step setting (no tiny). */
+    private static int sizeIndex(Context c) {
+        SharedPreferences p = prefs(c);
+        int old = p.contains("size") ? p.getInt("size", 1) + 1 : 1;
+        return Math.max(0, Math.min(p.getInt("size4", old), SIZES.length - 1));
+    }
+
+    /** "SRB" on blue, or the app's own icon cut to the chosen shape. */
+    private static void face(Context c) {
+        boolean square = prefs(c).getBoolean("square", false);
+        int side = size(c);
+        if (prefs(c).getBoolean("logo", false)) {
+            try {
+                Drawable icon = c.getPackageManager().getApplicationIcon(c.getPackageName());
+                Bitmap picture = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
+                Canvas canvas = new Canvas(picture);
+                Path cut = new Path();
+                if (square) cut.addRoundRect(new RectF(0, 0, side, side), dp(c, 10), dp(c, 10), Path.Direction.CW);
+                else cut.addCircle(side / 2f, side / 2f, side / 2f, Path.Direction.CW);
+                canvas.clipPath(cut);
+                canvas.drawColor(Color.WHITE);
+                icon.setBounds(0, 0, side, side);
+                icon.draw(canvas);
+                bubble.setText("");
+                bubble.setBackground(new BitmapDrawable(c.getResources(), picture));
+                return;
+            } catch (PackageManager.NameNotFoundException e) {
+                // no icon to show: keep the letters
+            }
+        }
+        bubble.setText("SRB");
+        bubble.setBackground(shape(c, "#3F8CFF", square));
     }
 
     /** Apps that have a launcher icon, as "package|label" lines, by label. */
@@ -133,7 +190,7 @@ public class FloatingButton {
     }
 
     private static int size(Context c) {
-        return dp(c, SIZES[prefs(c).getInt("size", 1)]);
+        return dp(c, SIZES[sizeIndex(c)]);
     }
 
     private static boolean snaps(Context c) {
@@ -176,7 +233,7 @@ public class FloatingButton {
         bubble.setWidth(side);
         bubble.setHeight(side);
         bubble.setAlpha(SOLID[prefs(c).getInt("solid", 0)] / 100f);
-        bubble.setBackground(shape(c, "#3F8CFF", prefs(c).getBoolean("square", false)));
+        face(c);
         if (bubble.getLayoutParams() != null) {
             settle(c);
             rebuildExtras(c);
@@ -216,7 +273,7 @@ public class FloatingButton {
         if (bubble != null || !allowed(c)) return;
         windows = (WindowManager) c.getSystemService(Context.WINDOW_SERVICE);
         bubble = round(c, "SRB", "#3F8CFF", size(c));
-        bubble.setBackground(shape(c, "#3F8CFF", prefs(c).getBoolean("square", false)));
+        face(c);
         bubble.setOnTouchListener(new View.OnTouchListener() {
             float downX, downY;
             int startX, startY;
@@ -310,8 +367,11 @@ public class FloatingButton {
     private static void openSettings(final Context c) {
         final SharedPreferences p = prefs(c);
         newPanel(c);
-        cycle(c, "Size: " + SIZE_NAMES[p.getInt("size", 1)], new Runnable() {
-            public void run() { p.edit().putInt("size", (p.getInt("size", 1) + 1) % 3).apply(); }
+        cycle(c, "Size: " + SIZE_NAMES[sizeIndex(c)], new Runnable() {
+            public void run() { p.edit().putInt("size4", (sizeIndex(c) + 1) % SIZES.length).apply(); }
+        });
+        cycle(c, "Shows: " + (p.getBoolean("logo", false) ? "app logo" : "SRB"), new Runnable() {
+            public void run() { p.edit().putBoolean("logo", !p.getBoolean("logo", false)).apply(); }
         });
         cycle(c, "Solid: " + SOLID[p.getInt("solid", 0)] + "%", new Runnable() {
             public void run() { p.edit().putInt("solid", (p.getInt("solid", 0) + 1) % 3).apply(); }
@@ -324,7 +384,7 @@ public class FloatingButton {
         });
         button(c, "Close floating button", new Runnable() { public void run() { removeAll(); } });
         button(c, "Done", new Runnable() { public void run() { closePanel(); } });
-        placePanel(c, 6);
+        placePanel(c, 7);
     }
 
     /** A row that changes one setting, applies it and shows the new value. */
@@ -374,6 +434,12 @@ public class FloatingButton {
         return out;
     }
 
+    private static boolean inFront() {
+        ActivityManager.RunningAppProcessInfo me = new ActivityManager.RunningAppProcessInfo();
+        ActivityManager.getMyMemoryState(me);
+        return me.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND;
+    }
+
     private static String chipText(String[] it) {
         if (it[0].equals("calc")) return "Calc";
         if (it[0].equals("app")) return it[2].length() > 6 ? it[2].substring(0, 6) : it[2];
@@ -389,6 +455,7 @@ public class FloatingButton {
             public void run() {
                 if (it[0].equals("calc")) { if (calcWindow == null) openCalc(c); else closeCalc(); }
                 else if (it[0].equals("app")) openLauncher(c, it[1]);
+                else if (inFront()) Toast.makeText(c, "You are already in Srboli", Toast.LENGTH_SHORT).show();
                 else openLauncher(c, c.getPackageName());
             }
         };

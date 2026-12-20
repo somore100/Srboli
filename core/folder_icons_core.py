@@ -137,6 +137,8 @@ def _run(runner, cmd):
 
 
 def _plat(platform=None):
+    if platform is None and os.environ.get("ANDROID_ARGUMENT"):
+        return "android"
     p = platform or sys.platform
     return "windows" if p.startswith("win") else "mac" if p == "darwin" else "linux"
 
@@ -183,7 +185,7 @@ def apply(folder, png, platform=None, runner=None):
         _run(runner, ["attrib", "+s", "+h", ini])
         _run(runner, ["attrib", "+r", folder])
         return ["Explorer (desktop.ini)"]
-    raise IconError("Folder icons aren't supported on macOS yet.")
+    raise IconError("Folder icons aren't supported on this system yet.")
 
 
 def current_icon(folder):
