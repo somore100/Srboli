@@ -529,6 +529,20 @@ def chess(ctx):
     assert board.status() is not None or board.legal_moves()
 
 
+@check("sticker")
+def sticker(ctx):
+    from PIL import Image, ImageDraw
+    from core import sticker_core as s
+    pic = Image.new("RGB", (80, 60), (0, 255, 0))
+    ImageDraw.Draw(pic).rectangle((20, 15, 60, 45), fill=(200, 30, 30))
+    pic.save(ctx.path("on_green.png"))
+    frames, times = s.load_frames(ctx.path("on_green.png"))
+    cut = s.cut_out(frames, "green")
+    _eq((cut[0].getpixel((2, 2))[3], cut[0].getpixel((40, 30))[3]), (0, 255), "green screen")
+    out, _ = s.save(cut, times, ctx.path("out"), "made", "gif")
+    assert os.path.getsize(out) > 0
+
+
 @check("combine")
 def combine(ctx):
     from core import combine_core

@@ -37,7 +37,7 @@ def video_meta(path):
         return None
 
 
-def video_frame_jpeg(path, out_path, pct=0.05, quality=80):
+def video_frame_jpeg(path, out_path, pct=0.05, quality=80, exact=False):
     """Save the frame at `pct` (0..1) of the video to out_path as JPEG."""
     try:
         from jnius import autoclass
@@ -45,7 +45,7 @@ def video_frame_jpeg(path, out_path, pct=0.05, quality=80):
         try:
             dur_ms = int(r.extractMetadata(MMR.METADATA_KEY_DURATION) or 0)
             bmp = r.getFrameAtTime(int(dur_ms * 1000 * max(0.0, min(pct, 1.0))),
-                                   MMR.OPTION_CLOSEST_SYNC)
+                                   MMR.OPTION_CLOSEST if exact else MMR.OPTION_CLOSEST_SYNC)
             if bmp is None:
                 return False
             fos = autoclass("java.io.FileOutputStream")(out_path)

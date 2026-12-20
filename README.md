@@ -1,6 +1,6 @@
 # Srboli
 
-A pocket swiss-army knife: **55 small tools in one app**, for Linux, Windows,
+A pocket swiss-army knife: **56 small tools in one app**, for Linux, Windows,
 macOS and Android. Built with Python and Kivy.
 
 ![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20Android-lightgrey)
@@ -62,6 +62,7 @@ fails with "Failed to load Python DLL".
 
 - **Gallery Sorter**: Sort photos and videos fast
 - **Image Tools**: Resize, compress, combine
+- **Sticker & GIF Maker**: Video or picture to GIF or sticker
 - **Drawing**: Paint and sketch
 - **Precision Canvas**: Exact shapes with maths
 - **Logo & Pattern Maker**: Make logos and patterns
@@ -130,6 +131,7 @@ Latest release: **5.81**.
 
 **Since 5.81 (not released yet)**
 
+- Sticker & GIF Maker: a video or picture to a GIF or a chat sticker, with green screen, black, white or colour removal (AI removal if `rembg` is installed).
 - Floating button: tiny size, app-logo look, "how to allow it" pictures; fixes for an invisible on/off button, Folder Colors on Android and a failing phone self-test.
 - [x] Disk Space: folders as a tree, bars, columns or a map
 - [x] File Rules: a readable full-size plan before anything moves
