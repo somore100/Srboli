@@ -12,7 +12,7 @@
 
 import time
 
-from kivy.metrics import dp
+from kivy.metrics import dp, sp
 from kivy.properties import BooleanProperty, StringProperty
 from kivy.uix.button import Button
 
@@ -27,7 +27,7 @@ class TickBox(Button):
     def __init__(self, label="", active=False, **kw):
         kw.setdefault("size_hint_x", None)
         kw.setdefault("width", dp(84))
-        kw.setdefault("font_size", 13)
+        kw.setdefault("font_size", sp(13))
         super().__init__(**kw)
         self._last_toggle = 0.0
         self.label = label

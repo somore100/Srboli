@@ -143,7 +143,7 @@ class MorseScreen(Screen):
         # a short window scrolls instead of pushing the title off the top
         page = ScrollView(do_scroll_x=False, bar_width=dp(3))
         root.size_hint_y = None
-        fit = lambda *a: setattr(root, "height", max(page.height, dp(730)))
+        fit = lambda *a: setattr(root, "height", max(page.height, dp(800)))
         page.bind(height=fit)
         fit()
         page.add_widget(root)

@@ -8,6 +8,7 @@ import colorsys
 
 from kivy.uix.screenmanager import Screen
 from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.gridlayout import GridLayout
 from kivy.uix.button import Button
 from kivy.uix.label import Label
 from kivy.uix.textinput import TextInput
@@ -17,11 +18,13 @@ from kivy.uix.checkbox import CheckBox
 from kivy.uix.filechooser import FileChooserIconView
 from kivy.uix.popup import Popup
 from kivy.uix.widget import Widget
-from kivy.graphics import Color, Line, Ellipse, Triangle, Rectangle
+from kivy.graphics import (Color, Line, Ellipse, Triangle, Rectangle, StencilPush, StencilUse,
+                           StencilUnUse, StencilPop)
 from kivy.clock import Clock
 from kivy.metrics import dp, sp
 
 import app_data
+from core import help_texts
 
 STYLES = ["geometric", "organic", "mandala", "circuit"]
 
@@ -160,9 +163,69 @@ class ShapeCanvas(Widget):
         self.spec = None
         self.bind(pos=self._redraw, size=self._redraw)
 
+    scale = 1.0         # size of every shape: above 1 they overlap more
+    _held = None
+
     def set_spec(self, spec):
         self.spec = spec
         self._redraw()
+
+    def set_scale(self, scale):
+        self.scale = scale
+        self._redraw()
+
+    # -- moving a shape by hand ----------------------------------------------
+    def _where(self, sh):
+        if sh["kind"] == "line2":
+            return (sh["x1"] + sh["x2"]) / 2, (sh["y1"] + sh["y2"]) / 2
+        return sh["cx"], sh["cy"]
+
+    def nearest(self, x, y):
+        """The top shape under the finger, or None."""
+        reach, unit = dp(24), min(self.width, self.height)
+        for sh in reversed(self.spec.shapes if self.spec else []):
+            sx, sy = self._where(sh)
+            size = max(reach, sh.get("size", 0) * unit * self.scale)
+            if math.hypot(x - self.x - sx * self.width, y - self.y - sy * self.height) <= size:
+                return sh
+        return None
+
+    def move_shape(self, sh, dx, dy):
+        """Move by a fraction of the picture."""
+        for key in ("cx", "x1", "x2"):
+            if key in sh:
+                sh[key] += dx
+        for key in ("cy", "y1", "y2"):
+            if key in sh:
+                sh[key] += dy
+        self._redraw()
+
+    def on_touch_down(self, touch):
+        if self.collide_point(*touch.pos) and self.spec and self.width and self.height:
+            sh = self.nearest(*touch.pos)
+            if sh is not None:
+                self.spec.shapes.remove(sh)         # picked up: now on top
+                self.spec.shapes.append(sh)
+                self._held = (touch.uid, sh, touch.pos)
+                touch.grab(self)
+                self._redraw()
+                return True
+        return super().on_touch_down(touch)
+
+    def on_touch_move(self, touch):
+        if touch.grab_current is self and self._held and self._held[0] == touch.uid:
+            _uid, sh, (lx, ly) = self._held
+            self._held = (touch.uid, sh, touch.pos)
+            self.move_shape(sh, (touch.x - lx) / self.width, (touch.y - ly) / self.height)
+            return True
+        return super().on_touch_move(touch)
+
+    def on_touch_up(self, touch):
+        if touch.grab_current is self:
+            touch.ungrab(self)
+            self._held = None
+            return True
+        return super().on_touch_up(touch)
 
     def _redraw(self, *a):
         self.canvas.clear()
@@ -173,6 +236,9 @@ class ShapeCanvas(Widget):
         x0,y0 = self.pos
 
         with self.canvas:
+            StencilPush()                   # big shapes stop at the picture's edge
+            Rectangle(pos=self.pos, size=self.size)
+            StencilUse()
             Color(*s.bg_color, 1)
             Rectangle(pos=self.pos, size=self.size)
 
@@ -187,7 +253,7 @@ class ShapeCanvas(Widget):
                     continue
 
                 cx = x0+sh["cx"]*w; cy = y0+sh["cy"]*h
-                sz = sh["size"]*min(w,h)
+                sz = sh["size"]*min(w,h)*self.scale
                 stroke = sh.get("stroke", False)
                 sw     = sh.get("stroke_w", 1.5)
 
@@ -217,6 +283,9 @@ class ShapeCanvas(Widget):
                     Line(points=[cx-sz*math.cos(ang), cy-sz*math.sin(ang),
                                  cx+sz*math.cos(ang), cy+sz*math.sin(ang)],
                          width=sw)
+            StencilUnUse()
+            Rectangle(pos=self.pos, size=self.size)
+            StencilPop()
 
     def export_png(self, path):
         try:
@@ -247,7 +316,7 @@ class ShapeCanvas(Widget):
                               f'stroke="{col}" stroke-width="{sh["stroke_w"]:.1f}" '
                               f'opacity="{a:.2f}"/>')
                 continue
-            cx=sh["cx"]*W; cy=(1-sh["cy"])*H; sz=sh["size"]*W
+            cx=sh["cx"]*W; cy=(1-sh["cy"])*H; sz=sh["size"]*W*self.scale
             stroke=sh.get("stroke",False)
             sw=sh.get("stroke_w",1.5)
             fill=col if not stroke else "none"
@@ -290,9 +359,7 @@ class ShapeGeneratorScreen(Screen):
         root = BoxLayout(orientation="vertical", padding=6, spacing=5)
 
         # ── controls: two rows, so a phone's width is enough ────────────────
-        ctrl = BoxLayout(size_hint_y=None, height=dp(40), spacing=5)
-        ctrl.add_widget(Label(text="Style(s):", size_hint_x=None,
-                              width=dp(58), font_size=sp(13)))
+        ctrl = GridLayout(cols=4, size_hint_y=None, height=dp(56))      # two styles a row
 
         # style checkboxes (the names share what is left of the row)
         self._style_cbs = {}
@@ -307,7 +374,7 @@ class ShapeGeneratorScreen(Screen):
         ctrl2 = BoxLayout(size_hint_y=None, height=dp(40), spacing=5)
         ctrl2.add_widget(Label(text="Cmplx:", size_hint_x=None,
                                width=dp(50), font_size=sp(12)))
-        self._complexity = Slider(min=0.1, max=1.0, value=0.5)
+        self._complexity = Slider(min=0.1, max=3.0, value=0.5)
         ctrl2.add_widget(self._complexity)
 
         self._seed_input = TextInput(hint_text="Seed", multiline=False,
@@ -320,6 +387,16 @@ class ShapeGeneratorScreen(Screen):
         gen_btn.bind(on_release=self._generate)
         ctrl2.add_widget(gen_btn)
         root.add_widget(ctrl2)
+
+        ctrl3 = BoxLayout(size_hint_y=None, height=dp(36), spacing=5)
+        ctrl3.add_widget(Label(text="Size:", size_hint_x=None, width=dp(50), font_size=sp(12)))
+        self._size = Slider(min=0.3, max=3.0, value=1.0)
+        self._size.bind(value=lambda w, v: self._canvas_w.set_scale(v))
+        ctrl3.add_widget(self._size)
+        ask = Button(text="?", size_hint_x=None, width=dp(44))
+        ask.bind(on_release=lambda *a: help_texts.show("shape_gen"))
+        ctrl3.add_widget(ask)
+        root.add_widget(ctrl3)
 
         # ── canvas ──────────────────────────────────────────────────────────
         self._canvas_w = ShapeCanvas()

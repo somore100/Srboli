@@ -6,6 +6,7 @@ import os
 import random
 import string
 import collections
+import time
 
 from kivy.uix.screenmanager import Screen
 from kivy.uix.boxlayout import BoxLayout
@@ -17,9 +18,11 @@ from kivy.uix.label import Label
 from kivy.uix.textinput import TextInput
 from kivy.uix.checkbox import CheckBox
 from core.tickbox import TickBox
+from core import help_texts
 from kivy.uix.filechooser import FileChooserIconView
 from kivy.uix.popup import Popup
 from kivy.uix.slider import Slider
+from kivy.clock import Clock
 from kivy.core.clipboard import Clipboard
 from kivy.graphics import Color, Rectangle
 from kivy.metrics import dp, sp
@@ -59,7 +62,7 @@ _BUILTIN_WORDS = [
 
 # Passwords must come from the OS CSPRNG, not the default Mersenne Twister.
 _rng = random.SystemRandom()
-HISTORY_MAX = 50
+HISTORY_MAX = 500
 
 
 def _home():
@@ -115,6 +118,70 @@ class StrengthBar(BoxLayout):
             Rectangle(pos=self.pos, size=(seg * self._score + (seg if self._score else 0), h))
 
 
+def _page(tab, layout):
+    """Put a tab's rows at the top of the tab, scrolling when there are too many."""
+    layout.size_hint_y = None
+    layout.bind(minimum_height=layout.setter("height"))
+    view = ScrollView(do_scroll_x=False, bar_width=dp(3))
+    view.add_widget(layout)
+    tab.add_widget(view)
+
+
+def _result_box(height):
+    return TextInput(text="—", readonly=True, size_hint_y=None, height=dp(height),
+                     font_size=sp(16), background_color=(0.12, 0.12, 0.14, 1),
+                     foreground_color=(0.92, 0.92, 0.95, 1))
+
+
+def _fold(layout, widgets, button, title):
+    """A button that shows or hides `widgets`, which follow it in the layout."""
+    def toggle(*a):
+        hidden = widgets[0].parent is None
+        at = layout.children.index(button)
+        for w in widgets:
+            if hidden:
+                layout.add_widget(w, index=at)
+                at = layout.children.index(w)
+            else:
+                layout.remove_widget(w)
+        button.text = f"Hide {title}" if hidden else title.capitalize()
+    button.bind(on_release=toggle)
+    toggle()
+
+
+MAX_LINES = 100_000
+
+
+def sequence(start, stop, step, formula="x"):
+    """f(x) for x = start, start+step, ... up to stop, as text lines. It always ends."""
+    from core.safe_math import arith
+    if step == 0:
+        raise ValueError("The step cannot be 0.")
+    step = abs(step) if stop >= start else -abs(step)
+    count = int((stop - start) / step + 1e-9) + 1
+    if count > MAX_LINES:
+        raise ValueError(f"That is {count:,} lines; {MAX_LINES:,} at most.")
+    import re
+    out = []
+    for i in range(count):
+        x = start + i * step
+        value = arith(re.sub(r"\bx\b", f"({x!r})", formula.replace("^", "**")))
+        out.append(f"{value:.12g}")
+    return out
+
+
+def save_text(name, text):
+    """A new file in the Download / Documents folder; returns the path in plain words."""
+    from core import android_storage, export_core, safe_write
+    path = safe_write.unique_path(export_core.export_dir(), name)
+    with open(path, "x", encoding="utf-8") as f:
+        f.write(text)
+    if "ANDROID_ARGUMENT" in os.environ:
+        from core import android_media
+        android_media.scan_file(path)
+    return android_storage.friendly(path)
+
+
 # ── main screen ──────────────────────────────────────────────────────────────
 class UtilityToolsScreen(Screen):
     def __init__(self, **kw):
@@ -123,9 +190,11 @@ class UtilityToolsScreen(Screen):
         self._items = []        # list picker
         self._word_list = []    # password wordlist
 
+        self._times = collections.deque(maxlen=HISTORY_MAX)
         root = BoxLayout(orientation="vertical", padding=dp(6), spacing=dp(6))
 
-        self.tabs = TabbedPanel(do_default_tab=False, tab_height=dp(42))
+        self.tabs = TabbedPanel(do_default_tab=False, tab_height=dp(42),
+                                background_color=(0, 0, 0, 0))
         self.tabs.add_widget(self._build_number_tab())
         self.tabs.add_widget(self._build_password_tab())
         self.tabs.add_widget(self._build_list_tab())
@@ -136,13 +205,20 @@ class UtilityToolsScreen(Screen):
 
         back = Button(text="< Back", size_hint_y=None, height=dp(44))
         back.bind(on_release=lambda *a: setattr(self.manager, "current", "dashboard"))
-        root.add_widget(back)
+        ask = Button(text="?", size_hint_x=None, width=dp(48), font_size=sp(16))
+        ask.bind(on_release=lambda *a: help_texts.show("random_tools"))
+        foot = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(6))
+        back.size_hint_y = 1
+        foot.add_widget(back)
+        foot.add_widget(ask)
+        root.add_widget(foot)
 
         self.add_widget(root)
 
     # ── shared helpers ────────────────────────────────────────────────────────
     def _record(self, category: str, value: str):
         self._history.appendleft(f"[{category}]  {value}")
+        self._times.appendleft(time.strftime("%Y-%m-%d %H:%M:%S"))
         self._refresh_history()
 
     def _copy_popup(self, value: str):
@@ -170,7 +246,7 @@ class UtilityToolsScreen(Screen):
 
     def show_tab(self, key):
         """Open a tab by name: number, password, list, dice, wheel, history."""
-        names = {"number": "Number", "password": "Password", "list": "Copy List",
+        names = {"number": "Number", "password": "Password", "list": "Pick list",
                  "dice": "Dice", "wheel": "Wheel", "history": "History"}
         want = names.get(key, key)
         for t in self.tabs.tab_list:
@@ -184,59 +260,91 @@ class UtilityToolsScreen(Screen):
         tab = TabbedPanelItem(text=" Number")
         layout = BoxLayout(orientation="vertical", padding=dp(10), spacing=dp(8))
 
+        from kivy.uix.spinner import Spinner
+        self.num_kind = Spinner(text="Random numbers", values=("Random numbers", "Counted list"),
+                                size_hint_y=None, height=dp(38), font_size=sp(13))
+        self.num_kind.bind(text=lambda *a: self._num_mode())
+        layout.add_widget(self.num_kind)
+
         row = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(8))
-        row.add_widget(Label(text="Min:", size_hint_x=None, width=dp(40)))
+        row.add_widget(Label(text="From:", size_hint_x=None, width=dp(46)))
         self.num_min = TextInput(text="1", multiline=False, input_filter="int")
         row.add_widget(self.num_min)
-        row.add_widget(Label(text="Max:", size_hint_x=None, width=dp(40)))
+        row.add_widget(Label(text="To:", size_hint_x=None, width=dp(32)))
         self.num_max = TextInput(text="100", multiline=False, input_filter="int")
         row.add_widget(self.num_max)
         layout.add_widget(row)
 
-        row2 = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(8))
-        row2.add_widget(Label(text="Count:", size_hint_x=None, width=dp(56)))
-        self.num_count = TextInput(text="1", multiline=False, input_filter="int",
-                                   size_hint_x=None, width=dp(60))
-        row2.add_widget(self.num_count)
-        self.num_unique_cb = TickBox("Unique", width=dp(86))
-        row2.add_widget(self.num_unique_cb)
-        layout.add_widget(row2)
+        # one row, two uses: how many random numbers, or the step and formula of a list
+        self.num_row2 = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(8))
+        self.num_count = TextInput(text="1", multiline=False, input_filter="int")
+        self.num_unique_cb = TickBox("Unique", width=dp(96))
+        self.num_step = TextInput(text="1", multiline=False, input_filter="float",
+                                  size_hint_x=None, width=dp(64))
+        self.num_formula = TextInput(text="x", multiline=False, hint_text="x+1, x*x, 2^x")
+        layout.add_widget(self.num_row2)
 
-        gen_btn = Button(text="Generate", size_hint_y=None, height=dp(46),
-                         font_size=sp(15))
+        gen_btn = Button(text="Generate", size_hint_y=None, height=dp(46), font_size=sp(15))
         gen_btn.bind(on_release=self._gen_numbers)
         layout.add_widget(gen_btn)
 
-        self.num_result = Label(text="—", font_size=sp(22),
-                                size_hint_y=None, height=dp(48))
+        self.num_result = _result_box(180)
         layout.add_widget(self.num_result)
 
-        copy_btn = Button(text="Copy", size_hint_y=None, height=dp(38))
+        row3 = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(8))
+        copy_btn = Button(text="Copy")
         copy_btn.bind(on_release=lambda *a: self._copy_popup(self.num_result.text))
-        layout.add_widget(copy_btn)
+        save_btn = Button(text="Save to file")
+        save_btn.bind(on_release=lambda *a: self.save_file("numbers.txt", self.num_result.text))
+        row3.add_widget(copy_btn)
+        row3.add_widget(save_btn)
+        layout.add_widget(row3)
 
-        tab.add_widget(layout)
+        self._num_mode()
+        _page(tab, layout)
         return tab
+
+    def _num_mode(self):
+        self.num_row2.clear_widgets()
+        if self.num_kind.text == "Counted list":
+            widgets = (Label(text="Step:", size_hint_x=None, width=dp(46)), self.num_step,
+                       Label(text="f(x):", size_hint_x=None, width=dp(40)), self.num_formula)
+        else:
+            widgets = (Label(text="How many:", size_hint_x=None, width=dp(84)), self.num_count,
+                       self.num_unique_cb)
+        for w in widgets:
+            self.num_row2.add_widget(w)
+
+    def save_file(self, name, text):
+        if not text.strip() or text == "—":
+            return self._popup("Nothing yet", "Generate something first.")
+        try:
+            self._popup("Saved", save_text(name, text))
+        except OSError as e:
+            self._popup("Error", str(e))
 
     def _gen_numbers(self, *a):
         try:
-            lo = int(self.num_min.text)
-            hi = int(self.num_max.text)
+            lo, hi = int(self.num_min.text), int(self.num_max.text)
+            if self.num_kind.text == "Counted list":
+                lines = sequence(lo, hi, float(self.num_step.text), self.num_formula.text)
+                self.num_result.text = "\n".join(lines)
+                self.num_result.cursor = (0, 0)
+                return self._record("List", f"{len(lines)} lines of {self.num_formula.text}, "
+                                            f"{lo} to {hi}")
             count = max(1, int(self.num_count.text))
-        except ValueError:
-            self._popup("Error", "Enter valid integers.")
-            return
+        except (ValueError, ZeroDivisionError, OverflowError, SyntaxError) as e:
+            return self._popup("Error", str(e) or "Enter valid numbers.")
         if lo > hi:
             lo, hi = hi, lo
+        span = range(lo, hi + 1)
         unique = self.num_unique_cb.active
-        pool = list(range(lo, hi + 1))
-        if unique and count > len(pool):
-            self._popup("Error", f"Can't pick {count} unique numbers from {len(pool)}.")
-            return
-        if unique:
-            nums = random.sample(pool, count)
-        else:
-            nums = [random.randint(lo, hi) for _ in range(count)]
+        if count > MAX_LINES:
+            return self._popup("Error", f"{MAX_LINES:,} numbers at most.")
+        if unique and count > hi - lo + 1:
+            return self._popup("Error", f"Can't pick {count} unique numbers from {hi - lo + 1}.")
+        nums = random.sample(span, count) if unique else [random.randint(lo, hi)
+                                                          for _ in range(count)]
         result = ", ".join(str(n) for n in nums)
         self.num_result.text = result
         self._record("Number", result)
@@ -246,6 +354,7 @@ class UtilityToolsScreen(Screen):
         tab = TabbedPanelItem(text=" Password")
         layout = BoxLayout(orientation="vertical", padding=dp(8), spacing=dp(5))
 
+        opts = []
         # ── mode ──
         mode_row = BoxLayout(size_hint_y=None, height=dp(34), spacing=dp(6))
         mode_row.add_widget(Label(text="Mode:", size_hint_x=None,
@@ -258,7 +367,7 @@ class UtilityToolsScreen(Screen):
         )
         self._pw_mode.bind(text=self._on_pw_mode_change)
         mode_row.add_widget(self._pw_mode)
-        layout.add_widget(mode_row)
+        opts.append(mode_row)
 
         # ── length / word count (shared row, label swaps) ──
         len_row = BoxLayout(size_hint_y=None, height=dp(38), spacing=dp(8))
@@ -269,7 +378,11 @@ class UtilityToolsScreen(Screen):
                                    input_filter="int",
                                    size_hint_x=None, width=dp(60))
         len_row.add_widget(self.pw_length)
-        layout.add_widget(len_row)
+        len_row.add_widget(Label(text="How many:", font_size=sp(13)))
+        self.pw_count = TextInput(text="1", multiline=False, input_filter="int",
+                                  size_hint_x=None, width=dp(60))
+        len_row.add_widget(self.pw_count)
+        opts.append(len_row)
 
         # ── character options ──
         self._char_opts = BoxLayout(size_hint_y=None, height=dp(34), spacing=dp(6))
@@ -279,19 +392,21 @@ class UtilityToolsScreen(Screen):
         for cb in (self.pw_letters, self.pw_numbers, self.pw_symbols):
             self._char_opts.add_widget(cb)
         # custom symbols
-        self._char_opts.add_widget(Label(text="Custom:", size_hint_x=None,
-                                         width=dp(60), font_size=sp(12)))
+        custom_row = BoxLayout(size_hint_y=None, height=dp(36), spacing=dp(6))
+        custom_row.add_widget(Label(text="Custom:", size_hint_x=None,
+                                    width=dp(60), font_size=sp(12)))
         self._custom_sym = TextInput(text="", multiline=False,
                                      hint_text="extra chars", font_size=sp(12))
-        self._char_opts.add_widget(self._custom_sym)
-        layout.add_widget(self._char_opts)
+        custom_row.add_widget(self._custom_sym)
+        opts.append(self._char_opts)
+        opts.append(custom_row)
 
         # ── include words (Character mode) ──
         self._pw_words_row = BoxLayout(size_hint_y=None, height=dp(38),
                                        spacing=dp(6))
-        self._pw_words_row.add_widget(Label(text="Include words:",
-                                            size_hint_x=None, width=dp(110),
-                                            font_size=sp(13)))
+        self._pw_words_lbl = Label(text="Include words:", size_hint_x=None, width=dp(110),
+                                   font_size=sp(13))
+        self._pw_words_row.add_widget(self._pw_words_lbl)
         self._pw_nwords = _Spinner(text="0", values=("0", "1", "2"),
                                    size_hint_x=None, width=dp(60),
                                    font_size=sp(13))
@@ -299,7 +414,7 @@ class UtilityToolsScreen(Screen):
         self._pw_cap = TickBox("Capitalize", active=False, width=dp(110))
         self._pw_words_row.add_widget(self._pw_cap)
         self._pw_words_row.add_widget(Label())
-        layout.add_widget(self._pw_words_row)
+        opts.append(self._pw_words_row)
 
         # ── generate button ──
         gen_btn = Button(text=" Generate", size_hint_y=None, height=dp(46),
@@ -311,8 +426,8 @@ class UtilityToolsScreen(Screen):
         layout.add_widget(Label(text="Result / paste to check strength:",
                                 size_hint_y=None, height=dp(22), font_size=sp(12)))
         self.pw_result = TextInput(
-            text="", multiline=False,
-            size_hint_y=None, height=dp(44), font_size=sp(15),
+            text="", multiline=True,
+            size_hint_y=None, height=dp(48), font_size=sp(15),
             background_color=(0.12, 0.12, 0.14, 1),
             foreground_color=(0.9, 0.9, 0.9, 1),
         )
@@ -338,35 +453,46 @@ class UtilityToolsScreen(Screen):
         bot.add_widget(wl_lbl)
         layout.add_widget(bot)
 
-        tab.add_widget(layout)
+        more = Button(size_hint_y=None, height=dp(40), font_size=sp(13))
+        layout.add_widget(more)
+        for w in opts:
+            layout.add_widget(w)
+        _fold(layout, opts, more, "options")
+        _page(tab, layout)
         return tab
 
     def _on_pw_mode_change(self, spinner, text):
-        is_char   = text == "Character"
-        is_simple = text == "Simple (word+num+sym)"
-        is_words  = text == "Words (passphrase)"
-        is_b64    = text == "Base64"
-        self._char_opts.opacity  = 1 if is_char else 0.3
-        self._pw_words_row.opacity = 1 if is_char else 0.3
-        self._pw_words_row.disabled = not is_char
-        self._pw_len_label.text  = "Words:" if is_words else "Length:"
-        if is_words:
-            self.pw_length.text = "4"
-        elif is_b64:
-            self.pw_length.text = "24"
-        elif is_simple:
-            self.pw_length.text = "2"   # number of words to combine
-        else:
-            self.pw_length.text = "16"
+        is_words = text == "Words (passphrase)"
+        # only Character mode mixes words into the letters; the other choices stay usable
+        for w in (self._pw_words_lbl, self._pw_nwords):
+            w.opacity = 1 if text == "Character" else 0
+            w.disabled = text != "Character"
+        self._pw_len_label.text = "Words:" if is_words or "Simple" in text else "Length:"
+        self.pw_length.text = {"Words (passphrase)": "4", "Base64": "24",
+                               "Simple (word+num+sym)": "2"}.get(text, "16")
 
     def _on_pw_result_change(self, inst, val):
         """Live strength check when user types/pastes into result box."""
         if val:
-            score, label = _password_strength(val)
+            score, label = _password_strength(val.split("\n")[0])
             self.pw_strength_bar.set_score(score)
             self.pw_strength_label.text = f"Strength: {label}"
 
     def _gen_password(self, *a):
+        try:
+            many = max(1, min(1000, int(self.pw_count.text)))
+        except ValueError:
+            many = 1
+        made = [self._one_password() for _ in range(many)]
+        self.pw_result.height = dp(48 if many == 1 else 160)
+        self.pw_result.text = "\n".join(made)
+        self.pw_result.cursor = (0, 0)
+        score, label = _password_strength(made[0])
+        self.pw_strength_bar.set_score(score)
+        self.pw_strength_label.text = f"Strength: {label}"
+        self._record("Password", ", ".join(made))
+
+    def _one_password(self):
         mode = self._pw_mode.text
 
         if mode == "Simple (word+num+sym)":
@@ -380,13 +506,16 @@ class UtilityToolsScreen(Screen):
             # word bank — imported wordlist, else the built-in one
             bank = self._word_list if self._word_list else _BUILTIN_WORDS
             words = [_rng.choice(bank).lower() for _ in range(word_count)]
+            if self._pw_cap.active:
+                words = [w.capitalize() for w in words]
             combined = "".join(words)
 
-            num = str(_rng.randint(10, 99))
+            num = str(_rng.randint(10, 99)) if self.pw_numbers.active else ""
 
             # optional suffix: uppercase letter or symbol
-            if self.pw_symbols.active:
-                suffix = _rng.choice(DEFAULT_SYMBOLS)
+            if self.pw_symbols.active or self._custom_sym.text:
+                suffix = _rng.choice((DEFAULT_SYMBOLS if self.pw_symbols.active else "")
+                                     + self._custom_sym.text)
             elif self.pw_letters.active:
                 suffix = _rng.choice(string.ascii_uppercase)
             else:
@@ -409,9 +538,12 @@ class UtilityToolsScreen(Screen):
                 word_count = 4
             bank = self._word_list if self._word_list else _BUILTIN_WORDS
             words = [_rng.choice(bank) for _ in range(word_count)]
+            if self._pw_cap.active:
+                words = [w.capitalize() for w in words]
             sep = _rng.choice(["-", "_", ".", ""])
-            num = str(_rng.randint(10, 99))
-            pw  = sep.join(words) + num
+            num = str(_rng.randint(10, 99)) if self.pw_numbers.active else ""
+            extra = (DEFAULT_SYMBOLS if self.pw_symbols.active else "") + self._custom_sym.text
+            pw  = sep.join(words) + num + (_rng.choice(extra) if extra else "")
 
         else:  # Character mode
             try:
@@ -450,11 +582,7 @@ class UtilityToolsScreen(Screen):
             else:
                 pw = "".join(_rng.choice(charset) for _ in range(length))
 
-        self.pw_result.text = pw
-        score, label = _password_strength(pw)
-        self.pw_strength_bar.set_score(score)
-        self.pw_strength_label.text = f"Strength: {label}"
-        self._record("Password", pw)
+        return pw
 
     def _import_wordlist(self, *a):
         chooser = FileChooserIconView(path=_home(), filters=["*.txt"],
@@ -483,7 +611,7 @@ class UtilityToolsScreen(Screen):
 
     # ── List picker tab ───────────────────────────────────────────────────────
     def _build_list_tab(self):
-        tab = TabbedPanelItem(text="Copy List")
+        tab = TabbedPanelItem(text="Pick list")
         layout = BoxLayout(orientation="vertical", padding=dp(8), spacing=dp(6))
 
         add_row = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(6))
@@ -500,12 +628,8 @@ class UtilityToolsScreen(Screen):
         add_row.add_widget(clear_btn)
         layout.add_widget(add_row)
 
-        sv = ScrollView(size_hint=(1, 0.45))
         self.list_grid = GridLayout(cols=1, spacing=dp(3), size_hint_y=None)
         self.list_grid.bind(minimum_height=self.list_grid.setter("height"))
-        sv.add_widget(self.list_grid)
-        layout.add_widget(sv)
-
         pick_row = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(8))
         pick_row.add_widget(Label(text="Pick:", size_hint_x=None, width=dp(42)))
         self.pick_count = TextInput(text="1", multiline=False, input_filter="int",
@@ -523,8 +647,9 @@ class UtilityToolsScreen(Screen):
         copy_btn = Button(text="Copy result", size_hint_y=None, height=dp(36))
         copy_btn.bind(on_release=lambda *a: self._copy_popup(self.list_result.text))
         layout.add_widget(copy_btn)
+        layout.add_widget(self.list_grid)          # the items, under the buttons
 
-        tab.add_widget(layout)
+        _page(tab, layout)
         return tab
 
     def _add_item(self, *a):
@@ -622,6 +747,13 @@ class UtilityToolsScreen(Screen):
             quick.add_widget(b)
         layout.add_widget(quick)
 
+        wait_row = BoxLayout(size_hint_y=None, height=dp(38), spacing=dp(8))
+        wait_row.add_widget(Label(text="Show the result after (seconds):", font_size=sp(13)))
+        self.reveal_after = TextInput(text="0", multiline=False, input_filter="float",
+                                      size_hint_x=None, width=dp(60))
+        wait_row.add_widget(self.reveal_after)
+        layout.add_widget(wait_row)
+
         roll_btn = Button(text=" Roll!", size_hint_y=None, height=dp(46),
                           font_size=sp(16))
         roll_btn.bind(on_release=self._roll_dice)
@@ -642,7 +774,7 @@ class UtilityToolsScreen(Screen):
                                  size_hint_y=None, height=dp(40))
         layout.add_widget(self.coin_result)
 
-        tab.add_widget(layout)
+        _page(tab, layout)
         return tab
 
     def _roll_dice(self, *a):
@@ -659,8 +791,34 @@ class UtilityToolsScreen(Screen):
         if mod != 0:
             detail += f" + {mod}"
         result = f"{total}  ({detail})"
-        self.dice_result.text = result
-        self._record("Dice", result)
+        self._reveal(self.dice_result, "Dice", result)
+
+    def _reveal(self, label, category, result):
+        """Show the answer now, or count down to it."""
+        waiting = getattr(self, "_waiting", None)
+        if waiting:
+            waiting.cancel()
+        try:
+            left = max(0.0, min(600.0, float(self.reveal_after.text or 0)))
+        except ValueError:
+            left = 0.0
+
+        def show(dt=0):
+            self._waiting = None
+            label.text = result
+            self._record(category, result)
+        if not left:
+            return show()
+        until = time.monotonic() + left
+
+        def tick(dt):
+            remaining = until - time.monotonic()
+            if remaining <= 0:
+                show()
+                return False
+            label.text = f"... {int(remaining) + 1}"
+        label.text = f"... {int(left + 0.999)}"
+        self._waiting = Clock.schedule_interval(tick, 0.1)
 
     def _quick_roll(self, sides):
         self.dice_sides.text = str(sides)
@@ -670,8 +828,7 @@ class UtilityToolsScreen(Screen):
 
     def _coin_flip(self, *a):
         result = random.choice(["Heads ", "Tails "])
-        self.coin_result.text = result
-        self._record("Coin", result)
+        self._reveal(self.coin_result, "Coin", result)
 
     # ── History tab ───────────────────────────────────────────────────────────
     def _build_history_tab(self):
@@ -685,6 +842,14 @@ class UtilityToolsScreen(Screen):
         top.add_widget(clr)
         layout.add_widget(top)
 
+        out = BoxLayout(size_hint_y=None, height=dp(38), spacing=dp(8))
+        for text, table in (("Save as text", False), ("Save timetable (.csv)", True)):
+            b = Button(text=text, font_size=sp(13))
+            b.bind(on_release=lambda w, t=table: self.save_file(
+                "history.csv" if t else "history.txt", self.history_text(t) or "—"))
+            out.add_widget(b)
+        layout.add_widget(out)
+
         sv = ScrollView()
         self.history_grid = GridLayout(cols=1, spacing=dp(3), size_hint_y=None,
                                        padding=dp(4))
@@ -694,6 +859,22 @@ class UtilityToolsScreen(Screen):
 
         tab.add_widget(layout)
         return tab
+
+    def history_text(self, table=False):
+        """Oldest first, each with its time; a table that spreadsheets open, or plain lines."""
+        rows = [(when, *entry[1:].split("]  ", 1)) for when, entry in
+                zip(reversed(self._times), reversed(self._history))]
+        if not rows:
+            return ""
+        if not table:
+            return "\n".join(f"{when}  {kind}: {value}" for when, kind, value in rows) + "\n"
+        import csv
+        import io
+        out = io.StringIO()
+        writer = csv.writer(out, lineterminator="\n")
+        writer.writerow(("time", "kind", "result"))
+        writer.writerows(rows)
+        return out.getvalue()
 
     def _refresh_history(self):
         if not hasattr(self, "history_grid"):
@@ -713,4 +894,5 @@ class UtilityToolsScreen(Screen):
 
     def _clear_history(self):
         self._history.clear()
+        self._times.clear()
         self._refresh_history()

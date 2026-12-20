@@ -72,11 +72,20 @@ class WheelWidget(Widget):
 
     # ── drawing ─────────────────────────────────────────────────────────────
     def redraw(self, *a):
-        # remove old label widgets
-        for lbl in self._label_cache:
-            self.remove_widget(lbl)
-        self._label_cache = []
-        self.canvas.clear()
+        # the slices are drawn underneath; the name labels are only built when the
+        # names change. Rebuilding them every frame made a spin stop and start on phones
+        self.canvas.before.clear()
+        names = [it["name"] for it in self.items]
+        if names != [name for name, _lbl in self._label_cache]:
+            for _name, lbl in self._label_cache:
+                self.remove_widget(lbl)
+            self._label_cache = []
+            for name in names:
+                short = name if len(name) <= 10 else name[:9] + "…"
+                lbl = Label(text=short, size_hint=(None, None), size=(dp(88), dp(22)),
+                            font_size=sp(11), bold=True, color=(1, 1, 1, 1))
+                self.add_widget(lbl)
+                self._label_cache.append((name, lbl))
 
         if not self.items:
             return
@@ -88,7 +97,7 @@ class WheelWidget(Widget):
         n  = len(self.items)
         sp_ = wc.spans([it["weight"] for it in self.items])   # slice size = weight
 
-        with self.canvas:
+        with self.canvas.before:
             for i, item in enumerate(self.items):
                 r, g, b = PALETTE[i % len(PALETTE)]
                 bright = (self.highlight_index == i)
@@ -144,19 +153,11 @@ class WheelWidget(Widget):
 
 
         # text labels placed as Kivy widgets (no canvas rotation needed)
-        for i, item in enumerate(self.items):
-            if sp_[i][1] < 9:          # too thin for a name
-                continue
+        for i, (_name, lbl) in enumerate(self._label_cache):
+            lbl.opacity = 1 if sp_[i][1] >= 9 else 0          # too thin for a name
             mid_ang = math.radians(self.rotation_angle + sp_[i][0] + sp_[i][1] / 2)
-            lx = cx + (R * 0.62) * math.cos(mid_ang)
-            ly = cy + (R * 0.62) * math.sin(mid_ang)
-            name = item["name"]
-            short = name if len(name) <= 10 else name[:9] + "…"
-            lbl = Label(text=short, size_hint=(None, None), size=(dp(88), dp(22)),
-                        font_size=sp(11), bold=True, color=(1, 1, 1, 1))
-            lbl.pos = (lx - dp(44), ly - dp(11))
-            self.add_widget(lbl)
-            self._label_cache.append(lbl)
+            lbl.pos = (cx + (R * 0.62) * math.cos(mid_ang) - dp(44),
+                       cy + (R * 0.62) * math.sin(mid_ang) - dp(11))
 
     # ── animation ───────────────────────────────────────────────────────────
     def animate_spin(self, delta, duration=6.0, on_complete=None):

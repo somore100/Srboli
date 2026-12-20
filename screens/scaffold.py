@@ -21,6 +21,7 @@ from kivy.uix.screenmanager import Screen
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.widget import Widget
 
+from core import help_texts
 from core import theme
 
 FLEX_MIN = dp(130)          # what a list or picture needs to still be usable
@@ -44,6 +45,10 @@ class ToolScreen(Screen):
                                  valign="middle")
         self.title_label.bind(size=lambda w, v: setattr(w, "text_size", v))
         bar.add_widget(self.title_label)
+        if self.name in help_texts.HELP:
+            ask = Button(text="?", size_hint_x=None, width=dp(44), font_size=sp(16))
+            ask.bind(on_release=lambda *a: help_texts.show(self.name))
+            bar.add_widget(ask)
         for a in actions:
             bar.add_widget(a)
         outer.add_widget(bar)

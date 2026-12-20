@@ -3134,11 +3134,13 @@ class FunctionPlotterScreen(Screen):
         dy = world_xy[1] - gy
         # The falloff is a circle ON SCREEN (distances measured relative
         # to the view), and it grows when you drag far, so a long pull
-        # makes a wide smooth bend instead of a thin needle.
+        # makes a wide smooth bend.
         xs_, ys_ = w.get("xs", 1.0), w.get("ys", 1.0)
         ay = ys_ / xs_
         pull = math.hypot(dx, dy / ay)
-        r_eff = max(w["radius_world"], 0.5 * pull)
+        # the bend is at least 1.2 times as wide as the pull is long: then points keep
+        # their order along the pull, and the curve cannot knot (under 0.86 it folds)
+        r_eff = max(w["radius_world"], 1.2 * pull)
         r2 = max(1e-9, r_eff ** 2)
         new_pts = []
         for px, py in w["orig_points"]:

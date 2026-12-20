@@ -3,6 +3,7 @@
 #   squeezed  a scrolling list left with less than a few lines of height
 #   off       a button, box or label pushed outside the window
 #   spills    text bigger than the widget it sits in
+#   cut       text ending in "..." because its button or line is too narrow
 # The screens in STRICT must be clean. The others are reported ( --all lists everything).
 import os, sys, tempfile, time
 os.environ["KIVY_NO_ARGS"] = "1"
@@ -15,6 +16,7 @@ EventLoop.ensure_window()
 from kivy.core.window import Window
 from kivy.clock import Clock
 from kivy.metrics import dp
+from kivy.core.text import Label as CoreLabel
 from kivy.uix.button import Button
 from kivy.uix.label import Label
 from kivy.uix.scrollview import ScrollView
@@ -23,7 +25,7 @@ from kivy.uix.textinput import TextInput
 import importlib
 from screens.registry import SCREENS
 
-STRICT = {"file_sorter"}
+STRICT = {"file_sorter", "random_tools", "text_editor"}
 SIZES = ((360, 740), (1100, 660))
 MIN_LIST = 110          # dp: less than this and a list is a slit
 
@@ -56,6 +58,10 @@ def problems(screen):
             tw, th = w.texture_size
             if tw > w.width + 4 or th > w.height + 4:
                 found.append(f"spills: {name(w)} needs {tw}x{th}, has {w.width:.0f}x{w.height:.0f}")
+        if isinstance(w, (Button, Label)) and w.text and w.shorten and not w.markup:
+            need = CoreLabel(font_size=w.font_size, bold=w.bold).get_extents(w.text)[0]
+            if need > w.width + 4:
+                found.append(f"cut: {name(w)} needs {need:.0f}, has {w.width:.0f}")
         if isinstance(w, TextInput):
             return
         for child in w.children:

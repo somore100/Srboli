@@ -119,6 +119,9 @@ Latest release: **5.82**.
 - Morse: two big keys or one key with your own timing. Text Compressor: "Best" tries the methods for you.
 - "Open with Srboli" offers the sticker maker and the converter for videos and pictures.
 - Fixes: sticker controls, "Reading folder" text, Studio zoom.
+- Randomizer: counted lists with a formula, several passwords, delayed dice, history saved to a file.
+- Text Editor and Randomizer start simple, with the rest behind "Options"; swiping scrolls text without opening the keyboard.
+- Shapes can be resized and dragged; a "?" explains several screens; the plotter curve no longer knots.
 
 **New in 5.82 (some of it still being tried on real devices)**
 

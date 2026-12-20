@@ -28,6 +28,8 @@ from kivy.core.clipboard import Clipboard
 
 import app_data
 from core import safe_write
+from core.keyboard_inset import KeyboardLift
+from core.scroll_input import ScrollInput, show_cursor
 
 try:
     from screens.md_view import MarkdownView
@@ -264,7 +266,7 @@ class TextEditorScreen(Screen):
             return BoxLayout(size_hint_y=None, height=dp(h), spacing=dp(sp))
 
         def _btn(text, cb, size=12, **kw):
-            bt = Button(text=text, font_size=size, shorten=True,
+            bt = Button(text=text, font_size=sp(size), shorten=True,
                         shorten_from="right", **kw)
             if cb:
                 bt.bind(on_release=cb)
@@ -300,6 +302,8 @@ class TextEditorScreen(Screen):
                                       shorten_from="right")
         self._auto_btn.bind(on_release=self._toggle_autosave)
         rowB.add_widget(self._auto_btn)
+        self._more_btn = _btn("Options", lambda *a: self.show_options(not self._options))
+        rowB.add_widget(self._more_btn)
         root.add_widget(rowB)
 
         rowC = _row()
@@ -370,7 +374,7 @@ class TextEditorScreen(Screen):
         root.add_widget(fmt_box)
 
         # ── editor ───────────────────────────────────────────────────────────
-        self._ed = TextInput(
+        self._ed = ScrollInput(
             text="", multiline=True, font_size=sp(15),
             background_color=(0.10, 0.10, 0.12, 1),
             foreground_color=(0.92, 0.92, 0.88, 1),
@@ -392,6 +396,28 @@ class TextEditorScreen(Screen):
 
         self.add_widget(root)
         self._update_fmt_ui()
+
+        # a phone shows the text first: format, zoom and formatting sit behind "Options"
+        self._extra = [(w, root.children.index(w)) for w in
+                       (fmt_sel_row, self._fmt_hint, rowC, self._ai_row, fmt_box)]
+        self._options = True
+        from kivy.core.window import Window
+        self.show_options(Window.width >= dp(700))
+        self._lift = KeyboardLift(root)
+        self._lift.watch(self._ed)
+        self._ed.bind(height=lambda *a: self._ed.focus and Clock.schedule_once(
+            lambda dt: show_cursor(self._ed), 0.05))
+
+    def show_options(self, on):
+        if on == self._options:
+            return
+        self._options = on
+        self._more_btn.text = "Less" if on else "Options"
+        for widget, index in sorted(self._extra, key=lambda e: e[1]):
+            if on:
+                self._root.add_widget(widget, index=min(index, len(self._root.children)))
+            else:
+                self._root.remove_widget(widget)
 
 
     # ── formatting helpers ───────────────────────────────────────────────────

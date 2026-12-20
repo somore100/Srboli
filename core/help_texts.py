@@ -1,0 +1,36 @@
+# core/help_texts.py - "how do I use this?", behind the "?" button of a screen. Plain words.
+HELP = {
+    "sticker": "1. Choose a video or a picture.\n2. For video: where it starts, how long, and "
+               "pictures per second.\n3. GIF, or a sticker for chat apps.\n4. Background: keep it, "
+               "or remove one colour (green screen, black, white).\n5. Preview, then Make it.",
+    "qr": "Type text or a link and the code appears; Save PNG keeps it.\nRead from picture reads "
+          "a QR code or barcode out of a photo.",
+    "compressor": "Paste a long log or text, pick a method and press Compress.\n\"Best\" tries "
+                  "the methods that keep what the text says and uses the shortest.",
+    "random_tools": "Number: random numbers, or a counted list with a formula (x+1, x*x).\n"
+                    "Password: Generate; Options changes what it is made of.\n"
+                    "Pick list: add items, then pick some at random.\n"
+                    "Dice: roll or flip; a delay holds the answer back.\n"
+                    "Wheel: add names or numbers, then Spin.\n"
+                    "History: everything so far, and saving it to a file.",
+    "shape_gen": "Choose styles and press Generate. Complexity is how many shapes, Size how much "
+                 "they overlap.\nDrag any shape to move it. Save as PNG or SVG.",
+    "text_editor": "Write, then Save (inside Srboli) or Save As (anywhere).\nOptions: file format, "
+                   "zoom and formatting buttons.\nSwipe to scroll; tap to type.",
+}
+
+
+def show(route, title="How to use this"):
+    from kivy.metrics import dp, sp
+    from kivy.uix.label import Label
+    from kivy.uix.popup import Popup
+    from kivy.uix.scrollview import ScrollView
+    text = Label(text=HELP.get(route, ""), font_size=sp(14), size_hint_y=None, halign="left",
+                 valign="top", padding=(dp(6), dp(6)))
+    text.bind(width=lambda w, v: setattr(w, "text_size", (v, None)),
+              texture_size=lambda w, v: setattr(w, "height", v[1]))
+    page = ScrollView(do_scroll_x=False)
+    page.add_widget(text)
+    pop = Popup(title=title, content=page, size_hint=(0.9, 0.7))
+    pop.open()
+    return pop
