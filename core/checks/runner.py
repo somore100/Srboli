@@ -209,5 +209,6 @@ def main(argv):
     if outfile:
         with open(outfile, "w", encoding="utf-8") as f:
             f.write(text)
-    sys.stdout.flush()
+    if sys.stdout:                       # a windowed .exe has none
+        sys.stdout.flush()
     os._exit(1 if any(r[1] == "FAIL" for r in results) else 0)   # screens leave threads

@@ -142,7 +142,7 @@ def sync(ctx):
     a, b = ctx.path("a"), ctx.path("b")
     plan = one.make_plan(a, b)
     _eq((plan.new, plan.changed, plan.removed),
-        ([os.path.join("d", "extra.txt")], ["keep.txt"], ["gone.txt"]), "plan")
+        (["d/extra.txt"], ["keep.txt"], ["gone.txt"]), "plan")
     res = one.run_sync(a, b)
     assert res.ok, res.failed
     _eq(ctx.read("b", "keep.txt"), "new")
