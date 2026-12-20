@@ -10,6 +10,8 @@ ALIKE = 0.8             # "Similar lines": share of words that must be equal
 
 # (key, name, what it does)
 METHODS = [
+    ("best", "Best (try them all)",
+     "Tries every method that keeps what the text says, and uses the shortest result."),
     ("row", "Repeats in a row",
      "One copy of lines that follow each other, with how many. Nothing is lost."),
     ("anywhere", "Repeats anywhere",
@@ -227,7 +229,20 @@ def tidy(lines):
     return out
 
 
+# "Only errors" and the like drop whole messages, so "Best" never picks them
+BEST_OF = ("row", "anywhere", "numbers", "similar", "blocks", "loose")
+
+
+def best(text, alike=ALIKE):
+    """(shortest result, key of the method that made it). A tie goes to the one listed
+    first, which loses the least."""
+    results = [(compress(text, key, alike), key) for key in BEST_OF]
+    return min(results, key=lambda r: len(r[0]))
+
+
 def compress(text, method, alike=ALIKE):
+    if method == "best":
+        return best(text, alike)[0]
     lines = text.splitlines()
     out = {"row": in_a_row, "anywhere": anywhere, "blocks": blocks,
            "tidy": tidy, "minute": by_minute,

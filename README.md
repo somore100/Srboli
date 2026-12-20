@@ -113,6 +113,13 @@ Good to know:
 
 Latest release: **5.82**.
 
+**Since 5.82 (not released yet)**
+
+- Phones read QR codes and barcodes from a picture; saved videos and stickers show in Gallery.
+- Morse: two big keys or one key with your own timing. Text Compressor: "Best" tries the methods for you.
+- "Open with Srboli" offers the sticker maker and the converter for videos and pictures.
+- Fixes: sticker controls, "Reading folder" text, Studio zoom.
+
 **New in 5.82 (some of it still being tried on real devices)**
 
 - [x] Sticker & GIF Maker: a video or picture to a GIF or a chat sticker, with green screen, black, white or colour removal (AI removal if `rembg` is installed)

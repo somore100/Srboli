@@ -13,6 +13,7 @@ TEXT_EXT = {"txt", "md", "markdown", "log", "csv", "tsv", "json", "xml", "yml", 
             "ini", "cfg", "conf", "py", "js", "html", "css", "sh", "srt", "tex"}
 MAX_TEXT_BYTES = 2_000_000          # bigger "text" goes to the inspector (hex/preview)
 
+from core import converter_core
 from core.video_player_core import is_video
 
 
@@ -41,8 +42,20 @@ ROUTE_LABELS = {
     "video": ("play", "Play in Video Player"),
     "text_editor": ("open_path", "Open in Text Editor"),
     "text_workbench": ("set_text", "Open in Text Workbench"),
+    "sticker": ("use", "Make a sticker or GIF"),
+    "converter": ("add", "Convert to another format"),
     "file_inspector": ("inspect", "Inspect the file (type, size, checksums)"),
 }
+
+
+def _is_picture(name, mime):
+    return (mime or "").startswith("image/") or converter_core.kind_of(name) == "image"
+
+
+def _convertible(name):
+    """The converter can really do something with it here (no ffmpeg on a phone)."""
+    targets = converter_core.targets_for(name)
+    return bool(targets) and not converter_core.unavailable_reason(name, targets[0])
 
 
 def choices(item, size=None):
@@ -59,7 +72,11 @@ def choices(item, size=None):
             routes.append("video")
         if is_texty(name, mime) and (size is None or size <= MAX_TEXT_BYTES):
             routes.append("text_editor")
-        routes.append("file_inspector")
+        extra = ["sticker"] if "video" in routes or _is_picture(name, mime) else []
+        if _convertible(name):
+            extra.append("converter")
+        # the first one is the default: without a player or editor that is the inspector
+        routes = routes + extra + ["file_inspector"] if routes else ["file_inspector"] + extra
     return [(r,) + ROUTE_LABELS[r] for r in routes]
 
 

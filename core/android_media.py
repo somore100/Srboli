@@ -84,3 +84,15 @@ def view_file(path, mime=None):
     except Exception as e:
         print(f"view_file failed: {e}")
         return False
+
+
+def scan_file(path):
+    """Tell Android about a new file, so Gallery and My Files show it at once."""
+    try:
+        from jnius import autoclass
+        ctx = autoclass("org.kivy.android.PythonActivity").mActivity
+        autoclass("android.media.MediaScannerConnection").scanFile(ctx, [path], None, None)
+        return True
+    except Exception as e:
+        print(f"scan_file failed: {e}")
+        return False

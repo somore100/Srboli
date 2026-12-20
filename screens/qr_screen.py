@@ -1,5 +1,5 @@
 # screens/qr_screen.py - QR Code: make one from text, a link or Wi-Fi login, save it
-# as a picture, or read one from a picture (computer builds, needs OpenCV).
+# as a picture, or read one from a picture (OpenCV on computers, ZXing on phones).
 # Logic: core/qr_core.py (own encoder, no extra library).
 import os
 import time
@@ -40,13 +40,13 @@ class QRView(Widget):
     def redraw(self, *a):
         self.canvas.clear()
         with self.canvas:
+            if not self.matrix:                 # no code yet: no white square
+                return
             Color(1, 1, 1, 1)
             side = min(self.width, self.height)
             x = self.x + (self.width - side) / 2
             y = self.y + (self.height - side) / 2
             Rectangle(pos=(x, y), size=(side, side))
-            if not self.matrix:
-                return
             n = len(self.matrix) + 2 * BORDER
             tex = Texture.create(size=(n, n), colorfmt="luminance")
             tex.mag_filter = "nearest"
@@ -191,7 +191,8 @@ class QRScreen(ToolScreen):
             self.status.text = core.scan_image("")[1]
             self.status.color = theme.DANGER
             return
-        start = os.path.expanduser("~")
+        from core.android_storage import shared_storage_root
+        start = shared_storage_root()
         pics = os.path.join(start, "Pictures")
         chooser = FileChooserIconView(path=pics if os.path.isdir(pics) else start,
                                       filters=["*.png", "*.jpg", "*.jpeg", "*.bmp", "*.webp"])
@@ -199,7 +200,7 @@ class QRScreen(ToolScreen):
         lay = BoxLayout(orientation="vertical")
         lay.add_widget(chooser)
         lay.add_widget(use)
-        pop = Popup(title="Choose a picture with a QR code", content=lay,
+        pop = Popup(title="Choose a picture with a QR code or barcode", content=lay,
                     size_hint=(0.92, 0.92))
 
         def _use(*a):

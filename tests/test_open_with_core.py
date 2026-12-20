@@ -8,8 +8,8 @@ assert c.plan({"kind": "file", "name": "big.txt", "mime": "text/plain"}, 5_000_0
 assert c.plan({"kind": "file", "name": "x.mp3", "mime": "audio/mpeg"}, 10) == ("music", "play")
 assert c.plan({"kind": "file", "name": "x.bin", "mime": ""}, 10) == ("file_inspector", "inspect")
 ch = c.choices({"kind": "file", "name": "song.mp3", "mime": ""}, 10)
-assert [x[0] for x in ch] == ["music", "file_inspector"] and ch[0][2] == "Play in Music Player"
-assert [x[0] for x in c.choices({"kind": "file", "name": "n.txt", "mime": "text/plain"}, 10)] == ["text_editor", "file_inspector"]
+assert [x[0] for x in ch] == ["music", "converter", "file_inspector"][::2 if len(ch) == 2 else 1] and ch[0][2] == "Play in Music Player"
+assert [x[0] for x in c.choices({"kind": "file", "name": "n.txt", "mime": "text/plain"}, 10)] == ["text_editor", "converter", "file_inspector"]
 assert [x[0] for x in c.choices({"kind": "text", "text": "hi"})] == ["text_workbench"]
 assert c.safe_name("../../etc/pas:swd") == "pas_swd" or c.safe_name("../../etc/pas:swd") == "passwd" or "/" not in c.safe_name("../../etc/pas:swd")
 assert c.safe_name("") == "shared_file" and c.safe_name("..") == "shared_file"

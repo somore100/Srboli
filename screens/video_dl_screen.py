@@ -16,6 +16,8 @@ from kivy.uix.spinner import Spinner
 from kivy.uix.textinput import TextInput
 
 import app_data
+from core import android_media
+from core import android_storage
 from core import page_save
 from core import theme
 from core import video_dl_core as core
@@ -105,6 +107,10 @@ class VideoDlScreen(ToolScreen):
         root.add_widget(self.bar)
         self.status = _wrap("", 12)
         root.add_widget(self.status)
+        self.open_btn = Button(text="Open the video", size_hint_y=None, height=0, font_size=sp(13),
+                               opacity=0, disabled=True)
+        self.open_btn.bind(on_release=lambda *a: self.open_last())
+        root.add_widget(self.open_btn)
         self.last_file = ""
         root.add_widget(BoxLayout())              # spare room at the bottom
         self._show_folder()
@@ -172,7 +178,16 @@ class VideoDlScreen(ToolScreen):
         self.status.color = color
 
     def _show_folder(self):
-        self.folder_lbl.text = "Saves to: " + self.folder
+        self.folder_lbl.text = "Saves to: " + android_storage.friendly(self.folder)
+
+    def _offer_open(self, show):
+        self.open_btn.height = dp(42) if show else 0
+        self.open_btn.opacity = 1 if show else 0
+        self.open_btn.disabled = not show
+
+    def open_last(self):
+        if not android_media.view_file(self.last_file):
+            self._say("No app on this phone could open it.", (1, 0.6, 0.55, 1))
 
     def _save(self):
         try:
@@ -191,7 +206,10 @@ class VideoDlScreen(ToolScreen):
         def work():
             try:
                 os.makedirs(folder, exist_ok=True)
-                message, color = f"Saved {page_save.save_page(url, folder)}", (0.6, 0.9, 0.6, 1)
+                saved = page_save.save_page(url, folder)
+                if ON_ANDROID:
+                    android_media.scan_file(saved)
+                message, color = f"Saved {android_storage.friendly(saved)}", (0.6, 0.9, 0.6, 1)
             except (page_save.PageError, OSError) as e:
                 message, color = str(e), (1, 0.6, 0.55, 1)
             Clock.schedule_once(lambda dt: self._say(message, color))
@@ -231,6 +249,7 @@ class VideoDlScreen(ToolScreen):
         self.go_btn.disabled = True
         self.cancel_btn.disabled = False
         self.bar.value = 0
+        self._offer_open(False)
         self._say("Starting... (looking up the video)")
         self._ticker = Clock.schedule_interval(self._tick, 1)
         self.job_thread = threading.Thread(
@@ -300,5 +319,11 @@ class VideoDlScreen(ToolScreen):
         self.bar.value = 100
         self.last_file = path
         name = os.path.basename(path) if path else "the video"
-        self._say(f"Saved {name}\nin {os.path.dirname(path) or self.folder}", (0.5, 0.86, 0.58, 1))
+        name = "".join(c for c in name if ord(c) <= 0xFFFF)     # emoji draw as boxes
+        where = android_storage.friendly(os.path.dirname(path) or self.folder)
+        if ON_ANDROID and path:
+            android_media.scan_file(path)
+            where += "\nIt is also in Gallery and My Files."
+            self._offer_open(True)
+        self._say(f"Saved {name}\nin {where}", (0.5, 0.86, 0.58, 1))
         self.url_in.text = ""

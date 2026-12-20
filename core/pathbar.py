@@ -17,7 +17,7 @@ import weakref
 from time import time
 
 from kivy.clock import Clock
-from kivy.graphics import Color, RoundedRectangle
+from kivy.graphics import Color, Rectangle, RoundedRectangle
 from kivy.properties import BooleanProperty, StringProperty
 from kivy.uix.widget import Widget
 from kivy.metrics import dp, sp
@@ -602,6 +602,11 @@ class VirtualLayout(FileChooserLayout):
         self._msg = Label(text="", font_size=sp(13), color=(0.8, 0.8, 0.8, 1), size_hint=(None, None),
                           halign="center")
         self._msg.bind(texture_size=lambda w, s: setattr(w, "size", (s[0] + dp(16), s[1] + dp(8))))
+        with self._msg.canvas.before:           # readable over the files
+            self._msg_bg = Color(0.08, 0.09, 0.11, 0)
+            box = Rectangle()
+        self._msg.bind(pos=lambda w, v: setattr(box, "pos", v),
+                       size=lambda w, v: setattr(box, "size", v))
         self.add_widget(self._msg)
         self.bind(pos=self._center_msg, size=self._center_msg)
         self._msg.bind(size=self._center_msg)
@@ -611,6 +616,7 @@ class VirtualLayout(FileChooserLayout):
 
     def set_message(self, text):
         self._msg.text = text
+        self._msg_bg.a = 0.9 if text else 0
 
     def set_data(self, items):
         self.rv.data = items
@@ -1041,6 +1047,9 @@ class _Extras:
         if self.rootpath and not os.path.realpath(path).startswith(os.path.realpath(self.rootpath)):
             self.path = self.rootpath
             return
+        if getattr(layout, "shown_path", None) != path:     # not the last folder's tiles
+            layout.set_data([])
+            layout.shown_path = path
         layout.set_message("Reading folder...")
         me = weakref.ref(self)
         fs = self.file_system
@@ -1065,8 +1074,13 @@ class _Extras:
                 return
             by_path = {e.path: e for e in found}
             keep = ctrl._apply_filters(list(by_path))
-            rows = []
+            rows, last = [], time()
             for p in keep:
+                if time() - last > 0.3:
+                    last = time()
+                    done = len(rows)
+                    Clock.schedule_once(lambda dt, d=done: gen == (me()._gen if me() else -1)
+                                        and layout.set_message(f"Reading folder... {d} of {len(keep)}"))
                 e = by_path[p]
                 if not ctrl.show_hidden and fs.is_hidden(p):
                     continue

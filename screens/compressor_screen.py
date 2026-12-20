@@ -96,7 +96,7 @@ class CompressorScreen(ToolScreen):
 
     def _method_picked(self, *a):
         key, _name, about = self._method()
-        shown = key == "similar"
+        shown = key in ("similar", "best")
         self.alike_row.height = dp(36) if shown else 0
         self.alike_row.opacity = 1 if shown else 0
         self.alike.disabled = not shown
@@ -181,15 +181,20 @@ class CompressorScreen(ToolScreen):
 
         def work():
             try:
-                result, error = core.compress(text, key, alike), None
+                if key == "best":
+                    result, won = core.best(text, alike)
+                    note = "Best here: " + next(n for k, n, _a in core.METHODS if k == won) + ". "
+                else:
+                    result, note = core.compress(text, key, alike), ""
+                error = None
             except Exception as e:
-                result, error = "", f"Couldn't compress it: {e}"
-            Clock.schedule_once(lambda dt: self._done(job, text, result, error))
+                result, note, error = "", "", f"Couldn't compress it: {e}"
+            Clock.schedule_once(lambda dt: self._done(job, text, result, error, note))
 
         self.thread = threading.Thread(target=work, daemon=True)
         self.thread.start()
 
-    def _done(self, job, text, result, error):
+    def _done(self, job, text, result, error, note=""):
         if job != self._job:
             return
         if not error and not result.strip():
@@ -204,7 +209,7 @@ class CompressorScreen(ToolScreen):
         self.output.text = result[:PREVIEW]
         self.output.cursor = (0, 0)          # read it from the top
         more = " Copy and Save give all of it." if len(result) > PREVIEW else ""
-        self.say(core.summary(text, result) + more)
+        self.say(note + core.summary(text, result) + more)
 
     # -- the result --------------------------------------------------------
     def copy(self):

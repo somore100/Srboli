@@ -314,6 +314,10 @@ class SrboliApp(App):
                         scr.open_path(item["path"])
                     elif action == "play":
                         scr.play(item["path"])
+                    elif action == "use":
+                        scr.use(item["path"])
+                    elif action == "add":
+                        scr.add_path(item["path"])
                     else:
                         scr.inspect(item["path"])
                 except Exception as e:

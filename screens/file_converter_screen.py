@@ -227,6 +227,11 @@ class FileConverterScreen(Screen):
         if skipped:
             self._status.text = f"Skipped {skipped} unsupported file(s)."
 
+    def add_path(self, path):
+        """A file handed over by "Open with": it joins the list on the Convert tab."""
+        self.show_tab("convert")
+        self._add_paths([path])
+
     def _clear(self):
         if self._running:
             return

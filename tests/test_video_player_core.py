@@ -24,5 +24,6 @@ assert q.delete()[0] and q.current is None and not q.delete()[0]
 
 item = {"kind": "file", "name": "clip.mp4", "mime": "video/mp4"}
 assert ow.plan(item) == ("video", "play")
-assert [c[0] for c in ow.choices(item)] == ["video", "file_inspector"]
+got = [c[0] for c in ow.choices(item)]              # the converter only where ffmpeg is
+assert got[:2] == ["video", "sticker"] and got[-1] == "file_inspector", got
 print("video player core OK")

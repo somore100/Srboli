@@ -47,7 +47,7 @@ android.extra_manifest_xml = extra_manifest.xml
 android.add_src = java
 
 # Picture to Text: Google's on-device text recogniser, model included (works offline)
-android.gradle_dependencies = com.google.mlkit:text-recognition:16.0.1
+android.gradle_dependencies = com.google.mlkit:text-recognition:16.0.1,com.google.zxing:core:3.5.3
 android.enable_androidx = True
 
 android.api = 34

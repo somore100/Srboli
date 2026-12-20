@@ -67,14 +67,25 @@ class StickerScreen(ToolScreen):
         choices.add_widget(self.back_sp)
         self.body.add_widget(choices)
 
-        tune = BoxLayout(size_hint_y=None, height=dp(36), spacing=theme.PAD["s"])
-        tune.add_widget(_label("Strength", size_hint_x=None, width=dp(62)))
-        self.strength = Slider(min=10, max=200, value=80)
-        tune.add_widget(self.strength)
+        # how much of the background goes: only shown while a background is being removed
+        self.help = _label("", size_hint_y=None, height=0, color=theme.MUTED)
+        self.body.add_widget(self.help)
+        tune = BoxLayout(size_hint_y=None, height=0, spacing=theme.PAD["s"])
+        self.tune = tune
+        self.strength = Slider(min=10, max=200, value=80, step=1)
+        for text, step in (("Less", -5), (None, 0), ("More", 5)):
+            if text is None:
+                tune.add_widget(self.strength)
+                continue
+            b = Button(text=text, font_size=sp(12), size_hint_x=None, width=dp(56))
+            b.bind(on_release=lambda w, s=step: self.nudge(s))
+            tune.add_widget(b)
         self.colour_in = TextInput(text="#3355ff", multiline=False, font_size=sp(12),
                                    size_hint_x=None, width=dp(84))
-        tune.add_widget(self.colour_in)
         self.body.add_widget(tune)
+        self.back_sp.bind(text=lambda *a: self._show_tune())
+        self._retry = Clock.create_trigger(lambda dt: self._auto_preview(), 0.6)
+        self.strength.bind(value=lambda *a: self._retry())
 
         go = BoxLayout(size_hint_y=None, height=dp(46), spacing=theme.PAD["s"])
         look = Button(text="Preview first frame", font_size=sp(13))
@@ -104,6 +115,32 @@ class StickerScreen(ToolScreen):
                 for col in range(int(w.width // side)):
                     Color(*((0.30, 0.31, 0.34, 1) if (row + col) % 2 else (0.20, 0.21, 0.24, 1)))
                     Rectangle(pos=(w.x + col * side, w.y + row * side), size=(side, side))
+
+    def _show_tune(self):
+        choice = self.back_sp.text
+        on = choice not in (NONE, AI)
+        self.help.text = "How much to remove: More takes more, Less keeps more." if on else ""
+        self.help.height = dp(22) if on else 0
+        self.tune.height = dp(40) if on else 0
+        self.tune.opacity = 1 if on else 0
+        self.tune.disabled = not on
+        if self.colour_in.parent and choice != OTHER:
+            self.tune.remove_widget(self.colour_in)
+        elif not self.colour_in.parent and choice == OTHER:
+            self.tune.add_widget(self.colour_in)
+        if on:
+            self._auto_preview()
+
+    def nudge(self, step):
+        self.strength.value = max(self.strength.min,
+                                  min(self.strength.max, self.strength.value + step))
+
+    def _auto_preview(self):
+        """Show what the new setting does, without pressing Preview."""
+        if self.busy:
+            self._retry()
+        elif self.path and self.back_sp.text not in (NONE, AI):
+            self.run(preview=True)
 
     def say(self, message):
         self.status.text = message
@@ -147,6 +184,9 @@ class StickerScreen(ToolScreen):
             mode=mode, colour=colour, tolerance=self.strength.value), KINDS[self.kind_sp.text]
 
     def out_dir(self):
+        if core.on_android():       # one place Gallery shows, wherever the source was
+            from core import android_storage
+            return os.path.join(android_storage.shared_storage_root(), "Pictures", "Srboli stickers")
         return os.path.join(os.path.dirname(os.path.abspath(self.path)), "Srboli stickers")
 
     def run(self, preview=False):
@@ -200,4 +240,11 @@ class StickerScreen(ToolScreen):
         self.out = out
         self.preview.source = out
         self.preview.reload()
-        self.say("This is how the first frame will look." if preview else f"Saved ({about}):\n{out}")
+        if preview:
+            return self.say("This is how the first frame will look.")
+        where = out
+        if core.on_android():
+            from core import android_media, android_storage
+            android_media.scan_file(out)
+            where = android_storage.friendly(out) + "\nIt is also in Gallery."
+        self.say(f"Saved ({about}):\n{where}")

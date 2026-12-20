@@ -169,3 +169,12 @@ def request_microphone():
         request_permissions([Permission.RECORD_AUDIO])
     except Exception as exc:
         print(f"!! request_microphone failed: {exc}")
+
+
+def friendly(path):
+    """A path in words a phone user knows: no "/storage/emulated/0"."""
+    for root in ("/storage/emulated/0", "/sdcard"):
+        if path == root or path.startswith(root + "/"):
+            rest = path[len(root):].strip("/").replace("/", " > ")
+            return "Phone storage" + (" > " + rest if rest else "")
+    return path

@@ -18,6 +18,7 @@
     <data android:mimeType="text/*" />
     <data android:mimeType="image/*" />
     <data android:mimeType="audio/*" />
+    <data android:mimeType="video/*" />
     <data android:mimeType="application/pdf" />
     <data android:mimeType="application/zip" />
 </intent-filter>

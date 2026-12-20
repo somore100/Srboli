@@ -253,7 +253,12 @@ class StudioCanvas(StencilView):
             self.on_view()
             return True
         touch.grab(self)
+        # a finger whose lift never arrived would otherwise stay "down" and drive the zoom
+        for uid, old in list(self._touches.items()):
+            if getattr(old, "time_end", -1) != -1:
+                self._touches.pop(uid)
         self._touches[touch.uid] = touch
+        self._last_pan = touch.pos
         if len(self._touches) >= 2:
             self._cancel()
             self._pinch = None
@@ -341,15 +346,18 @@ class StudioCanvas(StencilView):
                 mid = self._loc(((a.x + b.x) / 2, (a.y + b.y) / 2))
                 d = math.hypot(a.x - b.x, a.y - b.y)
                 self.view.h = self.height
-                if self._pinch and self._pinch[1] > 1:
+                # fingers almost touching make tiny moves into huge ratios: ignore those
+                if self._pinch and min(d, self._pinch[1]) > dp(40):
                     self.view.pan(mid[0] - self._pinch[0][0], mid[1] - self._pinch[0][1])
-                    self.view.zoom_at(mid[0], mid[1], d / self._pinch[1])
+                    self.view.zoom_at(mid[0], mid[1], max(0.85, min(1.18, d / self._pinch[1])))
                     self.redraw()
                     self.on_view()
                 self._pinch = (mid, d)
             return True
         if self._mode == "pan":
-            self.view.pan(touch.dx, touch.dy)
+            # from the last place seen: the same move can arrive twice (grabbed touch)
+            self.view.pan(touch.x - self._last_pan[0], touch.y - self._last_pan[1])
+            self._last_pan = touch.pos
             self.redraw()
             self.on_view()
             return True
@@ -1145,6 +1153,7 @@ class StudioScreen(Screen):
         add("< Back", lambda: self._guard(self._leave), 70)
         self.title_label = Label(text="[b]Srboli Studio[/b]", markup=True, font_size=sp(14),
                                  size_hint_x=None, width=dp(190), halign="left")
+        self.title_label.valign = "middle"
         self.title_label.bind(size=lambda w, s: setattr(w, "text_size", s))
         bar.add_widget(self.title_label)
         add("New", self.new_doc, 50)

@@ -293,7 +293,13 @@ def to_png(matrix, path, scale=10, border=4):
 
 
 # ---------- scanning ----------
+def on_android():
+    return "ANDROID_ARGUMENT" in os.environ
+
+
 def can_scan():
+    if on_android():
+        return True
     try:
         import cv2  # noqa: F401
         return True
@@ -301,8 +307,47 @@ def can_scan():
         return False
 
 
+def _zxing(data, width, height):
+    """The text in a grey picture (one byte a pixel) by ZXing, or None."""
+    from jnius import autoclass
+    source = autoclass("com.google.zxing.PlanarYUVLuminanceSource")(
+        data, width, height, 0, 0, width, height, False)
+    bitmap = autoclass("com.google.zxing.BinaryBitmap")(
+        autoclass("com.google.zxing.common.HybridBinarizer")(source))
+    try:
+        return autoclass("com.google.zxing.MultiFormatReader")().decode(bitmap).getText()
+    except Exception:                       # ZXing's way of saying "nothing here"
+        return None
+
+
+def scan_android(path, decode=_zxing):
+    """(text, error): QR code or barcode in a picture, on a phone. A photo is tried at a
+    few sizes, turned (barcodes lie any way) and inverted."""
+    try:
+        from PIL import Image, ImageOps
+        with Image.open(path) as picture:
+            grey = ImageOps.exif_transpose(picture).convert("L")
+    except Exception:
+        return None, "Could not read that picture."
+    try:
+        for side in (1600, 1000, 600):
+            small = grey.copy()
+            small.thumbnail((side, side))
+            for im in (small, small.rotate(90, expand=True), ImageOps.invert(small)):
+                # a white edge: a code cut right at its border is not found otherwise
+                im = ImageOps.expand(im, border=20, fill=255)
+                text = decode(im.tobytes(), im.width, im.height)
+                if text:
+                    return str(text), ""
+    except Exception as e:
+        return None, f"Scanning failed: {e}"
+    return None, "No QR code or barcode found in that picture."
+
+
 def scan_image(path):
     """(text, error): the text of the QR code in a picture."""
+    if on_android():
+        return scan_android(path)
     try:
         import cv2
     except Exception:
