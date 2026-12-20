@@ -111,9 +111,9 @@ Good to know:
 
 ## Status and roadmap
 
-Latest release: **5.82**.
+Latest release: **5.83**.
 
-**Since 5.82 (not released yet)**
+**New in 5.83 (some of it still being tried on real devices)**
 
 - Phones read QR codes and barcodes from a picture; saved videos and stickers show in Gallery.
 - Morse: two big keys or one key with your own timing. Text Compressor: "Best" tries the methods for you.
