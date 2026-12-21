@@ -154,8 +154,8 @@ def network(host="github.com", timeout=6):
                 pass
         return OK, "Network", f"Connected to {host} with valid certificates."
     except ssl.SSLCertVerificationError as e:
-        bundle = os.environ.get("SSL_CERT_FILE", "")
-        read = f" ({ctx.cert_store_stats()['x509_ca']} certificates read{', from the app\'s bundle' if bundle else ''})"
+        source = ", from the app's bundle" if os.environ.get("SSL_CERT_FILE") else ""
+        read = f" ({ctx.cert_store_stats()['x509_ca']} certificates read{source})"
         return PROBLEM, "Certificates", f"{host} was refused: {e.verify_message}{read}. Downloads will fail."
     except OSError as e:
         return WARN, "Network", f"Found {host} but could not connect: {e}."
