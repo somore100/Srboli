@@ -19,6 +19,7 @@ from kivy.uix.textinput import TextInput
 import app_data
 from core import android_media
 from core import android_storage
+from core import fonts
 from core import page_save
 from core import theme
 from core import video_dl_core as core
@@ -89,7 +90,9 @@ class VideoDlScreen(ToolScreen):
         root.add_widget(urow)
 
         orow = BoxLayout(size_hint_y=None, height=dp(42), spacing=theme.PAD["s"])
-        self.fmt = Spinner(text=fmt, values=list(core.FORMATS), font_size=sp(12))
+        self.fmt = Spinner(text=fmt, values=core.choices(core.has_ffmpeg()), font_size=sp(12))
+        if fmt not in self.fmt.values:
+            self.fmt.text = core.DEFAULT_FORMAT
         self.fmt.bind(text=lambda *a: self._save())
         orow.add_widget(self.fmt)
         pick = Button(text="Folder...", size_hint_x=None, width=dp(96), font_size=sp(12))
@@ -215,6 +218,8 @@ class VideoDlScreen(ToolScreen):
         self._say(f"Ready - using {how}.{extra}", (0.62, 0.66, 0.75, 1))
 
     def _say(self, text, color=(0.85, 0.87, 0.92, 1)):
+        text = fonts.drawable(text)                 # titles carry emoji and Japanese
+        text, self.status.markup = fonts.markup(text)
         self.status.text = text
         self.status.color = color
 
@@ -445,7 +450,6 @@ class VideoDlScreen(ToolScreen):
             return
         if count == 1:
             name = os.path.basename(self.last_file) if self.last_file else "the video"
-            name = "".join(c for c in name if ord(c) <= 0xFFFF)     # emoji draw as boxes
             text = f"Saved {name}\nin {where}"
         else:
             text = f"Saved {saved} of {count} in {where}"
@@ -461,6 +465,10 @@ class VideoDlScreen(ToolScreen):
     def _on_line(self, text):
         self._heard = time.monotonic()
         self._tidying = text.startswith(_TIDY)
+        for tag, words in (("[ExtractAudio] Destination:", "Converting the sound: "),
+                           ("[Merger] Merging formats into", "Joining video and sound: ")):
+            if text.startswith(tag):
+                text = words + os.path.basename(text[len(tag):].strip().strip('"'))
         if text.startswith("[download] Destination:"):
             self._progress_seen = True          # no longer "looking up"
             text = "Downloading..."

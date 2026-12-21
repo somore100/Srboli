@@ -28,7 +28,8 @@ FORMATS = {
     "Up to 1080p": ("bv*[height<=1080]+ba/b[height<=1080]/b", ""),
     "Up to 720p": ("bv*[height<=720]+ba/b[height<=720]/b", ""),
     "Up to 480p (small)": ("bv*[height<=480]+ba/b[height<=480]/b", ""),
-    "Sound only": ("ba/b", "audio"),
+    "Sound only": ("ba/b", "audio"),            # m4a: the site's own sound, not re-made
+    "MP3 (sound only)": ("ba/b", "mp3"),        # plays everywhere; needs ffmpeg
 }
 DEFAULT_FORMAT = "Up to 1080p"
 OUT_TEMPLATE = "%(title).120B [%(id)s].%(ext)s"
@@ -142,6 +143,11 @@ def missing_solver():
     return "ANDROID_ARGUMENT" not in os.environ and importlib.util.find_spec("yt_dlp_ejs") is None
 
 
+def choices(ffmpeg):
+    """The qualities offered: making an MP3 needs ffmpeg, so without it that one is left out."""
+    return [label for label, (_sel, mode) in FORMATS.items() if ffmpeg or mode != "mp3"]
+
+
 def install_hint(android=False):
     if android:
         return ("The video downloader needs yt-dlp, which is missing from this phone build. "
@@ -155,7 +161,7 @@ def format_for(label, ffmpeg=True):
     """(format selector, mode). Without ffmpeg separate streams can't be joined,
     so only ready-made single files are asked for."""
     sel, mode = FORMATS.get(label, FORMATS[DEFAULT_FORMAT])
-    if not ffmpeg and mode != "audio":
+    if not ffmpeg and mode not in ("audio", "mp3"):
         h = re.search(r"height<=(\d+)", sel)
         sel = f"b[height<={h.group(1)}]/b" if h else "b"
     return sel, mode
@@ -180,8 +186,10 @@ def module_options(out_dir, label, hook, ffmpeg=True, playlist=False):
     }
     if js_runtime() == "node":      # yt-dlp only looks for deno by itself
         opts["js_runtimes"] = {"node": {}}
-    if mode == "audio" and ffmpeg:
-        opts["postprocessors"] = [{"key": "FFmpegExtractAudio", "preferredcodec": "m4a"}]
+    if mode in ("audio", "mp3") and ffmpeg:
+        opts["postprocessors"] = [{"key": "FFmpegExtractAudio",
+                                   "preferredcodec": "mp3" if mode == "mp3" else "m4a",
+                                   "preferredquality": "192"}]
     elif ffmpeg:
         opts["merge_output_format"] = "mp4"
     return opts
@@ -196,7 +204,9 @@ def program_args(path, url, out_dir, label, ffmpeg=True, playlist=False):
             "-o", os.path.join(out_dir, OUT_TEMPLATE),
             "--print", "after_move:SRBOLI_FILE %(filepath)s",
             "--no-playlist" if not playlist else "--yes-playlist"]
-    if mode == "audio" and ffmpeg:
+    if mode == "mp3" and ffmpeg:
+        args += ["-x", "--audio-format", "mp3", "--audio-quality", "192K"]
+    elif mode == "audio" and ffmpeg:
         args += ["-x", "--audio-format", "m4a"]
     elif ffmpeg:
         args += ["--merge-output-format", "mp4"]
@@ -319,7 +329,7 @@ def _run_program(command, on_progress, cancel, say):
             elif line.startswith("ERROR"):
                 last_err = line
             elif line and not p:
-                say(line[:160])
+                say(line[:400])
         code = proc.wait()
     finally:
         ended.set()

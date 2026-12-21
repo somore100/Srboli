@@ -18,6 +18,13 @@ assert h["percent"] == 25.0 and h["eta"] == "01:15" and h["speed"] == "1.0KiB/s"
 assert "25%" in v.progress_text(h)
 a = v.program_args("yt-dlp", "https://x.test/v", "/out", "Sound only", ffmpeg=True)
 assert "-x" in a and a[-2:] == ["--", "https://x.test/v"] and "--no-playlist" in a
+m = v.program_args("yt-dlp", "https://x.test/v", "/out", "MP3 (sound only)", ffmpeg=True)
+assert m[m.index("--audio-format") + 1] == "mp3" and "-x" in m
+assert "MP3 (sound only)" in v.choices(True) and "MP3 (sound only)" not in v.choices(False)
+from core import fonts
+assert fonts.drawable("Lo-fi \U0001f30a Chill \u2b50") == "Lo-fi  Chill "
+assert fonts.markup("plain [x]", "f.ttf") == ("plain [x]", False)
+assert fonts.markup("a [\u6771\u4eac]", "f.ttf") == ("a &bl;[font=f.ttf]\u6771\u4eac[/font]&br;", True)
 assert "pip install yt-dlp" in v.install_hint() and "phone" in v.install_hint(android=True)
 assert "terms" in v.TERMS_NOTE
 assert "403" in v._short_error("ERROR: HTTP Error 403: Forbidden")
