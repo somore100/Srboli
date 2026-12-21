@@ -111,9 +111,9 @@ Good to know:
 
 ## Status and roadmap
 
-Latest release: **5.85**.
+Latest release: **5.86**.
 
-**Since 5.85 (not released yet)**
+**New in 5.86 (some of it still being tried on real devices)**
 
 - Add-ons: turn another command-line program (a GitHub project or one you have) into a screen; arrange its fields; go back to a version that worked.
 - Helper programs: Srboli can download ffmpeg and yt-dlp, checked against their published checksums (on by default, switch in Settings).
@@ -122,6 +122,7 @@ Latest release: **5.85**.
 - Video Downloader: save a page together with its stylesheets, scripts, pictures and fonts.
 - Phones: secure downloads work again (certificates), no more bouncing past the end of pages, big folders show their first files at once.
 - Fixes: touch test no longer calls quick tapping a duplicate, the QR text box has no dead area, lesson links survive punctuation.
+- AI on phones: starts as an online service; Ollama and LM Studio are offered as being on your computer.
 - Function plotter: a slider that an expression uses can now be deleted.
 
 **New in 5.85 (some of it still being tried on real devices)**

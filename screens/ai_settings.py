@@ -157,7 +157,8 @@ class AISettings(BoxLayout):
         btns.add_widget(self.test_btn)
         btns.add_widget(self.save_btn)
         b.add_widget(btns)
-        guide = Button(text="Help me set up Ollama...", font_size=sp(12),
+        guide = Button(text=("Use Ollama from your computer..." if platform == "android"
+                             else "Help me set up Ollama..."), font_size=sp(12),
                        size_hint_y=None, height=dp(38))
         guide.bind(on_release=lambda *a: self._guide())
         b.add_widget(guide)
@@ -265,6 +266,9 @@ class AISettings(BoxLayout):
         spinner.text = "Add from a list (OpenAI, Gemini, LM Studio...)"
         self.add_ai(*row)
         self.status.text = f"{row[0]} added. Fill in the key if it needs one, pick a model, Save."
+        if ai_core.EXAMPLE_PC in row[2]:
+            self.status.text = (f"{row[0]} added. Put your computer's address in place of "
+                                f"{ai_core.EXAMPLE_PC}, pick a model, Save.")
 
     def _choices(self, title, rows):
         """A scrolling list of buttons; rows are (text, function)."""
@@ -408,7 +412,7 @@ class AISettings(BoxLayout):
 
     def _new(self):
         self._store()
-        pr = ai_core.new_profile("ollama", "New AI")
+        pr = ai_core.new_profile(ai_core.FIRST_PROVIDER, "New AI")
         self._cfg["profiles"].append(pr)
         self._pid = pr["id"]
         self._refresh_profiles()

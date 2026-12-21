@@ -32,6 +32,14 @@ DEFAULT_URLS = {"srboliai": "http://127.0.0.1",
                 "openai": "https://api.openai.com/v1",
                 "anthropic": "https://api.anthropic.com"}
 
+# A phone runs no Ollama or LM Studio of its own: there they are on a computer in the
+# same Wi-Fi, and a new AI starts as an online service.
+ON_PHONE = "ANDROID_ARGUMENT" in os.environ
+FIRST_PROVIDER = "openai" if ON_PHONE else "ollama"
+EXAMPLE_PC = "192.168.1.10"
+if ON_PHONE:
+    PROVIDER_LABELS["ollama"] = "Ollama (on your computer)"
+
 # the screens that have AI buttons: key -> what the button does
 TOOLS = {
     "file_sorter": "File Rules - write a sorting rule from a plain-words description",
@@ -43,7 +51,7 @@ TOOLS = {
 
 DEFAULTS = {
     "enabled": False,
-    "provider": "ollama",
+    "provider": FIRST_PROVIDER,
     "urls": dict(DEFAULT_URLS),
     "models": {p: "" for p in PROVIDERS},
     "api_key": "",
@@ -79,10 +87,17 @@ PRESETS = [
     ("Mistral", "openai", "https://api.mistral.ai/v1"),
     ("DeepSeek", "openai", "https://api.deepseek.com/v1"),
     ("Together", "openai", "https://api.together.xyz/v1"),
-    ("LM Studio (this computer)", "openai", "http://localhost:1234/v1"),
-    ("Ollama (this computer)", "ollama", "http://localhost:11434"),
     ("Other OpenAI-compatible", "openai", "https://"),
 ]
+
+
+def local_presets(phone):
+    where, host = ("on your computer", EXAMPLE_PC) if phone else ("this computer", "localhost")
+    return [(f"LM Studio ({where})", "openai", f"http://{host}:1234/v1"),
+            (f"Ollama ({where})", "ollama", f"http://{host}:11434")]
+
+
+PRESETS[-1:-1] = local_presets(ON_PHONE)
 
 
 def number(value, low, high, default=0):
@@ -174,6 +189,15 @@ def profile_label(pr):
     return f"{pr['name']} ({pr['model'] or 'no model'})"
 
 
+def off_the_phone(pr):
+    """An Ollama entry nobody filled in, pointing at the phone itself, can never work."""
+    if (pr["provider"] == "ollama" and not pr["model"].strip()
+            and pr["url"].rstrip("/") == DEFAULT_URLS["ollama"]):
+        name = "" if pr["name"] in ("Ollama (local model)", "Ollama (on your computer)") else pr["name"]
+        return dict(new_profile("openai", name, pid=pr["id"]))
+    return pr
+
+
 def load():
     raw = read_json(_path(), {})
     raw = raw if isinstance(raw, dict) else {}
@@ -211,6 +235,8 @@ def load():
                 profiles.append(new_profile(p, "", cfg["urls"][p], cfg["models"][p],
                                             cfg["api_key"] if p != "ollama" else "",
                                             "from-" + p))
+    if ON_PHONE:
+        profiles = [off_the_phone(pr) for pr in profiles]
     cfg["profiles"] = profiles
     cfg["active"] = raw.get("active") if isinstance(raw.get("active"), str) \
         and any(raw["active"] == q["id"] for q in profiles) else profiles[0]["id"]

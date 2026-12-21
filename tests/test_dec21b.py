@@ -45,6 +45,14 @@ assert len(chat.messages) == 16                                  # nothing remov
 C.save_state(True, chat.messages, "x", chat.summary, chat.summarized)
 st = C.load_state(); assert st["summary"] == "SUM" and st["summarized"] == chat.summarized
 
+# on a phone: no AI "on this computer", and the untouched Ollama entry is replaced
+names = [n for n, _p, _u in ai_core.local_presets(True)]
+assert names == ["LM Studio (on your computer)", "Ollama (on your computer)"]
+old = ai_core.new_profile("ollama", pid="a")
+assert ai_core.off_the_phone(old)["provider"] == "openai" and ai_core.off_the_phone(old)["id"] == "a"
+mine = ai_core.new_profile("ollama", url="http://192.168.1.5:11434", pid="b")
+assert ai_core.off_the_phone(mine) is mine
+
 # local apps and files
 assert local_ai.find_servers(lambda p, u: ["llm", "text-embed"] if ":1234" in u else None) == \
     [("LM Studio", "openai", "http://localhost:1234/v1", ["llm"])]
