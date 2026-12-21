@@ -93,6 +93,12 @@ Put the volumes made by split back into the original files, and check them.
 
 - `--out-dir`: folder that gets the rebuilt files (default: the volume folder)
 
+**`upscale PATH --out-dir OUT-DIR`** *writes*  
+Make a picture 4x (or 2x) bigger with AI. A new file; needs the upscaler installed from Image Tools first.
+
+- `--kind`: what the picture is
+- `--factor`: how many times bigger
+
 ### Setup
 
 **`list`**  

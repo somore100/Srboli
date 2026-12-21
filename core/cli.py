@@ -323,6 +323,26 @@ def _join(a):
     return f"Rebuilt and checked {count} file(s) in {out}", {"path": out, "files": count}
 
 
+@command("upscale", "Make a picture 4x (or 2x) bigger with AI. A new file; needs the upscaler "
+         "installed from Image Tools first.", writes=True, args=[
+             _arg("path", "picture", path=True),
+             _arg("--out-dir", "folder for the result", required=True, path=True),
+             _arg("--kind", "what the picture is", choices=["photo", "drawing"], default="photo"),
+             _arg("--factor", "how many times bigger", choices=["2", "4"], default="4")])
+def _upscale(a):
+    from core import upscale_core as up
+    src = os.path.abspath(os.path.expanduser(a.path))
+    out_dir = os.path.abspath(os.path.expanduser(a.out_dir))
+    if not os.path.isfile(src) or not os.path.isdir(out_dir):
+        raise CliError("Give an existing picture and an existing output folder.")
+    model = up.MODELS["Photos" if a.kind == "photo" else "Drawings and anime"]
+    try:
+        out, (w, h) = up.upscale(src, out_dir, model, int(a.factor))
+    except (up.UpscaleError, OSError, ValueError) as e:
+        raise CliError(str(e))
+    return f"Wrote {out} ({w} x {h})", {"path": out, "width": w, "height": h}
+
+
 @command("list", "List the commands.", ai=False, args=[_arg("--json", "ignored here: use the global --json", flag=True, hidden=True)])
 def _list(a):
     rows = [{"name": c["name"], "summary": c["summary"], "writes": c["writes"],

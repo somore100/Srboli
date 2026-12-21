@@ -4,6 +4,9 @@ HELP = {
               "download and asks first: it is someone else's program and can reach your files.\n\n"
               "Then pick a command, fill the fields and press Run. 'Arrange' renames, moves and "
               "hides fields. 'Versions' updates, or goes back to one that worked.",
+    "image_tools": "Add pictures, pick a tab and press the button. Originals are never changed.\n\n"
+                   "Resize stretches and sharpens. AI upscale draws new detail with Real-ESRGAN: "
+                   "a one-time download, for computers with a Vulkan graphics card.",
     "volumes": "Add files or a folder, say how big one volume may be, and press Split. 'Join' "
                "rebuilds the files and checks them against the originals.\n\n'More options': where "
                "the volumes go, their name, files to leave out, and never cutting a file.\n\n"

@@ -119,6 +119,7 @@ Latest release: **5.88**.
 - Volume Splitter: more options, plus `split` and `join` commands for the terminal and AI apps.
 - [All commands](docs/COMMANDS.md), also under Settings in the app.
 - Video Downloader: an MP3 choice, and Japanese, Chinese and Korean titles show as letters instead of boxes.
+- Image Tools: AI upscaling with Real-ESRGAN (computers only; downloaded on request).
 - Phone: downloading videos failed with "'str' object has no attribute 'write'"; fixed.
 - Tools that cannot run on your device are left out and named in one line.
 

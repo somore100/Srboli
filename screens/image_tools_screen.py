@@ -21,6 +21,7 @@ from kivy.uix.widget import Widget
 
 from core import image_tools_core as core
 from core import theme
+from core import upscale_core as upscaler
 from screens.scaffold import ToolScreen
 
 OFF = (0.25, 0.25, 0.25, 1)
@@ -58,10 +59,12 @@ class ImageToolsScreen(ToolScreen):
         self.paths = []
         self._running = False
 
+        self._cancel = threading.Event()
         tabs = _row()
         self.tab_btns = {}
         for key, label in (("each", "Shrink / compress"), ("resize", "Resize / upscale"),
-                           ("combine", "Combine")):
+                           ("combine", "Combine")) + (
+                (("ai", "AI upscale"),) if upscaler.build() or upscaler.program() else ()):
             b = Button(text=label, font_size=sp(12))
             b.bind(on_release=lambda *a, k=key: self.set_mode(k))
             tabs.add_widget(b)
@@ -114,6 +117,16 @@ class ImageToolsScreen(ToolScreen):
         for w in (self.fit_sp, self.sharp_sp):
             w.bind(text=lambda *a: self.update_preview())
         self.rhow_sp.bind(text=lambda *a: self.set_mode("resize"))
+        self.model_sp = Spinner(text="Photos", values=list(upscaler.MODELS), font_size=sp(12))
+        self.factor_sp = Spinner(text="4x", values=[f"{n}x" for n in upscaler.FACTORS],
+                                 font_size=sp(12), size_hint_x=0.4)
+        self.get_btn = Button(font_size=sp(13))
+        self.get_btn.bind(on_release=lambda *a: self.get_upscaler())
+        self.cancel_btn = Button(text="Cancel", font_size=sp(13), size_hint_x=0.4, disabled=True)
+        self.cancel_btn.bind(on_release=lambda *a: self._cancel.set())
+        self.credit = Label(text=upscaler.CREDIT + " Needs a graphics card with Vulkan.",
+                            font_size=sp(11), color=theme.MUTED, halign="left", valign="middle")
+        self.credit.bind(size=lambda w, v: setattr(w, "text_size", v))
         self.q_label = Label(text="", font_size=sp(12), size_hint_x=None, width=dp(110))
         self.q_slider = Slider(min=10, max=100, step=1, value=85)
         self.q_slider.bind(value=lambda *a: self._sync_q())
@@ -156,12 +169,73 @@ class ImageToolsScreen(ToolScreen):
             self.opts.add_widget(_put(_row(34), self.fmt_sp))
             self.opts.add_widget(self.rprev)
             self.run_btn.text = "Resize"
+        elif mode == "ai":
+            self.opts.add_widget(_put(_row(), self.model_sp, self.factor_sp))
+            self.opts.add_widget(_put(_row(34), self.fmt_sp))
+            if upscaler.program():
+                self.opts.add_widget(_put(_row(), self.cancel_btn))
+            else:
+                entry = upscaler.build()
+                self.get_btn.text = f"Download the upscaler ({entry[2]} MB)"
+                self.opts.add_widget(_put(_row(), self.get_btn, self.cancel_btn))
+            self.opts.add_widget(_put(_row(34), self.credit))
+            self.run_btn.text = "Upscale"
         else:
             self.opts.add_widget(_put(_row(), self.layout_sp, self.cols_sp))
             self.opts.add_widget(_put(_row(), self.gap_sp, self.size_sp, self.cfmt_sp))
             self.run_btn.text = "Combine into one image"
         self.opts.add_widget(_put(_row(34), self.q_label, self.q_slider))
         self.update_preview()
+
+    # ----- the AI upscaler -----
+    def get_upscaler(self):
+        if self._running:
+            return
+        self._running = True
+        self._cancel = cancel = threading.Event()
+        self.run_btn.disabled = self.get_btn.disabled = True
+        self.cancel_btn.disabled = False
+        self.status.text, self.status.color = "Downloading the upscaler...", theme.MUTED
+
+        def progress(done, total):
+            text = f"Downloading... {done * 100 // total}%" if total else "Downloading..."
+            Clock.schedule_once(lambda dt: setattr(self.status, "text", text))
+
+        def work():
+            try:
+                upscaler.install(progress, cancel.is_set)
+                msg, ok = "The upscaler is ready.", True
+            except upscaler.UpscaleError as e:
+                msg, ok = str(e), False
+
+            def done(dt):
+                self.get_btn.disabled = False
+                self._finish(msg, ok)
+                self.set_mode(self.mode)
+            Clock.schedule_once(done)
+
+        self.job = threading.Thread(target=work, daemon=True)
+        self.job.start()
+
+    def _upscale(self, paths, s, out_dir):
+        done, errors = 0, []
+        for n, p in enumerate(paths, 1):
+            def percent(value, n=n):
+                Clock.schedule_once(lambda dt: setattr(
+                    self.status, "text", f"Upscaling {n} of {len(paths)}: {value:.0f}%"))
+            percent(0)
+            try:
+                upscaler.upscale(p, out_dir, s["model"], s["factor"], s["fmt"],
+                                 s["quality"], percent, self._cancel)
+                done += 1
+            except upscaler.Cancelled:
+                return f"Cancelled. {done} done before that.", False
+            except Exception as e:
+                errors.append(f"{os.path.basename(p)}: {e}")
+        msg = f"{done} of {len(paths)} upscaled\nSaved in {out_dir}"
+        if errors:
+            msg += "\nProblems: " + "; ".join(errors[:2])
+        return msg, not errors
 
     def resize_settings(self):
         def num(w):
@@ -282,6 +356,9 @@ class ImageToolsScreen(ToolScreen):
         if self.mode == "combine" and len(self.paths) < 2:
             self.status.text = "Add at least two pictures to combine."
             return
+        if self.mode == "ai" and not upscaler.program():
+            self.status.text = "Download the upscaler first."
+            return
         if self.mode == "resize" and self.update_preview() is None:
             self.status.text = self.rprev.text
             return
@@ -291,12 +368,18 @@ class ImageToolsScreen(ToolScreen):
         self.status.color = theme.MUTED
         paths, s, mode = list(self.paths), self.settings(), self.mode
         s["resize"] = self.resize_settings()
+        s["model"] = upscaler.MODELS[self.model_sp.text]
+        s["factor"] = int(self.factor_sp.text[:-1])
+        self._cancel = threading.Event()
+        self.cancel_btn.disabled = mode != "ai"
         threading.Thread(target=self._work, args=(paths, s, mode), daemon=True).start()
 
     def _work(self, paths, s, mode):
         out_dir = core.out_dir_for(paths[0])
         try:
-            if mode == "combine":
+            if mode == "ai":
+                msg, ok = self._upscale(paths, s, out_dir)
+            elif mode == "combine":
                 out, size = core.combine_files(paths, out_dir, s["layout"], s["cols"],
                                                s["gap"], (255, 255, 255), s["size"],
                                                s["cfmt"], s["quality"])
@@ -334,5 +417,6 @@ class ImageToolsScreen(ToolScreen):
     def _finish(self, msg, ok):
         self._running = False
         self.run_btn.disabled = False
+        self.cancel_btn.disabled = True
         self.status.text = msg
         self.status.color = theme.SUCCESS if ok else theme.DANGER
