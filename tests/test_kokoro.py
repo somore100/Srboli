@@ -39,6 +39,33 @@ with tempfile.TemporaryDirectory() as tmp:
         pass
     assert not os.path.exists(os.path.join(tmp, "outside"))
 
+    # without tarfile.data_filter (Python 3.10.11 on Windows): no link may climb out
+    had = getattr(tarfile, "data_filter", None)
+    if had:
+        del tarfile.data_filter
+    try:
+        victim = Path(tmp, "victim")
+        victim.write_text("safe")
+        for kind, link in ((tarfile.LNKTYPE, "../victim"), (tarfile.SYMTYPE, "../../../victim"),
+                           (tarfile.SYMTYPE, str(victim))):
+            evil = os.path.join(tmp, "link.tar.bz2")
+            with tarfile.open(evil, "w:bz2") as tar:
+                info = tarfile.TarInfo("a/b/link")
+                info.type, info.linkname = kind, link
+                tar.addfile(info)
+                over = tarfile.TarInfo("a/b/link")
+                over.size = 4
+                tar.addfile(over, io.BytesIO(b"evil"))
+            try:
+                k.unpack(evil, os.path.join(tmp, "in2"))
+                raise AssertionError(f"unsafe link unpacked: {link}")
+            except k.FetchError:
+                pass
+            assert victim.read_text() == "safe"
+    finally:
+        if had:
+            tarfile.data_filter = had
+
     # a whole install from local files
     server = os.path.join(tmp, "server")
     os.makedirs(os.path.join(server, k._VERSION))

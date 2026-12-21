@@ -80,20 +80,26 @@ def installed(data_dir):
                 and os.path.isfile(os.path.join(model_dir(data_dir), "voices.bin")))
 
 
+def _downward(name):
+    """A relative path that only goes down: not from the root, no drive, no ".."."""
+    parts = name.replace("\\", "/").split("/")
+    return parts[0] != "" and ":" not in parts[0] and ".." not in parts
+
+
 def unpack(archive, folder):
     """Extract a .tar.bz2 without letting anything land outside `folder`."""
     with tarfile.open(archive, "r:bz2") as tar:
         if hasattr(tarfile, "data_filter"):
             tar.extractall(folder, filter="data")
             return
-        root = os.path.realpath(folder)
+        # Python without that filter (3.10.11, in the Windows build). Every name and link
+        # target must go downwards only: a symlink is read from its own folder and a hard
+        # link from the top, so with no ".." and nothing absolute neither can point outside.
         for m in tar.getmembers():
-            targets = [m.name]
-            if m.issym() or m.islnk():
-                targets.append(os.path.join(os.path.dirname(m.name), m.linkname))
-            for t in targets:
-                if not os.path.realpath(os.path.join(root, t)).startswith(root + os.sep):
-                    raise FetchError("The download has an unsafe path in it.")
+            names = [m.name] + ([m.linkname] if m.issym() or m.islnk() else [])
+            if not (m.isfile() or m.isdir() or m.issym() or m.islnk()) \
+                    or not all(_downward(n) for n in names):
+                raise FetchError("The download has an unsafe path in it.")
         tar.extractall(folder)
 
 

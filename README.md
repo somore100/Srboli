@@ -111,15 +111,16 @@ Good to know:
 
 ## Status and roadmap
 
-Latest release: **5.84**.
+Latest release: **5.85**.
 
-**Since 5.84 (not released yet)**
+**New in 5.85 (some of it still being tried on real devices)**
 
 - Learn: courses can be written lesson by lesson, so local models cover far more; the path stays narrow on wide screens.
 - AI: add a service from a list, pick a model it offers, set temperature, context size and answer length.
 - AI: finds LM Studio, Ollama and model files already on the computer; no key needed at home.
 - AI Chat: long chats are summarized instead of being cut off.
 - Feedback: pictures and files can be attached (the relay script needs redeploying first).
+- Security: unpacking the downloaded voice can no longer write outside its folder on older Python.
 
 **New in 5.84 (some of it still being tried on real devices)**
 
