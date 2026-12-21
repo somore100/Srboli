@@ -113,6 +113,10 @@ Good to know:
 
 Latest release: **5.87**.
 
+**Since 5.87 (not released yet)**
+
+- Video Downloader: several links at once, one per line.
+
 **New in 5.87** (5.86 had no Android file)
 
 - Fixes the Android build, and the device check missing from 5.86 on Windows.

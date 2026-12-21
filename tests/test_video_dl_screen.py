@@ -61,4 +61,21 @@ def broken(*a, **k):
 core.download = broken
 s.url_in.text = "https://site.test/v/3"; s.start()
 assert wait(lambda: not s._busy) and "isn't supported" in s.status.text and not s.go_btn.disabled
+# several links at once: one that fails does not stop the others, and only it stays
+done = []
+def some(url, folder, label, on_progress=None, cancel=None, on_line=None):
+    if url.endswith("bad"):
+        raise RuntimeError("That site isn't supported by yt-dlp.")
+    done.append(url)
+    return os.path.join(folder, "a.mp4")
+core.download = some
+s.url_in.text = "https://site.test/a\nhttps://site.test/bad  https://site.test/b\nhttps://site.test/a"
+s.start()
+assert wait(lambda: not s._busy), "batch never finished"
+assert done == ["https://site.test/a", "https://site.test/b"], done
+assert "Saved 2 of 3" in s.status.text and s.url_in.text == "https://site.test/bad", (s.status.text, s.url_in.text)
+from kivy.core.clipboard import Clipboard
+Clipboard.paste = lambda: "https://site.test/c"
+s.paste()
+assert s.url_in.text == "https://site.test/bad\nhttps://site.test/c"
 print("video dl screen OK")

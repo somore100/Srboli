@@ -63,13 +63,16 @@ class VideoDlScreen(ToolScreen):
                               (0.95, 0.80, 0.40, 1), markup=True))
 
         urow = BoxLayout(size_hint_y=None, height=dp(44), spacing=theme.PAD["s"])
-        self.url_in = TextInput(hint_text="Paste a video link (https://...)", multiline=False,
+        self.url_in = TextInput(hint_text="Paste video links, one per line (https://...)",
                                 font_size=sp(14))
-        self.url_in.bind(on_text_validate=lambda *a: self.start())
         paste = Button(text="Paste", size_hint_x=None, width=dp(72), font_size=sp(12))
         paste.bind(on_release=lambda *a: self.paste())
         urow.add_widget(self.url_in)
         urow.add_widget(paste)
+
+        def grow(box, needed):                  # one line, up to about four
+            urow.height = min(max(needed, dp(44)), dp(110))
+        self.url_in.bind(minimum_height=grow)
         root.add_widget(urow)
 
         orow = BoxLayout(size_hint_y=None, height=dp(42), spacing=theme.PAD["s"])
@@ -233,9 +236,10 @@ class VideoDlScreen(ToolScreen):
         self.page_thread.start()
 
     def paste(self):
-        url = core.clean_url(Clipboard.paste() or "")
-        if url:
-            self.url_in.text = url
+        urls = core.all_urls(Clipboard.paste() or "")
+        if urls:                                # added to the list, not over it
+            have = core.all_urls(self.url_in.text)
+            self.url_in.text = "\n".join(have + [u for u in urls if u not in have])
         else:
             self._say("The clipboard has no link in it.", (1, 0.6, 0.55, 1))
 
@@ -253,11 +257,12 @@ class VideoDlScreen(ToolScreen):
     def start(self, *a):
         if self._busy or not self.available:
             return
-        url = core.clean_url(self.url_in.text)
-        if not url:
+        urls = core.all_urls(self.url_in.text)
+        if not urls:
             self._say("Paste a link that starts with https:// first.", (1, 0.6, 0.55, 1))
             return
         self._busy = True
+        self._at, self._count, self._saved = 1, len(urls), 0
         self._cancel = cancel = threading.Event()       # one per run: an old run keeps its own
         self._run = token = getattr(self, "_run", 0) + 1
         self._started, self._progress_seen = time.monotonic(), False
@@ -268,7 +273,7 @@ class VideoDlScreen(ToolScreen):
         self._say("Starting... (looking up the video)")
         self._ticker = Clock.schedule_interval(self._tick, 1)
         self.job_thread = threading.Thread(
-            target=self._worker, args=(url, self.folder, self.fmt.text, token, cancel),
+            target=self._worker, args=(urls, self.folder, self.fmt.text, token, cancel),
             daemon=True)
         self.job_thread.start()
 
@@ -277,7 +282,7 @@ class VideoDlScreen(ToolScreen):
         if not self._busy or self._progress_seen:
             return
         seconds = int(time.monotonic() - self._started)
-        text = f"Looking up the video... {seconds} s. Press Cancel to stop."
+        text = f"{self._prefix()}Looking up the video... {seconds} s. Press Cancel to stop."
         if seconds >= 45:
             text += ("\nThe site is slow or is not answering. Some sites need yt-dlp "
                      "updated (Update yt-dlp).")
@@ -289,45 +294,86 @@ class VideoDlScreen(ToolScreen):
         if self._busy:
             self._cancel.set()
             self._run += 1
-            self._done("", "Cancelled.")
+            before = f" {self._saved} saved before that." if self._saved else ""
+            self._done("", "Cancelled." + before)
 
-    def _worker(self, url, folder, label, token, cancel):
+    def _worker(self, urls, folder, label, token, cancel):
+        """One link after another; one that fails does not stop the rest."""
         def current():
             return token == self._run
 
-        def prog(p):
-            Clock.schedule_once(lambda dt: current() and self._on_progress(p), 0)
+        def post(fn, *args):
+            Clock.schedule_once(lambda dt: current() and fn(*args), 0)
+        paths, failed = [], []
+        for at, url in enumerate(urls, 1):
+            if cancel.is_set():
+                break
+            post(self._next, at)
+            try:
+                path = core.download(url, folder, label, cancel=cancel,
+                                     on_progress=lambda p: post(self._on_progress, p),
+                                     on_line=lambda t: post(self._on_line, t))
+                paths.append(path)
+                if len(urls) > 1:
+                    post(self._got_one, url, path)
+            except core.Cancelled:
+                post(self._done, "", "Cancelled.")
+                return
+            except Exception as e:
+                failed.append((url, str(e) or type(e).__name__))
+        if len(urls) > 1:
+            post(self._batch_done, len(urls), paths, failed)
+        elif failed:
+            post(self._done, "", failed[0][1])
+        elif paths:
+            post(self._done, paths[0], None)
 
-        def line(t):
-            Clock.schedule_once(lambda dt: current() and self._on_line(t), 0)
-        try:
-            path = core.download(url, folder, label, on_progress=prog, cancel=cancel,
-                                 on_line=line)
-            Clock.schedule_once(lambda dt: current() and self._done(path, None), 0)
-        except core.Cancelled:
-            Clock.schedule_once(lambda dt: current() and self._done("", "Cancelled."), 0)
-        except Exception as e:
-            msg = str(e) or type(e).__name__
-            Clock.schedule_once(lambda dt: current() and self._done("", msg), 0)
+    def _next(self, at):
+        self._at, self.bar.value = at, 0
+        self._started, self._progress_seen = time.monotonic(), False
 
-    def _on_line(self, text):
-        if text.startswith("[download] Destination:"):
-            self._progress_seen = True          # no longer "looking up"
-            text = "Downloading..."
-        self._say(text)
+    def _got_one(self, url, path):
+        """Out of the box as soon as it is saved: what stays is what is left to do."""
+        self._saved += 1
+        self.url_in.text = "\n".join(u for u in core.all_urls(self.url_in.text) if u != url)
+        if ON_ANDROID and path:
+            android_media.scan_file(path)
 
-    def _on_progress(self, p):
-        self._progress_seen = True
-        self.bar.value = p.get("percent", 0)
-        self._say("Downloading  " + core.progress_text(p))
+    def _prefix(self):
+        return f"{self._at} of {self._count}: " if self._count > 1 else ""
 
-    def _done(self, path, error):
+    def _finish(self):
         ticker = getattr(self, "_ticker", None)
         if ticker:
             ticker.cancel()
         self._busy = False
         self.cancel_btn.disabled = True
         self.go_btn.disabled = not self.available
+
+    def _batch_done(self, count, paths, failed):
+        self._finish()
+        text = f"Saved {len(paths)} of {count} in {android_storage.friendly(self.folder)}"
+        if failed:
+            text += "\nNot saved (the links are still in the box):"
+            text += "".join(f"\n{url[:60]}: {why[:120]}" for url, why in failed[:5])
+        self.bar.value = 100 if paths else 0
+        self.last_file = paths[-1] if paths else ""
+        self._offer_open(ON_ANDROID and bool(self.last_file))
+        self._say(text, (1, 0.6, 0.55, 1) if failed else (0.5, 0.86, 0.58, 1))
+
+    def _on_line(self, text):
+        if text.startswith("[download] Destination:"):
+            self._progress_seen = True          # no longer "looking up"
+            text = "Downloading..."
+        self._say(self._prefix() + text)
+
+    def _on_progress(self, p):
+        self._progress_seen = True
+        self.bar.value = p.get("percent", 0)
+        self._say(self._prefix() + "Downloading  " + core.progress_text(p))
+
+    def _done(self, path, error):
+        self._finish()
         if error:
             self._say(error, (1, 0.6, 0.55, 1))
             return

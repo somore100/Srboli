@@ -44,6 +44,11 @@ def clean_url(text):
     return ""
 
 
+def all_urls(text):
+    """Every http(s) link in pasted text, in order, each once."""
+    return list(dict.fromkeys(u for u in map(clean_url, (text or "").split()) if u))
+
+
 def module_version():
     try:
         import yt_dlp                      # noqa: F401
