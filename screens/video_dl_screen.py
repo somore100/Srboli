@@ -25,6 +25,7 @@ from core import theme
 from core import video_dl_core as core
 from core.jsonio import read_json, write_json_atomic
 from screens.scaffold import ToolScreen
+from screens.send_to import SendButton
 
 ON_ANDROID = "ANDROID_ARGUMENT" in os.environ
 
@@ -149,6 +150,8 @@ class VideoDlScreen(ToolScreen):
                                opacity=0, disabled=True)
         self.open_btn.bind(on_release=lambda *a: self.open_last())
         root.add_widget(self.open_btn)
+        self.send_btn = SendButton(self, "video_dl")
+        root.add_widget(self.send_btn)
         self.last_file = ""
         self._show_folder()
         self.refresh_backend()
@@ -304,6 +307,7 @@ class VideoDlScreen(ToolScreen):
         self.pause_btn.disabled = self.skip_btn.disabled = self.cancel_btn.disabled = False
         self.pause_btn.text = "Pause"
         self._offer_open(False)
+        self.send_btn.set_files([])
         self._ticker = Clock.schedule_interval(self._tick, 1)
         self._next_link()
 
@@ -404,6 +408,7 @@ class VideoDlScreen(ToolScreen):
     def _stopped(self):
         saved = f" {len(self._done_urls)} saved before that." if self._done_urls else ""
         self._finish()
+        self.send_btn.set_files(self._paths)
         self._say("Cancelled." + saved, (1, 0.6, 0.55, 1))
 
     def _tick(self, dt):
@@ -445,6 +450,7 @@ class VideoDlScreen(ToolScreen):
         self.last_file = self._paths[-1] if self._paths else ""
         self.bar.value = 100 if saved else 0
         self._offer_open(ON_ANDROID and bool(self.last_file))
+        self.send_btn.set_files(self._paths)
         if count == 1 and failed:
             self._say(next(iter(failed.values())), (1, 0.6, 0.55, 1))
             return

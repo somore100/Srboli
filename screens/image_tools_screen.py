@@ -23,6 +23,7 @@ from core import image_tools_core as core
 from core import theme
 from core import upscale_core as upscaler
 from screens.scaffold import ToolScreen
+from screens.send_to import SendButton
 
 OFF = (0.25, 0.25, 0.25, 1)
 SIDES = {"Keep size": 0, "3840 px": 3840, "2560 px": 2560, "1920 px": 1920,
@@ -138,6 +139,9 @@ class ImageToolsScreen(ToolScreen):
                             height=dp(54), halign="center", valign="middle")
         self.status.bind(size=lambda w, v: setattr(w, "text_size", v))
         self.body.add_widget(self.status)
+        self._made = []                         # what the last run wrote
+        self.send_btn = SendButton(self, "image_tools")
+        self.body.add_widget(self.send_btn)
         self._sync_q()
         self.set_mode("each")
         self.refresh()
@@ -225,8 +229,9 @@ class ImageToolsScreen(ToolScreen):
                     self.status, "text", f"Upscaling {n} of {len(paths)}: {value:.0f}%"))
             percent(0)
             try:
-                upscaler.upscale(p, out_dir, s["model"], s["factor"], s["fmt"],
-                                 s["quality"], percent, self._cancel)
+                out, _size = upscaler.upscale(p, out_dir, s["model"], s["factor"], s["fmt"],
+                                              s["quality"], percent, self._cancel)
+                self._made.append(out)
                 done += 1
             except upscaler.Cancelled:
                 return f"Cancelled. {done} done before that.", False
@@ -366,6 +371,8 @@ class ImageToolsScreen(ToolScreen):
         self.run_btn.disabled = True
         self.status.text = "Working..."
         self.status.color = theme.MUTED
+        self._made = []
+        self.send_btn.set_files([])
         paths, s, mode = list(self.paths), self.settings(), self.mode
         s["resize"] = self.resize_settings()
         s["model"] = upscaler.MODELS[self.model_sp.text]
@@ -383,6 +390,7 @@ class ImageToolsScreen(ToolScreen):
                 out, size = core.combine_files(paths, out_dir, s["layout"], s["cols"],
                                                s["gap"], (255, 255, 255), s["size"],
                                                s["cfmt"], s["quality"])
+                self._made.append(out)
                 msg, ok = f"Combined {len(paths)} pictures ({core.human(size)}):\n{out}", True
             else:
                 before = after = done = 0
@@ -391,12 +399,13 @@ class ImageToolsScreen(ToolScreen):
                     try:
                         if mode == "resize":
                             r = s["resize"]
-                            _o, b, a, _sz = core.resize_file(
+                            out, b, a, _sz = core.resize_file(
                                 p, out_dir, r["mode"], r["value"], r["width"], r["height"],
                                 r["fit"], r["sharpen"], s["fmt"], s["quality"])
                         else:
-                            _o, b, a = core.process_file(p, out_dir, s["max_side"], s["fmt"],
+                            out, b, a = core.process_file(p, out_dir, s["max_side"], s["fmt"],
                                                          s["quality"])
+                        self._made.append(out)
                         before += b
                         after += a
                         done += 1
@@ -419,4 +428,5 @@ class ImageToolsScreen(ToolScreen):
         self.run_btn.disabled = False
         self.cancel_btn.disabled = True
         self.status.text = msg
+        self.send_btn.set_files(self._made)
         self.status.color = theme.SUCCESS if ok else theme.DANGER

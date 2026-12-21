@@ -38,6 +38,7 @@ import app_data
 from core.jsonio import read_json, write_json_atomic
 import core.converter_core as cc
 from core.android_storage import friendly, shared_storage_root
+from screens.send_to import SendButton
 
 
 def _human(n):
@@ -166,6 +167,9 @@ class FileConverterScreen(Screen):
             texture_size=lambda i, ts: setattr(i, "height", ts[1]))
         rsv.add_widget(self._results)
         root.add_widget(rsv)
+        self._made = []                         # what the last run wrote
+        self._send = SendButton(self, "converter")
+        root.add_widget(self._send)
 
         # -- tabs: Convert | PDF | Base64 (the last two are built when first opened)
         self._convert_panel = root
@@ -481,6 +485,8 @@ class FileConverterScreen(Screen):
         except ValueError:
             opts["max_side"] = 0
         out_dir = self._out_dir
+        self._made = []
+        self._send.set_files([])
         self._running = True
         self._cancel.clear()
         self._go.disabled = True
@@ -515,6 +521,7 @@ class FileConverterScreen(Screen):
                     from core import android_media
                     android_media.scan_file(dst)
                 ok += 1
+                self._made.append(dst)
                 lines.append(f"OK    {name}  ->  {os.path.basename(dst)}")
             except cc.ConvertError as e:
                 bad += 1
@@ -541,6 +548,7 @@ class FileConverterScreen(Screen):
                              + ((f".  Saved in {friendly(out_dir)}" if out_dir else
                                  ".  Saved in Srboli converted") if ok else ""))
         self._results.text = "\n".join(lines)
+        self._send.set_files(self._made)
         self._update_controls()
 
     def on_leave(self, *a):
