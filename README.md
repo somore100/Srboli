@@ -111,9 +111,9 @@ Good to know:
 
 ## Status and roadmap
 
-Latest release: **5.87**.
+Latest release: **5.88**.
 
-**Since 5.87 (not released yet)**
+**New in 5.88**
 
 - Video Downloader: several links at once, one per line.
 
