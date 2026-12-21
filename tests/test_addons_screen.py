@@ -78,4 +78,19 @@ assert "Slowest" in tests.output.text, tests.output.text
 assert tests.run_layout()
 tick(lambda: "layout" in tests.output.text.lower() and not tests.worker.is_alive(), 300)
 assert "screens looked at" in tests.output.text, tests.output.text
+# as on a phone: inside the running app, on throw-away data
+import app_data
+from kivy.core.window import Window
+real = app_data.get_data_dir()
+before = len(Window.children)
+tests.in_app = True
+assert tests.run_layout() and not tests.run_speed()           # one at a time
+assert app_data.get_data_dir() != real
+tick(lambda: not tests.walk.running, 400)
+assert app_data.get_data_dir() == real and len(Window.children) == before
+assert "57 screens looked at" in tests.report and "did not build" not in tests.report, tests.report
+assert tests.run_speed()
+tests.walk.stop()
+tick(lambda: not tests.walk.running, 100)
+assert tests.report.startswith("Stopped after") and len(Window.children) == before
 print("addons screen OK")

@@ -1,5 +1,6 @@
 # screens/tests_screen.py - the Tests page: one tool or all of them, how long tools take to
 # build, and whether anything is cramped at this window size (core/checks).
+import os
 import threading
 
 from kivy.clock import Clock
@@ -23,6 +24,8 @@ class TestsScreen(ToolScreen):
     def __init__(self, **kw):
         super().__init__(**kw)
         self.worker = None
+        self.walk = None
+        self.in_app = "ANDROID_ARGUMENT" in os.environ     # no second copy of the app there
         self.report = ""
         top = BoxLayout(size_hint_y=None, height=dp(42), spacing=dp(6))
         for text, fn in (("Run all tools", lambda: self.run_tools()),
@@ -52,7 +55,7 @@ class TestsScreen(ToolScreen):
         self.body.add_widget(sv)
 
     def _start(self, saying, job, done=None):
-        if self.worker and self.worker.is_alive():
+        if self._busy():
             return False
         self.output.text = saying
 
@@ -77,6 +80,23 @@ class TestsScreen(ToolScreen):
         self.worker.start()
         return True
 
+    def _busy(self):
+        return bool((self.worker and self.worker.is_alive()) or (self.walk and self.walk.running))
+
+    def _walk(self, kind, saying):
+        """Speed and layout on a phone: tool by tool inside this app."""
+        if self._busy():
+            return False
+        from core.checks.inapp import Walk
+        self.output.text = saying
+
+        def done(text):
+            self.report = text
+            self.output.text = text.strip()
+        self.walk = Walk(kind, done)
+        self.walk.start()
+        return True
+
     def run_tools(self, only=None):
         def mark(text):
             for line in text.splitlines():
@@ -91,9 +111,13 @@ class TestsScreen(ToolScreen):
         return self._start(f"Testing {name}...", lambda: checks.run_app(only=only), mark)
 
     def run_speed(self):
+        if self.in_app:
+            return self._walk("speed", "Building every tool once and timing it...")
         return self._start("Building every tool once and timing it...", lambda: checks.run_app(kind="speed"))
 
     def run_layout(self):
+        if self.in_app:
+            return self._walk("layout", "Going through every screen...")
         size = f"{int(Window.width)}x{int(Window.height)}"
         return self._start(f"Looking at every screen at {size}...",
                            lambda: checks.run_app(kind="layout", size=size))

@@ -188,20 +188,29 @@ def speed():
             took.append((timed(module, cls, route), route))
         except Exception as e:
             broken.append(f"{LABELS.get(route, route)} did not build: {e}")
-    took.sort(reverse=True)
+    return speed_report(took, broken)
+
+
+def speed_report(took, broken=()):
+    """took: [(milliseconds, route)]."""
+    from screens.registry import LABELS
+    took = sorted(took, reverse=True)
     total = sum(ms for ms, _r in took)
     lines = ["Start-up speed on this device",
              f"Tools on demand: each opens when you first tap it ({total / max(len(took), 1):.0f} ms on average).",
              f"All at start-up: the start takes about {total / 1000:.1f} s longer.",
              "", "Slowest to open:"]
     lines += [f"  {ms:6.0f} ms  {LABELS.get(route, route)}" for ms, route in took[:8]]
-    return "\n".join(lines + broken) + "\n"
+    return "\n".join(lines + list(broken)) + "\n"
 
 
 def layout_report(size):
     """What sticks out or overlaps at this window size."""
     from core.checks import layout
-    found = layout.scan(sizes=[size])
+    return layout_text(layout.scan(sizes=[size]), size)
+
+
+def layout_text(found, size):
     lines = [f"Cramped-screen (layout) check at {size[0]}x{size[1]}"]
     for (route, _size), issues in sorted(found.items()):
         lines += [f"{route}: {what}" for _kind, what in issues]

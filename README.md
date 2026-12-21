@@ -117,7 +117,7 @@ Latest release: **5.85**.
 
 - Add-ons: turn another command-line program (a GitHub project or one you have) into a screen; arrange its fields; go back to a version that worked.
 - Helper programs: Srboli can download ffmpeg and yt-dlp, checked against their published checksums (on by default, switch in Settings).
-- Tests page: one tool or all, how long tools take to build, and what is cramped at your window size.
+- Tests page: one tool or all, how long tools take to build, and what is cramped at your window size (on phones too).
 - Settings: one choice for when tools are built, instead of two tick boxes.
 - Video Downloader: save a page together with its stylesheets, scripts, pictures and fonts.
 - Phones: secure downloads work again (certificates), no more bouncing past the end of pages, big folders show their first files at once.
