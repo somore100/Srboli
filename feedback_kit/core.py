@@ -37,6 +37,7 @@ class Report:
     title: str = ""
     description: str = ""
     system: dict = field(default_factory=dict)      # empty unless the user ticked the box
+    files: list = field(default_factory=list)       # paths the user picked
 
     @property
     def type_label(self):

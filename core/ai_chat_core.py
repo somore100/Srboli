@@ -15,6 +15,11 @@ SYSTEM = ("You are a helpful assistant inside the Srboli app. Answer clearly and
 MAX_KEPT = 200                      # messages
 
 
+SUMMARIZE = ("Summarize this conversation for yourself, so you can carry on with it. Keep "
+             "facts, decisions, names, numbers, code that matters and what is still open. "
+             "Plain short bullet points, no introduction.")
+
+
 def _path():
     return os.path.join(app_data.subdir("config"), "ai_chat.json")
 
@@ -25,15 +30,20 @@ def load_state():
     msgs = [m for m in raw.get("messages", []) if isinstance(m, dict)
             and m.get("role") in ("user", "assistant", "error")
             and isinstance(m.get("content"), str)] if raw.get("keep") else []
+    done = raw.get("summarized") if isinstance(raw.get("summarized"), int) else 0
     return {"keep": bool(raw.get("keep")), "messages": msgs[-MAX_KEPT:],
+            "summary": raw.get("summary") if raw.get("keep") and isinstance(raw.get("summary"), str) else "",
+            "summarized": max(0, min(done, len(msgs))),
             "profile": raw.get("profile") if isinstance(raw.get("profile"), str) else ""}
 
 
-def save_state(keep, messages, profile):
+def save_state(keep, messages, profile, summary="", summarized=0):
     """Writes the chat only when `keep` is on; turning it off wipes the file."""
     try:
         data = {"keep": bool(keep), "profile": profile or "",
-                "messages": list(messages)[-MAX_KEPT:] if keep else []}
+                "messages": list(messages)[-MAX_KEPT:] if keep else [],
+                "summary": summary if keep else "",
+                "summarized": max(0, summarized - max(0, len(messages) - MAX_KEPT)) if keep else 0}
         write_json_atomic(_path(), data)
         return True
     except Exception:
@@ -95,11 +105,47 @@ def window(messages, limit=ai_core.MAX_TEXT):
 
 
 class Chat:
-    def __init__(self, messages=None):
+    def __init__(self, messages=None, summary="", summarized=0):
         self.messages = list(messages or [])
+        self.summary, self.summarized = summary, summarized     # messages[:summarized]
 
     def clear(self):
         self.messages = []
+        self.summary, self.summarized = "", 0
+
+    def _compact(self, budget, profile, cfg):
+        """When the chat no longer fits, the older part becomes a summary. If that
+        fails, the old messages are simply left out (window() does that)."""
+        real = [i for i in range(self.summarized, len(self.messages))
+                if self.messages[i]["role"] in ("user", "assistant")]
+        if sum(len(self.messages[i]["content"]) for i in real) <= budget:
+            return
+        keep_from, used = real[-1], 0
+        for i in reversed(real):                        # the newest half stays as it is
+            used += len(self.messages[i]["content"])
+            if used > budget // 2 and i != real[-1]:
+                break
+            keep_from = i
+        while keep_from > self.summarized and self.messages[keep_from]["role"] != "user":
+            keep_from -= 1
+        older = [f"{self.messages[i]['role']}: {self.messages[i]['content']}"
+                 for i in real if i < keep_from]
+        if not older:
+            return
+        room = max(2000, min(budget, ai_core.MAX_TEXT * 8) - 2000)
+        summary, piece = self.summary, ""
+        try:
+            for line in older + [None]:
+                if line is None or (piece and len(piece) + len(line) > room):
+                    text = (f"Summary so far:\n{summary}\n\n" if summary else "") + piece
+                    summary = ai_core.converse(SUMMARIZE, [{"role": "user", "content": text}],
+                                               cfg, profile=profile or None, max_tokens=1024)[:4000]
+                    piece = ""
+                if line is not None:
+                    piece += line[:room] + "\n"
+        except ai_core.AIError:
+            return
+        self.summary, self.summarized = summary, keep_from
 
     def ask(self, text, profile=None, cfg=None, system=SYSTEM, files=()):
         """Add the user's message, ask the AI, add and return its answer. On a
@@ -117,8 +163,15 @@ class Chat:
             if len(text) > ai_core.MAX_TEXT:
                 raise ai_core.AIError(f"That message is too long ({len(text)} characters; "
                                       f"the limit is {ai_core.MAX_TEXT}).")
-            reply = ai_core.converse(system, window(self.messages), cfg,
-                                     profile=profile or None, max_tokens=2048)
+            used = ai_core.view(cfg or ai_core.load(), profile or "")
+            budget = ai_core.history_budget(used)
+            self._compact(budget, profile, cfg)
+            if self.summary:
+                system += "\n\nSummary of the earlier conversation:\n" + self.summary
+            reply = ai_core.converse(
+                system, window(self.messages[self.summarized:], budget), cfg,
+                profile=profile or None,
+                max_tokens=ai_core.options(ai_core.active_profile(used))["max_tokens"] or 2048)
         except ai_core.AIError as e:
             self.messages.append({"role": "error", "content": str(e)})
             raise

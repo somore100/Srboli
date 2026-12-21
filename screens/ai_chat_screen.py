@@ -77,7 +77,7 @@ class AIChatScreen(ToolScreen):
     def __init__(self, **kw):
         super().__init__(**kw)
         st = C.load_state()
-        self.chat = C.Chat(st["messages"])
+        self.chat = C.Chat(st["messages"], st.get("summary", ""), st.get("summarized", 0))
         self.keep = st["keep"]
         self._profile = st["profile"]
         self._busy = False
@@ -234,7 +234,11 @@ class AIChatScreen(ToolScreen):
                          font_size=sp(12), color=(0.6, 0.6, 0.6, 1), size_hint_y=None,
                          height=dp(40))
             self.grid.add_widget(hint)
-        for m in self.chat.messages:
+        for i, m in enumerate(self.chat.messages):
+            if i == self.chat.summarized and self.chat.summary:
+                note = Label(text="Everything above is now sent to the AI as a short summary.",
+                             font_size=sp(11), color=theme.MUTED, size_hint_y=None, height=dp(24))
+                self.grid.add_widget(note)
             self.grid.add_widget(_bubble(m["role"], C.shown(m)))
         Clock.schedule_once(self._scroll_end, 0.05)
 
@@ -333,4 +337,5 @@ class AIChatScreen(ToolScreen):
         self.keep_btn.background_color = ON if self.keep else OFF
 
     def _persist(self):
-        C.save_state(self.keep, self.chat.messages, self._profile)
+        C.save_state(self.keep, self.chat.messages, self._profile,
+                     self.chat.summary, self.chat.summarized)

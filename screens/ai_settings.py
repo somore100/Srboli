@@ -70,6 +70,15 @@ class AISettings(BoxLayout):
         for w in (self.new_btn, self.default_btn, self.del_btn):
             prow.add_widget(w)
         b.add_widget(prow)
+        self.preset = Spinner(text="Add from a list (OpenAI, Gemini, LM Studio...)",
+                              values=[n for n, _p, _u in ai_core.PRESETS], font_size=sp(12),
+                              size_hint_y=None, height=dp(38))
+        b.add_widget(self.preset)
+        if platform != "android":
+            found = Button(text="Find AI apps and models on this computer...", font_size=sp(12),
+                           size_hint_y=None, height=dp(38))
+            found.bind(on_release=lambda *a: self.find_local())
+            b.add_widget(found)
         b.add_widget(_label("Name:", 11))
         self.name = TextInput(multiline=False, font_size=sp(12),
                               size_hint_y=None, height=dp(36))
@@ -94,6 +103,10 @@ class AISettings(BoxLayout):
         self.model = TextInput(multiline=False, font_size=sp(12),
                                size_hint_y=None, height=dp(36))
         b.add_widget(self.model)
+        self.list_btn = Button(text="Choose from the models it offers...", font_size=sp(12),
+                               size_hint_y=None, height=dp(36))
+        self.list_btn.bind(on_release=lambda *a: self.choose_model())
+        b.add_widget(self.list_btn)
 
         self.key_box = BoxLayout(orientation="vertical", size_hint_y=None,
                                  spacing=dp(6))
@@ -103,6 +116,20 @@ class AISettings(BoxLayout):
                              size_hint_y=None, height=dp(36))
         self.key_box.add_widget(self.key)
         b.add_widget(self.key_box)
+
+        b.add_widget(_label("How it answers (empty = the usual):", 12, (1, 1, 1, 1)))
+        self.opts = {}
+        for key, text, hint in (
+                ("temperature", "Temperature (0 = careful, 1+ = creative)", "0.2"),
+                ("context", "Context size in tokens (longer chats before summarizing)", "8192"),
+                ("max_tokens", "Longest chat answer in tokens", "2048")):
+            r = BoxLayout(size_hint_y=None, height=dp(36), spacing=dp(6))
+            r.add_widget(_label(text, 11, height=dp(36)))
+            box = TextInput(multiline=False, hint_text=hint, font_size=sp(12),
+                            size_hint_x=None, width=dp(92))
+            self.opts[key] = box
+            r.add_widget(box)
+            b.add_widget(r)
 
         b.add_widget(_label("Which tools may use the AI:", 12, (1, 1, 1, 1)))
         self.tool_boxes = {}
@@ -140,6 +167,7 @@ class AISettings(BoxLayout):
         self.master.bind(active=self._on_master)
         self.provider.bind(text=self._on_provider)
         self.profile.bind(text=self._on_profile)
+        self.preset.bind(text=self._on_preset)
         self.new_btn.bind(on_release=lambda *a: self._new())
         self.default_btn.bind(on_release=lambda *a: self._make_default())
         self.del_btn.bind(on_release=lambda *a: self._delete())
@@ -191,6 +219,8 @@ class AISettings(BoxLayout):
         self.url.text = pr["url"]
         self.model.text = pr["model"]
         self.key.text = pr["api_key"] if pr["provider"] not in ("ollama", "srboliai") else ""
+        for key, box in self.opts.items():
+            box.text = str(pr.get(key) or "") if pr.get(key) != 0 else ""
         own = pr["provider"] == "srboliai"
         self.url.disabled = self.model.disabled = own
         self._loading = was
@@ -215,6 +245,122 @@ class AISettings(BoxLayout):
         pr["url"] = self.url.text.strip()
         pr["model"] = self.model.text.strip()
         pr["api_key"] = self.key.text.strip() if p not in ("ollama", "srboliai") else ""
+        pr.update(ai_core.options({k: box.text for k, box in self.opts.items()}))
+
+    # -- adding and choosing ------------------------------------------------
+    def add_ai(self, name, provider, url, model=""):
+        """A new profile with its address filled in; it becomes the one shown."""
+        self._store()
+        pr = ai_core.new_profile(provider, name, url, model)
+        self._cfg["profiles"].append(pr)
+        self._pid = pr["id"]
+        self._refresh_profiles()
+        self._fill()
+        return pr
+
+    def _on_preset(self, spinner, text):
+        row = next((r for r in ai_core.PRESETS if r[0] == text), None)
+        if row is None:
+            return
+        spinner.text = "Add from a list (OpenAI, Gemini, LM Studio...)"
+        self.add_ai(*row)
+        self.status.text = f"{row[0]} added. Fill in the key if it needs one, pick a model, Save."
+
+    def _choices(self, title, rows):
+        """A scrolling list of buttons; rows are (text, function)."""
+        from kivy.uix.popup import Popup
+        from kivy.uix.scrollview import ScrollView
+        col = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(4))
+        col.bind(minimum_height=col.setter("height"))
+        sv = ScrollView(do_scroll_x=False)
+        sv.add_widget(col)
+        outer = BoxLayout(orientation="vertical", spacing=dp(6), padding=dp(6))
+        outer.add_widget(sv)
+        close = Button(text="Close", size_hint_y=None, height=dp(42))
+        outer.add_widget(close)
+        pop = Popup(title=title, content=outer, size_hint=(0.94, 0.88))
+        close.bind(on_release=lambda *a: pop.dismiss())
+        for text, fn in rows:
+            if fn is None:
+                col.add_widget(_label(text, 12, (1, 1, 1, 1), dp(32)))
+                continue
+            btn = Button(text=text, font_size=sp(12), size_hint_y=None, height=dp(42),
+                         shorten=True, shorten_from="center")
+            btn.bind(width=lambda w, v: setattr(w, "text_size", (v - dp(12), None)))
+            btn.bind(on_release=lambda w, f=fn: (pop.dismiss(), f()))
+            col.add_widget(btn)
+        pop.open()
+        return pop
+
+    def _later(self, work, done):
+        def run():
+            try:
+                result, error = work(), None
+            except Exception as e:
+                result, error = None, str(e)
+            Clock.schedule_once(lambda dt: done(result, error))
+        self.worker = threading.Thread(target=run, daemon=True)
+        self.worker.start()
+
+    def choose_model(self):
+        cfg = self._collect()
+        cfg = ai_core.view(dict(cfg, active=cfg["active"]), self._pid)
+        self.status.text = "Asking for the list of models..."
+
+        def done(names, error):
+            if error or not names:
+                self.status.text = error or "It lists no models."
+                return
+            self.status.text = f"{len(names)} models."
+            self._choices("Choose a model", [(n, lambda m=n: setattr(self.model, "text", m))
+                                             for n in names[:300]])
+        self._later(lambda: ai_core.list_models(cfg), done)
+
+    def find_local(self):
+        from core import local_ai, srboliai_core
+        self.status.text = "Looking..."
+
+        def done(found, error):
+            if error:
+                self.status.text = error
+                return
+            servers, files = found
+            rows = []
+            for app, provider, url, models in servers:
+                rows.append((f"{app} is running:", None))
+                rows += [(m, lambda a=app, p=provider, u=url, m=m: self.use_local(a, p, u, m))
+                         for m in models[:40]]
+            if files and srboliai_core.engine_for():
+                extra = "" if srboliai_core.server_path() else \
+                    f" (first use downloads SrboliAI's {srboliai_core.engine_for()[2]} MB engine)"
+                rows.append((f"Model files on the disk{extra}:", None))
+                rows += [(f"{path.rsplit('/', 1)[-1]}  ({size / 1e9:.1f} GB)",
+                          lambda p=path: self.use_file(p)) for path, size in files]
+            if not rows:
+                self.status.text = ("Nothing found. Start LM Studio's server (or Ollama), "
+                                    "then look again.")
+                return
+            self.status.text = "Tap one to use it."
+            self._choices("On this computer", rows)
+        self._later(lambda: (local_ai.find_servers(), local_ai.find_files()), done)
+
+    def use_local(self, app, provider, url, model):
+        self.add_ai(f"{app}: {model}"[:60], provider, url, model)
+        self.status.text = "Added. Press Save (and Make default to use it everywhere)."
+
+    def use_file(self, path):
+        """Run a model another app downloaded with SrboliAI's own engine."""
+        from core import srboliai_core
+
+        def add():
+            self.add_ai("SrboliAI: " + path.rsplit("/", 1)[-1][:40], "srboliai",
+                        ai_core.DEFAULT_URLS["srboliai"], path)
+            self.status.text = "Added. Press Save (and Make default to use it everywhere)."
+        if srboliai_core.server_path():
+            return add()
+        self.status.text = "Downloading the engine..."
+        self._later(lambda: srboliai_core.install(None),
+                    lambda r, error: setattr(self.status, "text", error) if error else add())
 
     def _on_tool_profile(self, tool, text):
         if self._loading:

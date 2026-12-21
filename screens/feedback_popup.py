@@ -74,6 +74,15 @@ class FeedbackPopup(Popup):
                                  hint_text="What happened, or what would you like to see?")
         form.add_widget(self.desc_in)
 
+        self.files = []
+        attach = Button(text="Attach pictures or files", size_hint_y=None, height=dp(40),
+                        font_size=sp(13))
+        attach.bind(on_release=lambda *a: self.pick_file())
+        form.add_widget(attach)
+        self.files_box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(4))
+        self.files_box.bind(minimum_height=self.files_box.setter("height"))
+        form.add_widget(self.files_box)
+
         self.sys_box = TickBox("Include my computer specifications", active=False,
                                size_hint_x=1, size_hint_y=None, height=dp(42))
         self.sys_box.bind(active=self._on_sys_toggle)
@@ -104,6 +113,43 @@ class FeedbackPopup(Popup):
         self.content = body
         self.bind(on_dismiss=lambda *a: setattr(self, "_closed", True))
 
+    # ── attachments ───────────────────────────────────────────────────────
+    def pick_file(self):
+        from kivy.uix.filechooser import FileChooserIconView
+        from core.android_storage import shared_storage_root
+        chooser = FileChooserIconView(path=shared_storage_root())
+        use = Button(text="Attach this file", size_hint_y=None, height=dp(44))
+        lay = BoxLayout(orientation="vertical")
+        lay.add_widget(chooser)
+        lay.add_widget(use)
+        pop = Popup(title="Choose a picture or file", content=lay, size_hint=(0.94, 0.92))
+
+        def chosen(*a):
+            if chooser.selection:
+                pop.dismiss()
+                self.add_file(chooser.selection[0])
+        use.bind(on_release=chosen)
+        pop.open()
+
+    def add_file(self, path):
+        from feedback_kit.attach import MAX_FILES
+        if path in self.files:
+            return
+        if len(self.files) >= MAX_FILES:
+            return self._set_status(f"At most {MAX_FILES} files.")
+        self.files.append(path)
+        self._show_files()
+
+    def _show_files(self):
+        import os
+        self.files_box.clear_widgets()
+        for path in self.files:
+            b = Button(text=f"{os.path.basename(path)}   (tap to remove)", size_hint_y=None,
+                       height=dp(34), font_size=sp(12), shorten=True, shorten_from="center")
+            b.bind(width=lambda w, v: setattr(w, "text_size", (v - dp(10), None)))
+            b.bind(on_release=lambda w, p=path: (self.files.remove(p), self._show_files()))
+            self.files_box.add_widget(b)
+
     # ── system information (opt-in) ───────────────────────────────────────
     def _on_sys_toggle(self, box, active):
         if not active:
@@ -130,7 +176,8 @@ class FeedbackPopup(Popup):
         return Report(type_index=names.index(self.type_sp.text),
                       name=self.name_in.text, title=self.title_in.text,
                       description=self.desc_in.text,
-                      system=dict(self._sys) if self.sys_box.active else {})
+                      system=dict(self._sys) if self.sys_box.active else {},
+                      files=list(self.files))
 
     def _send(self, *a):
         if self._sending:

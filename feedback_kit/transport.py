@@ -10,6 +10,7 @@ import urllib.request
 import webbrowser
 from dataclasses import dataclass
 
+from .attach import pack
 from .core import build_body, build_subject, MAX_DESC
 
 
@@ -35,14 +36,28 @@ def _save_copy(cfg, subject, body):
 
 def send_report(cfg, report, timeout=12):
     subject, body = build_subject(cfg, report), build_body(cfg, report)
+    names = ", ".join(os.path.basename(p) for p in report.files)
+    if report.files:
+        body += f"\n== ATTACHED FILES ==\n{names}\n"
     if cfg.endpoint:
-        payload = json.dumps({"to": cfg.to_email, "subject": subject, "body": body, "app": cfg.app_name, "version": cfg.app_version,
-                              "type": report.type_tag}).encode("utf-8")
+        message = {"to": cfg.to_email, "subject": subject, "body": body, "app": cfg.app_name,
+                   "version": cfg.app_version, "type": report.type_tag}
+        if report.files:
+            try:
+                message["attachments"] = pack(report.files)
+            except ValueError as e:
+                return SendResult(False, str(e), "relay")
+            timeout = max(timeout, 90)
+        payload = json.dumps(message).encode("utf-8")
         req = urllib.request.Request(cfg.endpoint, data=payload, headers={"Content-Type": "text/plain;charset=utf-8"}, method="POST")
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 text = resp.read(2000).decode("utf-8", "replace")
                 if 200 <= resp.status < 300 and '"ok":false' not in text.replace(" ", "").lower():
+                    # an older relay takes the words and drops the files without a sound
+                    if report.files and '"attached":' not in text.replace(" ", ""):
+                        return SendResult(True, "Your message was sent, but not the files: the "
+                                                "feedback server can't take them yet.", "relay")
                     return SendResult(True, "Thank you! Your feedback was sent.", "relay")
                 return SendResult(False, f"The server answered {resp.status}. Please try again later.", "relay")
         except urllib.error.HTTPError as e:
@@ -59,5 +74,6 @@ def send_report(cfg, report, timeout=12):
     except Exception:
         opened = False
     if opened:
-        return SendResult(True, "Your mail app opened with the report filled in - press Send there to deliver it.", "mailto")
+        extra = f" Add these files to the mail yourself: {names}." if report.files else ""
+        return SendResult(True, "Your mail app opened with the report filled in - press Send there to deliver it." + extra, "mailto")
     return SendResult(False, f"No mail app could be opened. Please email {cfg.to_email}" + (f" and attach {copy}" if copy else "") + ".", "mailto")

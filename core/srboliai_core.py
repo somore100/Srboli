@@ -116,7 +116,14 @@ def server_path():
     return ""
 
 
+def is_file_model(model_id):
+    """A .gguf file another app downloaded, named by its full path."""
+    return bool(model_id) and model_id.lower().endswith(".gguf") and os.path.isabs(model_id)
+
+
 def model_path(model_id):
+    if is_file_model(model_id):
+        return model_id
     return os.path.join(folder(), "models", MODELS[model_id]["file"])
 
 
@@ -126,6 +133,8 @@ def installed():
 
 
 def ready(model_id=None):
+    if is_file_model(model_id):
+        return bool(server_path()) and os.path.isfile(model_id)
     have = installed()
     return bool(server_path()) and (model_id in have if model_id else bool(have))
 
@@ -135,7 +144,7 @@ def download_size(model_id):
     total = 0
     if not server_path() and engine_for():
         total += engine_for()[2]
-    if model_id not in installed():
+    if model_id and model_id not in installed():        # None: the engine alone
         total += MODELS[model_id]["mb"]
     return total
 
@@ -175,7 +184,7 @@ def install(model_id, progress=None, cancelled=lambda: False):
             if not server_path():
                 raise SrboliAIError("The engine download has no llama-server in it.")
             os.chmod(server_path(), 0o755)
-        if model_id not in installed():
+        if model_id and model_id not in installed():
             target = model_path(model_id)
             part = target + ".part"
             fetch(model_url(model_id), part, MODELS[model_id]["sha256"],
@@ -209,9 +218,9 @@ def _free_port():
         return s.getsockname()[1]
 
 
-def command(model_id, port):
+def command(model_id, port, context=8192):
     return [server_path(), "-m", model_path(model_id), "--host", "127.0.0.1",
-            "--port", str(port), "-c", "8192",
+            "--port", str(port), "-c", str(context),
             "--reasoning-budget", "0"]          # short answers, no long "thinking"
 
 
@@ -232,15 +241,17 @@ def _idle_timer():
     t.start()
 
 
-def ensure_running(model_id=None, wait=180):
+def ensure_running(model_id=None, wait=180, context=8192):
     """Start the server if needed; returns (base url for /v1, key)."""
     with _lock:
         have = installed()
-        model_id = model_id if model_id in have else (have[-1] if have else None)
+        if not (is_file_model(model_id) and os.path.isfile(model_id)):
+            model_id = model_id if model_id in have else (have[-1] if have else None)
         if not model_id or not server_path():
             raise SrboliAIError("Set SrboliAI up first (Settings > AI).")
         proc = _server.get("proc")
-        if proc and proc.poll() is None and _server["model"] == model_id:
+        if proc and proc.poll() is None and _server["model"] == model_id \
+                and _server.get("context") == context:
             _idle_timer()
             return _server["url"] + "/v1", _server["key"]
         stop()
@@ -252,14 +263,14 @@ def ensure_running(model_id=None, wait=180):
         log = open(os.path.join(folder(), "server.log"), "wb")
         flags = {"creationflags": 0x08000000} if os.name == "nt" else {}
         try:
-            proc = subprocess.Popen(command(model_id, port), env=env, cwd=lib,
+            proc = subprocess.Popen(command(model_id, port, context), env=env, cwd=lib,
                                     stdout=log, stderr=subprocess.STDOUT, **flags)
         except OSError as e:
             raise SrboliAIError(f"SrboliAI couldn't start: {e}")
         finally:
             log.close()
         url = "http://127.0.0.1:%d" % port
-        _server.update(proc=proc, model=model_id, url=url, key=key)
+        _server.update(proc=proc, model=model_id, url=url, key=key, context=context)
         end = time.monotonic() + wait
         while not _healthy(url):
             if proc.poll() is not None or time.monotonic() > end:
@@ -289,4 +300,6 @@ atexit.register(stop)
 
 
 def label(model_id):
+    if is_file_model(model_id):
+        return f"{NAME}, running {os.path.basename(model_id)}"
     return f"{NAME}, powered by {MODELS[model_id]['label']}"

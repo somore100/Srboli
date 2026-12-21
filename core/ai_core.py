@@ -67,6 +67,40 @@ def _path():
     return os.path.join(app_data.subdir("config"), "ai.json")
 
 
+# per AI: how it answers. 0 / "" = leave it to the usual value
+OPTIONS = ("temperature", "context", "max_tokens")
+# services that can be added with their address filled in: (name, provider, address)
+PRESETS = [
+    ("OpenAI", "openai", "https://api.openai.com/v1"),
+    ("Anthropic", "anthropic", "https://api.anthropic.com"),
+    ("Google Gemini", "openai", "https://generativelanguage.googleapis.com/v1beta/openai"),
+    ("OpenRouter", "openai", "https://openrouter.ai/api/v1"),
+    ("Groq", "openai", "https://api.groq.com/openai/v1"),
+    ("Mistral", "openai", "https://api.mistral.ai/v1"),
+    ("DeepSeek", "openai", "https://api.deepseek.com/v1"),
+    ("Together", "openai", "https://api.together.xyz/v1"),
+    ("LM Studio (this computer)", "openai", "http://localhost:1234/v1"),
+    ("Ollama (this computer)", "ollama", "http://localhost:11434"),
+    ("Other OpenAI-compatible", "openai", "https://"),
+]
+
+
+def number(value, low, high, default=0):
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return default
+    return max(low, min(high, v)) if v == v else default
+
+
+def options(raw):
+    """The clean answering options of a profile."""
+    t = str(raw.get("temperature", "")).strip().replace(",", ".")
+    return {"temperature": "" if number(t, 0, 2, None) is None else number(t, 0, 2),
+            "context": int(number(raw.get("context"), 0, 1_000_000)),
+            "max_tokens": int(number(raw.get("max_tokens"), 0, 100_000))}
+
+
 def new_profile(provider="ollama", name="", url=None, model="", api_key="", pid=None):
     import uuid
     provider = provider if provider in PROVIDERS else "ollama"
@@ -74,15 +108,18 @@ def new_profile(provider="ollama", name="", url=None, model="", api_key="", pid=
             "name": name or PROVIDER_LABELS[provider],
             "provider": provider,
             "url": DEFAULT_URLS[provider] if url is None else url,
-            "model": model, "api_key": api_key}
+            "model": model, "api_key": api_key,
+            "temperature": "", "context": 0, "max_tokens": 0}
 
 
 def _clean_profile(raw):
     if not isinstance(raw, dict) or raw.get("provider") not in PROVIDERS:
         return None
     g = lambda k: raw[k].strip() if isinstance(raw.get(k), str) else ""
-    return new_profile(raw["provider"], g("name"), g("url"), g("model"),
-                       g("api_key"), g("id") or None)
+    pr = new_profile(raw["provider"], g("name"), g("url"), g("model"),
+                     g("api_key"), g("id") or None)
+    pr.update(options(raw))
+    return pr
 
 
 def get_profile(cfg, pid):
@@ -198,12 +235,25 @@ def save(cfg):
         return False
 
 
+def is_home_address(host):
+    """This computer or the home network: no key needed, plain http is fine."""
+    import ipaddress
+    host = (host or "").lower()
+    if host == "localhost" or host.endswith(".local"):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return ip.is_private or ip.is_loopback
+
+
 def problem(cfg):
     """Why this setup can't be used yet, or None."""
     p = cfg["provider"]
     if p == "srboliai":                 # Srboli runs it: no address or key to fill in
         from core import srboliai_core
-        return None if srboliai_core.ready() else "Set SrboliAI up first (Settings > AI)."
+        return None if srboliai_core.ready(cfg["models"].get(p) or None) else "Set SrboliAI up first (Settings > AI)."
     url = (cfg["urls"].get(p) or "").strip()
     if not url:
         return "Fill in the address."
@@ -213,9 +263,9 @@ def problem(cfg):
     if not (cfg["models"].get(p) or "").strip():
         return "Fill in the model name."
     if p != "ollama":
+        local = is_home_address(parts.hostname)
         if not cfg["api_key"]:
-            return "Paste your API key."
-        local = parts.hostname in ("localhost", "127.0.0.1", "::1")
+            return None if local else "Paste your API key."
         if parts.scheme != "https" and not local:
             return "With an API key the address has to be https:// (the key would travel unprotected)."
     return None
@@ -322,22 +372,27 @@ def converse(system, messages, cfg=None, timeout=None, max_tokens=2048, tool=Non
     p = cfg["provider"]
     url, model = cfg["urls"][p].strip(), cfg["models"][p].strip()
     timeout = timeout or cfg["timeout"]
+    opt = options(active_profile(cfg)) if cfg.get("profiles") else options({})
+    temperature = 0.2 if opt["temperature"] == "" else opt["temperature"]
     sysmsg = [{"role": "system", "content": system}] if system else []
     if p == "ollama":
         out = _http(_join(url, "/api/chat"), {
             "model": model, "stream": False,
             "messages": sysmsg + messages,
-            "options": {"temperature": 0.2}}, timeout=timeout)
+            "options": {"temperature": temperature,
+                        "num_ctx": opt["context"] or 8192}}, timeout=timeout)
         text = (out.get("message") or {}).get("content")
     elif p in ("openai", "srboliai"):
         key = cfg["api_key"]
         if p == "srboliai":
             from core import srboliai_core
             try:
-                url, key = srboliai_core.ensure_running(model or None)
+                url, key = srboliai_core.ensure_running(model or None,
+                                                        context=opt["context"] or 8192)
             except srboliai_core.SrboliAIError as e:
                 raise AIError(str(e))
-        body = {"model": model or "srboliai", "max_tokens": max_tokens, "temperature": 0.2,
+        body = {"model": model or "srboliai", "max_tokens": max_tokens,
+                "temperature": temperature,
                 "messages": sysmsg + messages}
         if p == "srboliai":
             # models that can "think" first (Gemma 4, Qwen 3): answer directly
@@ -347,7 +402,7 @@ def converse(system, messages, cfg=None, timeout=None, max_tokens=2048, tool=Non
             body["response_format"] = {"type": "json_schema",
                                        "json_schema": {"schema": schema}}
         out = _http(_join(url, "/chat/completions"), body,
-            {"Authorization": "Bearer " + key}, timeout)
+            {"Authorization": "Bearer " + key} if key else {}, timeout)
         try:
             text = strip_thinking(out["choices"][0]["message"]["content"])
         except (KeyError, IndexError, TypeError):
@@ -356,6 +411,8 @@ def converse(system, messages, cfg=None, timeout=None, max_tokens=2048, tool=Non
         body = {"model": model, "max_tokens": max_tokens, "messages": messages}
         if system:
             body["system"] = system
+        if opt["temperature"] != "":      # newer models refuse it: only when asked for
+            body["temperature"] = min(1, opt["temperature"])
         out = _http(_join(url, "/v1/messages"), body,
                     {"x-api-key": cfg["api_key"],
                      "anthropic-version": "2023-06-01"}, timeout)
@@ -367,6 +424,39 @@ def converse(system, messages, cfg=None, timeout=None, max_tokens=2048, tool=Non
     if not isinstance(text, str) or not text.strip():
         raise AIError("The model sent an empty answer.")
     return text.strip()
+
+
+def list_models(cfg):
+    """The model names the service offers. Raises AIError."""
+    p = cfg["provider"]
+    url, key = (cfg["urls"].get(p) or "").strip(), cfg["api_key"]
+    host = urlparse(url)
+    if host.scheme not in ("http", "https") or not host.netloc:
+        raise AIError("Fill in the address first.")
+    if key and host.scheme != "https" and not is_home_address(host.hostname):
+        raise AIError("With an API key the address has to be https://.")
+    if p == "ollama":
+        out = _http(_join(url, "/api/tags"), timeout=15)
+        names = [m.get("name", "") for m in out.get("models", [])]
+    elif p == "anthropic":
+        out = _http(_join(url, "/v1/models?limit=100"), None,
+                    {"x-api-key": key, "anthropic-version": "2023-06-01"}, 15)
+        names = [m.get("id", "") for m in out.get("data", [])]
+    else:
+        out = _http(_join(url, "/models"), None,
+                    {"Authorization": "Bearer " + key} if key else {}, 15)
+        names = [m.get("id", "") for m in out.get("data", [])]
+    return sorted(n for n in names if n)
+
+
+def history_budget(cfg):
+    """How many characters of a chat go along with a question (about 3 to a token,
+    with room left for the answer)."""
+    opt = options(active_profile(cfg)) if cfg.get("profiles") else options({})
+    if not opt["context"]:
+        return MAX_TEXT
+    reply = opt["max_tokens"] or 2048
+    return max(3000, min(600_000, (opt["context"] - reply) * 3))
 
 
 def test_connection(cfg=None):

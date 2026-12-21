@@ -15,8 +15,19 @@ function doPost(e) {
     var subject = String(d.subject || "").replace(/[\r\n]+/g, " ").slice(0, 200);
     var body = String(d.body || "").slice(0, 8000);
     if (!subject || !body) return out({ok: false, error: "empty"});
-    MailApp.sendEmail({to: TO, subject: subject, body: body, name: "Feedback relay"});
-    return out({ok: true});
+    var mail = {to: TO, subject: subject, body: body, name: "Feedback relay"};
+    // up to 4 files, 5 MB together (the app holds to the same limits)
+    var files = [], total = 0;
+    (d.attachments || []).slice(0, 4).forEach(function (a) {
+      var bytes = Utilities.base64Decode(String(a.data || ""));
+      total += bytes.length;
+      if (total > 5 * 1024 * 1024) return;
+      var name = String(a.name || "file").replace(/[\\\/\r\n]+/g, "_").slice(0, 80);
+      files.push(Utilities.newBlob(bytes, String(a.type || "application/octet-stream"), name));
+    });
+    if (files.length) mail.attachments = files;
+    MailApp.sendEmail(mail);
+    return out({ok: true, attached: files.length});
   } catch (err) {
     return out({ok: false, error: String(err)});
   }
