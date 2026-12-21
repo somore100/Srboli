@@ -193,11 +193,12 @@ def _choice_btn(text, cb, min_h=48, color=None):
     return b
 
 
-def _mode_spinner(*inputs):
+def _mode_spinner(*inputs, labels=None, first="course"):
     """The course-mode picker. Pass the popup's TextInputs: with the keyboard up, the
     tap that opens the dropdown also closes it (window resize), so the choice could not
     be picked - take focus off the inputs first (same fix as Script Mode)."""
-    sp_ = Spinner(text=L.MODE_LABELS["course"], values=list(L.MODE_LABELS.values()),
+    labels = labels or L.MODE_LABELS
+    sp_ = Spinner(text=labels[first], values=list(labels.values()),
                   size_hint_y=None, height=dp(40))
 
     def defocus(w, touch):
@@ -212,6 +213,14 @@ def _mode_spinner(*inputs):
 
 def _mode_of(sp_):
     return next((k for k, v in L.MODE_LABELS.items() if v == sp_.text), "course")
+
+
+def _depth_spinner(*inputs):
+    return _mode_spinner(*inputs, labels=L.DEPTH_LABELS, first="normal")
+
+
+def _depth_of(sp_):
+    return next((k for k, v in L.DEPTH_LABELS.items() if v == sp_.text), "normal")
 
 
 def _btn(text, cb, h=44, color=None, **kw):
@@ -513,6 +522,8 @@ class LearnScreen(Screen):
         box.add_widget(level)
         mode_sp = _mode_spinner(topic, level)
         box.add_widget(mode_sp)
+        depth_sp = _depth_spinner(topic, level)
+        box.add_widget(depth_sp)
         box.add_widget(_wrap_label(
             "A whole course is a lot to write: a local model can take several "
             "minutes, and small ones often get it wrong. Your topic is sent to "
@@ -541,8 +552,8 @@ class LearnScreen(Screen):
                     self._toast("Made, but some parts were skipped:\n"
                                 + "\n".join(warns[:8]))
 
-            md = _mode_of(mode_sp)
-            ai_ui.work(lambda: L.ai_course(t, lv, mode=md), done,
+            md, dp_ = _mode_of(mode_sp), _depth_of(depth_sp)
+            ai_ui.work(lambda: L.ai_course(t, lv, mode=md, depth=dp_), done,
                        title="Writing the course...")
 
         p.open()
@@ -610,6 +621,8 @@ class LearnScreen(Screen):
         box.add_widget(level)
         mode_sp = _mode_spinner(topic, level)
         box.add_widget(mode_sp)
+        depth_sp = _depth_spinner(topic, level)
+        box.add_widget(depth_sp)
         # read-only TextInput: stays put, drag selects text, scrolls inside
         out = TextInput(text="", readonly=True, font_size=sp(12),
                         background_color=(0.12, 0.12, 0.14, 1),
@@ -617,7 +630,7 @@ class LearnScreen(Screen):
         box.add_widget(out)
 
         def refresh(*a):
-            text = L.build_prompt(topic.text, level.text, _mode_of(mode_sp))
+            text = L.build_prompt(topic.text, level.text, _mode_of(mode_sp), _depth_of(depth_sp))
             if out.text != text:                # re-laying out the long box is the slow part
                 out.text = text
 
@@ -630,13 +643,15 @@ class LearnScreen(Screen):
         topic.bind(text=refresh_soon)
         level.bind(text=refresh_soon)
         mode_sp.bind(text=refresh_soon)
+        depth_sp.bind(text=refresh_soon)
         refresh()
         self._prompt_refresh = refresh
 
         def copy():
             try:
                 Clock.unschedule(refresh)
-                Clipboard.copy(L.build_prompt(topic.text, level.text, _mode_of(mode_sp)))
+                Clipboard.copy(L.build_prompt(topic.text, level.text, _mode_of(mode_sp),
+                                              _depth_of(depth_sp)))
                 msg.text = "Copied. Paste it into your AI chat."
             except Exception:
                 msg.text = "Could not copy - select the text by hand."

@@ -36,4 +36,9 @@ prompt = L.build_prompt("cats", "beginner", L.AUTO)
 assert all(f'"{m}"' in prompt for m in L.MODES)
 
 assert [k for k, _p, _n, _o in o.parse_items("srboli\ncalc\nmusic")] == ["srboli", "calc", "music"]
+normal = L.build_prompt("cats")
+assert normal == L.build_prompt("cats", depth="normal") and "3-6 units" in normal
+assert "10-15 units" in L.build_prompt("cats", depth="long")
+assert "exhaustive" in L.build_prompt("cats", mode="map", depth="long")
+assert "2-3 units" in L.build_prompt("cats", depth="basic")
 print("dec 21 OK")

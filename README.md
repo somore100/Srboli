@@ -111,13 +111,13 @@ Good to know:
 
 ## Status and roadmap
 
-Latest release: **5.83**.
+Latest release: **5.84**.
 
-**Since 5.83 (not released yet)**
+**New in 5.84 (some of it still being tried on real devices)**
 
 - Phone player: a short sound no longer leaves it dead; cyan bars with a colour choice, the time while dragging, a panel that can stay on screen, and a "Music" button for the floating ball.
 - File Converter on phones: save the sound of a file as m4a or wav; results go to Pictures, Music, Movies or Documents.
-- Learn: "Let the AI choose" the shape of a course. Faster launch: Settings is built when first opened.
+- Learn: "Let the AI choose" the shape of a course, and pick its depth, from the basics to very long. Faster launch: Settings is built when first opened.
 
 **New in 5.83 (some of it still being tried on real devices)**
 

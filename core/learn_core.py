@@ -156,14 +156,37 @@ SIZE_RULES[AUTO] = (
     "the lessons that unlock it.")
 
 
-def build_prompt(topic, level="beginner", mode="course"):
+# how far a course goes. "normal" leaves the size rule of the shape as it is
+DEPTH_LABELS = {"basic": "Depth: just the basics", "normal": "Depth: normal",
+                "deep": "Depth: deep", "long": "Depth: very long and complete"}
+COURSE_SIZES = {"basic": "2-3 units, 2-4 lessons each, easy to hard.",
+                "deep": "6-9 units, 4-6 lessons each, easy to hard.",
+                "long": "10-15 units, 5-8 lessons each, from the very start to advanced."}
+DEPTH_RULES = {
+    "basic": "Depth: only the essentials a newcomer needs; leave out details and exceptions.",
+    "deep": "Depth: go well past the basics: why things work, edge cases, common mistakes, "
+            "and questions that make the learner apply ideas, not just recall them.",
+    "long": "Depth: be exhaustive. Cover every important part of the topic up to an advanced "
+            "level, with why things work, edge cases, common mistakes and practice that "
+            "combines earlier ideas. Length is wanted. If it cannot all fit in one reply, write "
+            "fewer complete units rather than cutting the JSON off.",
+}
+DEPTH_TOKENS = {"basic": 8000, "normal": 8000, "deep": 16000, "long": 16000}
+
+
+def build_prompt(topic, level="beginner", mode="course", depth="normal"):
+    size = SIZE_RULES.get(mode, SIZE_RULES["course"])
+    if depth in DEPTH_RULES:
+        if size == SIZE_RULES["course"]:
+            size = COURSE_SIZES[depth]
+        size += " " + DEPTH_RULES[depth]
     topic = (topic or "").strip() or "<your topic>"
     level = (level or "").strip() or "beginner"
     return PROMPT.format(topic=topic, level=level,
-                         size_rule=SIZE_RULES.get(mode, SIZE_RULES["course"])) + INTERACTIVE_RULES
+                         size_rule=size) + INTERACTIVE_RULES
 
 
-def ai_course(topic, level="beginner", cfg=None, mode="course"):
+def ai_course(topic, level="beginner", cfg=None, mode="course", depth="normal"):
     """Ask the AI set up in Settings for a whole course. Returns (plan,
     warnings); nothing is saved. Raises core.ai_core.AIError."""
     from core import ai_core
@@ -171,8 +194,9 @@ def ai_course(topic, level="beginner", cfg=None, mode="course"):
     if not (topic or "").strip():
         raise ai_core.AIError("Say what you want to learn.")
     text = ai_core.chat("You write courses. Reply with ONLY the JSON object asked for.",
-                        build_prompt(topic, level, mode), cfg,
-                        timeout=max(cfg["timeout"], 400), max_tokens=8000,
+                        build_prompt(topic, level, mode, depth), cfg,
+                        timeout=max(cfg["timeout"], 900 if depth in ("deep", "long") else 400),
+                        max_tokens=DEPTH_TOKENS.get(depth, 8000),
                         tool="learn")
     try:
         return parse_plan(text)
