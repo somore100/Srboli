@@ -111,7 +111,11 @@ Good to know:
 
 ## Status and roadmap
 
-Latest release: **5.86**.
+Latest release: **5.87**.
+
+**New in 5.87** (5.86 had no Android file)
+
+- Fixes the Android build, and the device check missing from 5.86 on Windows.
 
 **New in 5.86 (some of it still being tried on real devices)**
 
