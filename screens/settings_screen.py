@@ -47,7 +47,7 @@ from kivy.metrics import dp, sp
 
 import app_data
 from core.jsonio import read_json, write_json_atomic
-from screens.registry import SCREENS, LABELS, GROUPS, default_route_order
+from screens.registry import SCREENS, LABELS, GROUPS, default_route_order, not_here
 from core import dashboard_core as dash
 from core import tool_removal
 from core import presets
@@ -173,7 +173,15 @@ def effective_menu_order():
     Dashboard should render as buttons."""
     cfg = load_settings()
     hidden = set(cfg["hidden"]) | set(cfg["removed"])
-    return [(r, LABELS.get(r, r)) for r in cfg["order"] if r not in hidden]
+    return [(r, LABELS.get(r, r)) for r in cfg["order"] if r not in hidden and not not_here(r)]
+
+
+def left_out_line():
+    """One short line naming the tools this device cannot run ('' when there are none)."""
+    cfg = load_settings()
+    gone = [f"{LABELS.get(r, r)} ({not_here(r)})" for r in cfg["order"]
+            if not_here(r) and r not in cfg["removed"]]
+    return "Not on this device: " + ", ".join(gone) if gone else ""
 
 
 STARTUP = {
@@ -522,6 +530,8 @@ class SettingsScreen(Screen):
         head("Help and diagnostics")
         from screens.feedback_popup import open_feedback
         action("Leave feedback", open_feedback, 42)
+        if _p_ != "android":
+            action("Commands for the terminal and AI apps (MCP)", self._show_commands, 42)
         action("Overlay Sandbox (experimental floating tools)",
                self._open_overlay_sandbox, 42)
         self._adv_cb = check(
@@ -551,6 +561,7 @@ class SettingsScreen(Screen):
         self._rows = {}
         hidden = set(self._cfg["hidden"])
         gone = set(self._cfg.get("removed", []))
+        gone |= {r for r in self._cfg["order"] if not_here(r)}
         menu = [(r, LABELS.get(r, r)) for r in self._cfg["order"] if r not in gone]
         for _key, title, members in dash.group_menu(menu, GROUPS):
             head = Label(text=f"[b]{title}[/b]", markup=True, font_size=sp(12),
@@ -1066,6 +1077,15 @@ class SettingsScreen(Screen):
                     break
             Clock.schedule_once(lambda dt: self._apply_daemon_status(resp))
         threading.Thread(target=worker, daemon=True).start()
+
+    def _show_commands(self, *a):
+        from kivy.uix.popup import Popup
+        from kivy.uix.textinput import TextInput
+        from core import cli_docs
+        text = TextInput(text=cli_docs.plain(), readonly=True, font_size=sp(13))
+        text.cursor = (0, 0)
+        Popup(title="Commands (select and copy what you need)", content=text,
+              size_hint=(0.92, 0.9)).open()
 
     def _open_touch_test(self, *a):
         self._open_extra("touch_test", "screens.touch_test_screen", "TouchTestScreen")

@@ -263,6 +263,66 @@ def _cleanup_scan(a):
     return text or "Nothing to scan on this system.", rows
 
 
+@command("split", "Split a file or folder into volumes no bigger than a limit (for upload and "
+         "attachment limits); join puts them back. Originals are never changed.", writes=True, args=[
+             _arg("path", "file or folder to split", path=True),
+             _arg("--out-dir", "folder that gets the new folder of volumes", required=True, path=True),
+             _arg("--max-mb", "most MB per volume (1 MB = 1,000,000 bytes); default 25"),
+             _arg("--count", "a number of volumes instead of a size (files stay whole)"),
+             _arg("--max-files", "most files in one volume"),
+             _arg("--packing", "folders, or zips", choices=["folder", "store", "normal", "best"],
+                  default="normal"),
+             _arg("--name", "start of the volume names", default="volume"),
+             _arg("--exclude", "names to leave out, e.g. \"*.tmp, Thumbs.db\""),
+             _arg("--keep-whole", "never cut a file into parts", flag=True),
+             _arg("--dry-run", "only show the plan", flag=True)])
+def _split(a):
+    from core import volume_core as vc
+    src = os.path.abspath(os.path.expanduser(a.path))
+    out_dir = os.path.abspath(os.path.expanduser(a.out_dir))
+    if not os.path.exists(src):
+        raise CliError(f"No such file or folder: {a.path}")
+    try:
+        count = int(a.count) if a.count else None
+        cap = int(a.max_files) if a.max_files else None
+        limit = None if count else int(float(a.max_mb or 25) * 1_000_000)
+    except (ValueError, OverflowError):
+        raise CliError("--max-mb, --count and --max-files take numbers.")
+    try:
+        plan = vc.make_plan([src], limit=limit, count=count, max_files=cap,
+                            keep_whole=a.keep_whole, exclude=a.exclude)
+        data = {"files": len(plan["files"]), "volumes": [
+            {"files": [vc.piece_name(p) for p in v], "bytes": sum(p["length"] for p in v)}
+            for v in plan["volumes"]]}
+        if a.dry_run:
+            return (f"{data['files']} file(s) in {len(plan['volumes'])} volume(s). Nothing written.",
+                    {**data, "dry_run": True})
+        if not os.path.isdir(out_dir):
+            raise CliError(f"Not a folder: {a.out_dir}")
+        out = vc.write(plan, out_dir, a.packing, limit, name=a.name)
+    except (vc.VolumeError, OSError) as e:
+        raise CliError(str(e))
+    return f"Wrote {len(plan['volumes'])} volume(s) to {out}", {**data, "path": out}
+
+
+@command("join", "Put the volumes made by split back into the original files, and check them.",
+         writes=True, args=[
+             _arg("path", "folder holding the volumes", path=True),
+             _arg("--out-dir", "folder that gets the rebuilt files (default: the volume folder)",
+                  path=True)])
+def _join(a):
+    from core import volume_core as vc
+    folder = os.path.abspath(os.path.expanduser(a.path))
+    out_dir = os.path.abspath(os.path.expanduser(a.out_dir)) if a.out_dir else folder
+    if not os.path.isdir(folder) or not os.path.isdir(out_dir):
+        raise CliError("Both the volume folder and the output folder must exist.")
+    try:
+        out, count = vc.join(folder, out_dir)
+    except vc.VolumeError as e:
+        raise CliError(str(e))
+    return f"Rebuilt and checked {count} file(s) in {out}", {"path": out, "files": count}
+
+
 @command("list", "List the commands.", ai=False, args=[_arg("--json", "ignored here: use the global --json", flag=True, hidden=True)])
 def _list(a):
     rows = [{"name": c["name"], "summary": c["summary"], "writes": c["writes"],

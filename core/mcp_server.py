@@ -205,6 +205,9 @@ def handle(msg, cfg=None):
     if method == "initialize":
         info = {"protocolVersion": PROTOCOL, "capabilities": {"tools": {"listChanged": False}},
                 "serverInfo": {"name": "srboli", "version": _version()}}
+        info["instructions"] = ("Each tool runs one Srboli command on the user's files, only inside "
+                                "folders they allowed. To split a file for an upload limit use "
+                                "srboli_split (try dry_run first), and srboli_join to rebuild.")
         if not cfg["enabled"]:
             info["instructions"] = ("Srboli's AI access is switched off, so no tools are offered. "
                                     "The user turns it on with `srboli --cli mcp-enable`.")

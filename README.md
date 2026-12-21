@@ -113,6 +113,13 @@ Good to know:
 
 Latest release: **5.88**.
 
+**Since 5.88 (not released yet)**
+
+- Video Downloader: Pause / Continue, Skip, links added while it runs, automatic skip of a silent link, a box that fills the screen.
+- Volume Splitter: more options, plus `split` and `join` commands for the terminal and AI apps.
+- [All commands](docs/COMMANDS.md), also under Settings in the app.
+- Tools that cannot run on your device are left out and named in one line.
+
 **New in 5.88**
 
 - Video Downloader: several links at once, one per line.

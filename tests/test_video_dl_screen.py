@@ -78,4 +78,47 @@ from kivy.core.clipboard import Clipboard
 Clipboard.paste = lambda: "https://site.test/c"
 s.paste()
 assert s.url_in.text == "https://site.test/bad\nhttps://site.test/c"
+
+def idle():
+    return wait(lambda: not s._busy)
+
+# a link pasted during a run is picked up; with the box unticked links stay
+order = []
+def adds(url, folder, label, on_progress=None, cancel=None, on_line=None):
+    order.append(url)
+    if len(order) == 1:
+        time.sleep(0.2)
+    return os.path.join(folder, "a.mp4")
+core.download = adds
+s.remove_box.active = False
+s.url_in.text = "https://site.test/1"; s.start()
+s.url_in.text += "\nhttps://site.test/2"
+assert idle() and order == ["https://site.test/1", "https://site.test/2"], order
+assert s.url_in.text.count("https") == 2 and "Saved 2 of 2" in s.status.text, s.status.text
+s.remove_box.active = True
+
+# Skip leaves the stuck link and does the next; Pause keeps the half file, Continue redoes it
+seen, flags = [], []
+def stuck(url, folder, label, on_progress=None, cancel=None, on_line=None):
+    seen.append(url)
+    if url.endswith("hang"):
+        cancel.wait(20); flags.append(cancel.keep_partial); raise core.Cancelled()
+    return os.path.join(folder, "a.mp4")
+core.download = stuck
+s.url_in.text = "https://site.test/hang\nhttps://site.test/ok"; s.start()
+assert wait(lambda: len(seen) == 1)
+s.pause(); assert s._busy and s.pause_btn.text == "Continue" and s.skip_btn.disabled
+assert wait(lambda: flags == [True])
+s.resume(); assert wait(lambda: len(seen) == 2) and s.pause_btn.text == "Pause"
+s.skip()
+assert idle() and "Saved 1 of 2" in s.status.text and "Skipped" in s.status.text, s.status.text
+assert s.url_in.text == "https://site.test/hang" and seen[-1].endswith("ok")
+
+# a silent link is left after STALL_SECONDS and tried once more at the end
+vs.STALL_SECONDS = 0.5
+del seen[:]
+s.url_in.text = "https://site.test/hang\nhttps://site.test/ok"; s.start()
+assert wait(lambda: not s._busy, 12), "stalled link never left"
+assert [u.rsplit("/", 1)[1] for u in seen] == ["hang", "ok", "hang"], seen
+assert vs.STALLED in s.status.text
 print("video dl screen OK")

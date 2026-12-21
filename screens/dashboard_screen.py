@@ -24,7 +24,7 @@ from core import theme
 from core import tap_slop
 from core.toast import toast
 from screens.registry import ALIASES, DESCRIPTIONS, GROUPS, INTENTS, LABELS
-from screens.settings_screen import (effective_menu_order, load_settings,
+from screens.settings_screen import (effective_menu_order, left_out_line, load_settings,
                                      update_dashboard_state)
 
 LONG_PRESS = 0.6
@@ -352,6 +352,13 @@ class Dashboard(Screen):
             grid.add_widget(head)
             if not folded:
                 grid.add_widget(self._tiles(members, cols, pinned=pin_set))
+        note = left_out_line()
+        if note:
+            line = Label(text=note, size_hint_y=None, font_size=sp(11), color=theme.MUTED,
+                         halign="center")
+            line.bind(width=lambda w, v: setattr(w, "text_size", (v, None)),
+                      texture_size=lambda w, v: setattr(w, "height", v[1] + dp(8)))
+            grid.add_widget(line)
 
     def _start_here(self, grid, menu, cols):
         """A few everyday tools instead of the whole list."""

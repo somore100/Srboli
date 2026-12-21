@@ -23,6 +23,10 @@ PHONE = (320, 480)
 # fail if any screen gets worse or introduces another kind of overflow. Remove
 # each entry when its UI is fixed; this is intentionally a small-device gate.
 KNOWN_FINDINGS = {
+    ("drawing", "tiny-text"): 1,
+    ("gallery", "tiny-text"): 1,
+    ("math_steps", "tiny-text"): 1,
+    ("music", "tiny-text"): 3,
     ("drawing", "text-wider"): 2,
     ("fast_transfer", "off-window"): 3,
     ("music", "text-wider"): 1,

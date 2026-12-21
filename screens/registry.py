@@ -10,6 +10,9 @@
 # screens wired directly in main.py, not part of the manageable/hideable
 # screen list that the Settings screen lets you reorder or hide.
 
+import os
+import sys
+
 SCREENS = [
     ("loading_timer",  "screens.loading_timer_screen",    "LoadingTimerScreen"),
     ("text_editor",    "screens.text_editor_screen",      "TextEditorScreen"),
@@ -398,6 +401,33 @@ GROUPS = [
     ("fun", "Fun",
      ["minesweeper", "untangle", "chess", "random_tools", "backrooms", "unhelpful_calc", "draw_guess"]),
 ]
+
+
+# Tools that cannot work on some devices. They are left out there, not shown broken.
+# route -> (where it works, the words for it)
+ONLY = {
+    "floating_button": (("android",), "phone only"),
+    "cover":           (("linux", "windows", "mac"), "computer only"),
+    "quickswitcher":   (("linux", "windows", "mac"), "computer only"),
+    "addons":          (("linux", "windows", "mac"), "computer only"),
+    "startup":         (("linux", "windows"), "Linux and Windows only"),
+    "folder_colors":   (("linux", "windows"), "Linux and Windows only"),
+    "cursor_overlay":  (("linux", "windows"), "Linux and Windows only"),
+    "shortcut":        (("linux",), "Linux only"),
+}
+
+
+def this_device():
+    """'android', 'linux', 'windows' or 'mac'."""
+    if "ANDROID_ARGUMENT" in os.environ:
+        return "android"
+    return {"win32": "windows", "darwin": "mac"}.get(sys.platform, "linux")
+
+
+def not_here(route, device=None):
+    """'' when the tool works on this device, else why not ('phone only', ...)."""
+    where, words = ONLY.get(route, ((), ""))
+    return words if where and (device or this_device()) not in where else ""
 
 
 def default_route_order():

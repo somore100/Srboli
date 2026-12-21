@@ -107,13 +107,17 @@ def set_custom(hexes):
 
 def fit_text(button, floor=9):
     """Shrink a button's text (down to `floor` sp) when it is wider than the button, so
-    a label never runs past the edge on a narrow phone. Buttons that wrap, shorten or
-    hold other widgets are left alone."""
+    a label never runs past the edge on a narrow phone. A label that would get hard to
+    read goes onto two lines instead, if the button is tall enough. Buttons that wrap,
+    shorten or hold other widgets are left alone."""
     if getattr(button, "_fitting", False) or button.children:
         return
     text = getattr(button, "text", "")
     if not isinstance(text, str) or not text or button.width < 20:
         return
+    if getattr(button, "_wrapped", False):          # wrapped by us: judge it afresh
+        button._wrapped = False
+        button.text_size = (None, None)
     if getattr(button, "shorten", False) or getattr(button, "text_size", (None, None))[0]:
         return
     button._fitting = True
@@ -126,10 +130,28 @@ def fit_text(button, floor=9):
         room = button.width - 2 * (button.padding_x if hasattr(button, "padding_x") else dp(4)) - dp(4)
         wide = button.texture_size[0]
         if wide > room > 0:
-            button.font_size = max(sp(floor), base * room / wide * 0.97)
+            fitted = base * room / wide * 0.97
+            if fitted < sp(10.5) and " " in text and button.height >= dp(34) \
+                    and _wrap_label(button, min(base, sp(11)), room):
+                button._font_set = button.font_size
+                return
+            button.font_size = max(sp(floor), fitted)
         button._font_set = button.font_size
     finally:
         button._fitting = False
+
+
+def _wrap_label(button, size, room):
+    """True when the text fits the button on two lines."""
+    button.font_size = size
+    button.halign, button.valign = "center", "middle"
+    button.text_size = (room, None)
+    button.texture_update()
+    if button.texture_size[1] <= button.height:
+        button._wrapped = True
+        return True
+    button.text_size = (None, None)
+    return False
 
 
 # Rounded buttons: a white rounded-rectangle picture, tinted by each button's

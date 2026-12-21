@@ -6,6 +6,7 @@
 # media, or sites whose terms allow it. Many sites (YouTube among them) forbid
 # downloading in their terms of service.
 import glob
+import importlib.util
 import os
 import platform
 import re
@@ -128,6 +129,19 @@ def has_ffmpeg():
     return bool(shutil.which("ffmpeg"))
 
 
+def js_runtime():
+    """YouTube needs a JavaScript program to work out its links: 'deno', 'node' or ''."""
+    if "ANDROID_ARGUMENT" in os.environ:
+        return ""
+    return next((n for n in ("deno", "node") if shutil.which(n)), "")
+
+
+def missing_solver():
+    """True when the yt-dlp module lacks the YouTube solver that yt-dlp[default] brings.
+    Without it downloads are often refused (HTTP 403)."""
+    return "ANDROID_ARGUMENT" not in os.environ and importlib.util.find_spec("yt_dlp_ejs") is None
+
+
 def install_hint(android=False):
     if android:
         return ("The video downloader needs yt-dlp, which is missing from this phone build. "
@@ -160,9 +174,12 @@ def module_options(out_dir, label, hook, ffmpeg=True, playlist=False):
         "restrictfilenames": False,
         "windowsfilenames": sys.platform.startswith("win"),
         "continuedl": True,
-        "socket_timeout": 30,       # a dead connection must end, not wait for ever
+        "socket_timeout": 20,       # a dead connection must end, not wait for ever
         "retries": 3,
+        "extractor_retries": 1,
     }
+    if js_runtime() == "node":      # yt-dlp only looks for deno by itself
+        opts["js_runtimes"] = {"node": {}}
     if mode == "audio" and ffmpeg:
         opts["postprocessors"] = [{"key": "FFmpegExtractAudio", "preferredcodec": "m4a"}]
     elif ffmpeg:
@@ -174,7 +191,8 @@ def program_args(path, url, out_dir, label, ffmpeg=True, playlist=False):
     sel, mode = format_for(label, ffmpeg)
     head = list(path) if isinstance(path, (list, tuple)) else [path]
     # --print alone silences yt-dlp: ask for the progress and the file names back
-    args = head + ["--newline", "--progress", "--no-quiet", "--no-warnings", "--socket-timeout", "30", "-f", sel,
+    args = head + ["--newline", "--progress", "--no-quiet", "--no-warnings",
+            "--socket-timeout", "20", "--retries", "3", "--extractor-retries", "1", "-f", sel,
             "-o", os.path.join(out_dir, OUT_TEMPLATE),
             "--print", "after_move:SRBOLI_FILE %(filepath)s",
             "--no-playlist" if not playlist else "--yes-playlist"]
@@ -182,6 +200,8 @@ def program_args(path, url, out_dir, label, ffmpeg=True, playlist=False):
         args += ["-x", "--audio-format", "m4a"]
     elif ffmpeg:
         args += ["--merge-output-format", "mp4"]
+    if js_runtime() == "node":
+        args += ["--js-runtimes", "node"]
     return args + ["--", url]
 
 
@@ -305,7 +325,8 @@ def _run_program(command, on_progress, cancel, say):
         ended.set()
         _kill_tree(proc)
     if cancel is not None and cancel.is_set():
-        remove_partial(destinations)
+        if not getattr(cancel, "keep_partial", False):     # Pause: Continue picks it up
+            remove_partial(destinations)
         raise Cancelled()
     if code != 0:
         raise RuntimeError(_short_error(last_err or "yt-dlp stopped with an error."))

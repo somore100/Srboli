@@ -1,6 +1,7 @@
 # core/volume_core.py - share many files past an upload limit: pack them into
 # volumes no bigger than the limit (folders or zips), cutting files that are
 # bigger than one volume into parts, and put everything back together.
+import fnmatch
 import hashlib
 import json
 import os
@@ -60,14 +61,27 @@ def _cost(size, name):
     return size + size // 100 + 512 + 2 * len(name.encode())
 
 
-def make_plan(paths, limit=None, count=None, max_files=None):
+def clean_name(name):
+    """A safe start for the volume names ('volume' when nothing usable is left)."""
+    name = "".join(c for c in str(name or "") if c not in '<>:"/\\|?*' and ord(c) >= 32)
+    return name.strip(" .")[:60] or "volume"
+
+
+def without(paths, patterns):
+    """Leave out files whose name matches one of "*.tmp, Thumbs.db" (any case)."""
+    wanted = [p.strip().lower() for p in str(patterns or "").split(",") if p.strip()]
+    return [p for p in paths
+            if not any(fnmatch.fnmatchcase(os.path.basename(p).lower(), w) for w in wanted)]
+
+
+def make_plan(paths, limit=None, count=None, max_files=None, keep_whole=False, exclude=""):
     """{"files": [...], "volumes": [[piece, ...], ...]}. Give `limit` (bytes per
     volume) or `count` (number of volumes, files kept whole). `max_files` also caps how
     many files (or parts of files) one volume holds: "20 files, under 20 MB each"."""
     if max_files is not None and not 1 <= int(max_files) <= 100000:
         raise VolumeError("Files per volume must be a whole number, 1 or more.")
     max_files = int(max_files) if max_files else None
-    paths = files_in(paths)
+    paths = without(files_in(paths), exclude)
     if not paths:
         raise VolumeError("Pick at least one file.")
     files = [{"name": n, "path": p, "size": os.path.getsize(p), "parts": 1}
@@ -99,6 +113,9 @@ def make_plan(paths, limit=None, count=None, max_files=None):
         if _cost(f["size"], f["name"]) <= room:
             pieces.append({"file": f, "part": 0, "offset": 0, "length": f["size"]})
             continue
+        if keep_whole:
+            raise VolumeError(f"{f['name']} is bigger than one volume. Raise the limit, or "
+                              "allow files to be cut into parts.")
         step = (room - _cost(0, f["name"] + ".part0000")) * 100 // 101
         f["parts"] = -(-f["size"] // step)
         if f["parts"] > MAX_VOLUMES:
@@ -150,9 +167,9 @@ def _new_folder(parent, name):
 
 
 def write(plan, out_parent, packing="normal", limit=None, progress=None,
-          cancelled=lambda: False):
+          cancelled=lambda: False, name="volume"):
     """Write the volumes into a new folder inside `out_parent` and return it.
-    progress(done, total) counts volumes."""
+    progress(done, total) counts volumes; `name` starts the folder and volume names."""
     if packing not in dict(PACKINGS):
         raise VolumeError("Unknown packing.")
     out = None
@@ -165,9 +182,10 @@ def write(plan, out_parent, packing="normal", limit=None, progress=None,
             manifest["files"].append({"name": f["name"], "size": f["size"],
                                       "parts": f["parts"], "sha256": digest.hexdigest()})
         text = json.dumps(manifest, indent=1)
-        out = _new_folder(out_parent, "volumes")
+        stem = clean_name(name)
+        out = _new_folder(out_parent, stem + "s")
         for number, volume in enumerate(plan["volumes"], 1):
-            name = f"volume {number:03d} of {len(plan['volumes']):03d}"
+            name = f"{stem} {number:03d} of {len(plan['volumes']):03d}"
             if packing == "folder":
                 folder = os.path.join(out, name)
                 os.makedirs(folder)
@@ -217,7 +235,7 @@ def _sources(folder):
                     manifests.append(json.loads(z.read(entry)))
                 else:
                     entries[entry] = lambda z=z, entry=entry: z.open(entry)
-        elif os.path.isdir(path) and name.startswith("volume"):
+        elif os.path.isdir(path) and os.path.isfile(os.path.join(path, MANIFEST)):
             for entry in os.listdir(path):
                 if entry == MANIFEST:
                     with open(os.path.join(path, entry), encoding="utf-8") as f:

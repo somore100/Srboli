@@ -4,6 +4,10 @@ HELP = {
               "download and asks first: it is someone else's program and can reach your files.\n\n"
               "Then pick a command, fill the fields and press Run. 'Arrange' renames, moves and "
               "hides fields. 'Versions' updates, or goes back to one that worked.",
+    "volumes": "Add files or a folder, say how big one volume may be, and press Split. 'Join' "
+               "rebuilds the files and checks them against the originals.\n\n'More options': where "
+               "the volumes go, their name, files to leave out, and never cutting a file.\n\n"
+               "From a terminal or an AI app: the split and join commands (Settings > Commands).",
     "sticker": "1. Choose a video or a picture.\n2. For video: where it starts, how long, and "
                "pictures per second.\n3. GIF, or a sticker for chat apps.\n4. Background: keep it, "
                "or remove one colour (green screen, black, white).\n5. Preview, then Make it.",

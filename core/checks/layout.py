@@ -6,6 +6,8 @@ import importlib
 
 SIZES = [(360, 640), (412, 915), (800, 600), (1280, 720), (1920, 1080)]
 TOLERANCE = 4
+TINY = 10.5             # sp: a button label shrunk below this is hard to read
+SAMPLE = "\n".join(f"https://example.org/a/rather/long/line/number/{i:02d}" for i in range(30))
 SCROLLERS = ("ScrollView",)             # what is inside one can be reached by scrolling
 
 
@@ -24,7 +26,7 @@ def _shown(w):
 
 def inspect(root, size):
     """[(kind, what)] for the widgets under `root` in a window of `size`."""
-    from kivy.metrics import dp
+    from kivy.metrics import dp, sp
     issues, (win_w, win_h) = [], size
 
     def walk(w, scrolled):
@@ -43,6 +45,8 @@ def inspect(root, size):
             if w.texture_size[0] > w.width - 2 and not getattr(w, "shorten", False) \
                     and not getattr(w, "text_size", (None, None))[0]:
                 issues.append(("text-wider", f"Button '{label}' text is wider than the button"))
+            if w.font_size < sp(TINY) and getattr(w, "_base_font", 0) > w.font_size:
+                issues.append(("tiny-text", f"Button '{label}' text is shrunk to {w.font_size / sp(1):.0f}sp"))
             if w.width > dp(260) and w.height > dp(100) and not _is(w, "Spinner", "ToggleButton"):
                 issues.append(("huge-button", f"Button '{label}' is {int(w.width)}x{int(w.height)}"))
         if _is(w, "BoxLayout", "GridLayout") and not scrolled:
@@ -60,6 +64,40 @@ def inspect(root, size):
             walk(child, scrolled)
 
     walk(root, False)
+    return issues
+
+
+def _all(widget):
+    """The widget and everything shown inside it."""
+    if _shown(widget):
+        yield widget
+        for child in widget.children:
+            yield from _all(child)
+
+
+def cramped_boxes(root, ticks):
+    """Text boxes that must scroll a long text while empty space sits unused. Each
+    empty box is filled with sample lines, looked at, and emptied again."""
+    from kivy.metrics import dp
+    from kivy.uix.boxlayout import BoxLayout
+    from kivy.uix.textinput import TextInput
+    from kivy.uix.widget import Widget
+    spare = [w for w in _all(root) if type(w) in (Widget, BoxLayout) and not w.children
+             and w.height >= dp(120) and w.width >= dp(200)]
+    boxes = [w for w in _all(root) if isinstance(w, TextInput) and w.multiline
+             and not w.readonly and not w.text] if spare else []
+    issues = []
+    for box in boxes:
+        hint = box.hint_text[:30] or "text box"
+        try:
+            box.text = SAMPLE
+            ticks()
+            if box.minimum_height > box.height + dp(4) and any(w.height >= dp(120) for w in spare):
+                issues.append(("cramped-box", f"'{hint}' scrolls at {box.height / dp(1):.0f}dp "
+                                              "high while space below it is empty"))
+        finally:
+            box.text = ""
+            ticks()
     return issues
 
 
@@ -93,6 +131,7 @@ def scan(sizes=SIZES, routes=None, log=None):
                     for _ in range(12):
                         Clock.tick()
                     found = inspect(built[route], size)
+                    found += cramped_boxes(built[route], lambda: [Clock.tick() for _ in range(6)])
                 except Exception as e:
                     found = [("build", f"{type(e).__name__}: {e}")]
                 out[(route, size)] = found

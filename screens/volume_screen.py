@@ -7,6 +7,7 @@ from kivy.clock import Clock
 from kivy.metrics import dp, sp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
+from kivy.uix.checkbox import CheckBox
 from kivy.uix.filechooser import FileChooserListView
 from kivy.uix.label import Label
 from kivy.uix.popup import Popup
@@ -71,6 +72,27 @@ class VolumeScreen(ToolScreen):
         self.packing = Spinner(text=names[2], values=names, size_hint_y=None,
                                height=dp(42), font_size=sp(13))
         self.body.add_widget(self.packing)
+        self.out_dir = ""                       # empty: beside the first file
+        more = _button("More options", self.toggle_more, size_hint_y=None, height=dp(36))
+        self.more_btn = more
+        self.body.add_widget(more)
+        self.more = BoxLayout(orientation="vertical", size_hint_y=None, height=0,
+                              spacing=theme.PAD["s"])
+        self.name_in = TextInput(text="volume", multiline=False, font_size=sp(13),
+                                 hint_text="Volume name")
+        self.exclude_in = TextInput(multiline=False, font_size=sp(13),
+                                    hint_text="Leave out, e.g. *.tmp, Thumbs.db")
+        self.whole_box = CheckBox(size_hint_x=None, width=dp(36))
+        whole = Label(text="Never cut a file into parts", font_size=sp(12), halign="left",
+                      valign="middle")
+        whole.bind(size=lambda w, v: setattr(w, "text_size", v))
+        self.out_btn = _button("Save to: beside the first file", self.pick_out)
+        self.more_rows = [_row(self.name_in, self.exclude_in), _row(self.whole_box, whole),
+                          _row(self.out_btn)]
+        self.body.add_widget(self.more)
+        for w in (self.exclude_in,):
+            w.bind(text=lambda *a: self.preview())
+        self.whole_box.bind(active=lambda *a: self.preview())
         for w in (self.mode, self.amount, self.files_cap):
             w.bind(text=lambda *a: self.preview())
 
@@ -83,6 +105,23 @@ class VolumeScreen(ToolScreen):
                             halign="center", valign="middle", color=theme.MUTED)
         self.status.bind(size=lambda w, v: setattr(w, "text_size", v))
         self.body.add_widget(self.status)
+
+    def toggle_more(self):
+        show = not self.more.children
+        self.more.clear_widgets()
+        for row in self.more_rows if show else []:
+            self.more.add_widget(row)
+        self.more.height = dp(42 * 3) + theme.PAD["s"] * 2 if show else 0
+        self.more_btn.text = "Fewer options" if show else "More options"
+
+    def pick_out(self):
+        self._choose("Save the volumes in", "Use this folder",
+                     lambda picked: self.set_out(picked[0]), folders=True)
+
+    def set_out(self, folder):
+        if os.path.isdir(folder):
+            self.out_dir = folder
+            self.out_btn.text = "Save to: " + folder
 
     def say(self, text):
         self.status.text = text
@@ -103,10 +142,11 @@ class VolumeScreen(ToolScreen):
         except ValueError:
             raise core.VolumeError("Type a number.")
         cap = int(self.files_cap.text) if self.files_cap.text.strip() else None
+        more = {"keep_whole": self.whole_box.active, "exclude": self.exclude_in.text}
         if self.mode.text == BY_COUNT:
-            return core.make_plan(self.paths, count=int(value), max_files=cap), None
+            return core.make_plan(self.paths, count=int(value), max_files=cap, **more), None
         limit = int(value * 1_000_000)      # upload limits are counted this way
-        return core.make_plan(self.paths, limit=limit, max_files=cap), limit
+        return core.make_plan(self.paths, limit=limit, max_files=cap, **more), limit
 
     def preview(self):
         if not self.paths:
@@ -161,10 +201,12 @@ class VolumeScreen(ToolScreen):
             self.say(str(e))
             return
         packing = next(k for k, n in core.PACKINGS if n == self.packing.text)
-        parent = os.path.dirname(os.path.abspath(self.paths[0]))
+        parent = self.out_dir or os.path.dirname(os.path.abspath(self.paths[0]))
+        name = self.name_in.text
         self.say("Reading the files...")
         self._run(lambda: "Done. The volumes are in " + core.write(
-            plan, parent, packing, limit, self._progress("Volume"), self._cancel.is_set))
+            plan, parent, packing, limit, self._progress("Volume"), self._cancel.is_set,
+            name=name))
 
     def join(self, folder):
         self.say("Joining...")
