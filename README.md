@@ -115,6 +115,7 @@ Latest release: **5.84**.
 
 **Since 5.84 (not released yet)**
 
+- Learn: courses can be written lesson by lesson, so local models cover far more; the path stays narrow on wide screens.
 - AI: add a service from a list, pick a model it offers, set temperature, context size and answer length.
 - AI: finds LM Studio, Ollama and model files already on the computer; no key needed at home.
 - AI Chat: long chats are summarized instead of being cut off.

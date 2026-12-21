@@ -174,12 +174,17 @@ DEPTH_RULES = {
 DEPTH_TOKENS = {"basic": 8000, "normal": 8000, "deep": 16000, "long": 16000}
 
 
-def build_prompt(topic, level="beginner", mode="course", depth="normal"):
+def size_rule(mode, depth="normal"):
     size = SIZE_RULES.get(mode, SIZE_RULES["course"])
     if depth in DEPTH_RULES:
         if size == SIZE_RULES["course"]:
             size = COURSE_SIZES[depth]
         size += " " + DEPTH_RULES[depth]
+    return size
+
+
+def build_prompt(topic, level="beginner", mode="course", depth="normal"):
+    size = size_rule(mode, depth)
     topic = (topic or "").strip() or "<your topic>"
     level = (level or "").strip() or "beginner"
     return PROMPT.format(topic=topic, level=level,
@@ -204,6 +209,117 @@ def ai_course(topic, level="beginner", cfg=None, mode="course", depth="normal"):
         raise ai_core.AIError(
             f"The model's course wasn't usable ({e}). Small models often "
             f"can't do this: try a bigger one, or use the copy-and-paste way.")
+
+
+# ---- lesson by lesson ------------------------------------------------------
+# One reply holds only so much, and a small model stops early: asked for a course in one
+# go it writes a handful of thin lessons. Planning the titles first and then asking for
+# one lesson at a time gets all of them, and shows how far it is.
+OUTLINE_PROMPT = """\
+Plan a course that teaches: {topic}
+My level: {level}. Do NOT write the lessons yet, only the plan. Reply with ONLY one JSON
+object (no markdown fences, no commentary):
+{{"title": "Course title", "description": "One or two sentences.", "mode": "{mode}",
+  "units": [{{"title": "Unit title",
+             "lessons": [{{"title": "Lesson title", "covers": "what it teaches, one line",
+                          "requires": []}}]}}]}}
+Size: {size}
+Cover the whole topic: its foundations, its main areas and techniques (each important one
+gets its own lesson), how it is used, and its limits. "requires" only matters for a
+knowledge map: the exact titles of lessons that must come first. Lesson titles all differ.
+"""
+
+
+def outline(data):
+    """[(unit title, lesson title, covers, requires)] from a planning reply."""
+    out, seen = [], set()
+    for u in (data or {}).get("units") or []:
+        if not isinstance(u, dict):
+            continue
+        for l in u.get("lessons") or []:
+            title = _s(l.get("title") if isinstance(l, dict) else l)
+            if not title or _title_key(title) in seen or len(out) >= 120:
+                continue
+            seen.add(_title_key(title))
+            l = l if isinstance(l, dict) else {}
+            needs = l.get("requires")
+            out.append((_s(u.get("title")) or "Unit", title, _s(l.get("covers")),
+                        needs if isinstance(needs, list) else []))
+    return out
+
+
+def ai_course_staged(topic, level="beginner", cfg=None, mode="course", depth="normal",
+                     progress=lambda done, total, title: None, cancelled=lambda: False,
+                     chat=None):
+    """Like ai_course, one lesson per request. Stopping (or losing the connection) keeps
+    the lessons already written."""
+    from core import ai_core
+    cfg = cfg or ai_core.load()
+    chat = chat or ai_core.chat
+    if not (topic or "").strip():
+        raise ai_core.AIError("Say what you want to learn.")
+
+    def ask(prompt, tokens):
+        return chat("You write courses. Reply with ONLY the JSON object asked for.", prompt, cfg,
+                    timeout=max(cfg["timeout"], 600), max_tokens=tokens, tool="learn")
+
+    progress(0, 0, "Planning the course")
+    shape = mode if mode in ("course", "general", "map") else "course"
+    size = size_rule(mode if mode != AUTO else "course", depth).split(" Add ")[0]
+    if shape == "map":
+        size = "2-4 categories and 8-20 connected lessons."
+    plan_data = _extract_json(ask(OUTLINE_PROMPT.format(topic=topic.strip(), level=level,
+                                                        mode=shape, size=size), 4000))
+    wanted = outline(plan_data)
+    if not wanted:
+        raise ai_core.AIError("The model didn't send a usable course plan. Try a bigger model.")
+    titles = "; ".join(t for _u, t, _c, _r in wanted)[:2000]
+    units, written, stopped = [], 0, ""
+    for i, (unit, title, covers, needs) in enumerate(wanted):
+        if cancelled():
+            stopped = "Stopped early"
+            break
+        progress(i + 1, len(wanted), title)
+        prompt = build_prompt(f"{topic.strip()} - the lesson: {title}", level, "lesson", depth) + (
+            f"\nThis is one lesson of a course. Teach: {covers or title}. The whole course has these "
+            f"lessons, so do not repeat what belongs to the others: {titles}")
+        lesson = None
+        try:
+            for _try in range(2):                   # small models slip: ask once more
+                if _try and cancelled():            # the lesson in hand is finished
+                    break
+                reply = ask(prompt, 4000)
+                try:
+                    parse_plan(reply)
+                    lesson = _extract_json(reply)["units"][0]["lessons"][0]
+                    break
+                except (ValueError, KeyError, IndexError, TypeError):
+                    lesson = None
+        except ai_core.AIError as e:
+            if not written:
+                raise
+            stopped = f"Stopped at '{title}': {e}"
+            break
+        if lesson is None:
+            continue
+        lesson = dict(lesson, title=title)
+        lesson.pop("requires", None)
+        if shape == "map" and needs:
+            lesson["requires"] = needs
+        if not units or units[-1]["title"] != unit:
+            units.append({"title": unit, "lessons": []})
+        units[-1]["lessons"].append(lesson)
+        written += 1
+    if not written:
+        raise ai_core.AIError("No lesson came out usable. Try a bigger model.")
+    plan, warnings = parse_plan(json.dumps({
+        "title": _s(plan_data.get("title")) or topic.strip(), "topic": topic.strip(),
+        "level": level, "description": _s(plan_data.get("description")),
+        "mode": shape, "units": units}))
+    if written < len(wanted):
+        warnings.insert(0, f"{stopped or 'Some lessons were unusable'}: {written} of "
+                           f"{len(wanted)} lessons were written.")
+    return plan, warnings
 
 
 # ---- changing a saved course (expand, edit) --------------------------------

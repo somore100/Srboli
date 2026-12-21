@@ -3,6 +3,9 @@
 import json
 import re
 
+import threading
+from urllib.parse import urlparse
+from core.tickbox import TickBox
 from kivy.clock import Clock
 from kivy.core.clipboard import Clipboard
 from kivy.metrics import dp, sp
@@ -191,6 +194,9 @@ def _choice_btn(text, cb, min_h=48, color=None):
     b.bind(texture_size=lambda w, ts: setattr(w, "height", max(dp(min_h), ts[1] + pad)))
     b.bind(on_release=lambda *a: cb())
     return b
+
+
+PATH_W = dp(560)        # the winding path is never wider than this
 
 
 def _mode_spinner(*inputs, labels=None, first="course"):
@@ -524,6 +530,13 @@ class LearnScreen(Screen):
         box.add_widget(mode_sp)
         depth_sp = _depth_spinner(topic, level)
         box.add_widget(depth_sp)
+        from core import ai_core
+        used = ai_core.for_tool("learn")
+        local = used["provider"] != "anthropic" and ai_core.is_home_address(
+            urlparse(used["urls"].get(used["provider"], "")).hostname)
+        staged = TickBox("Write lesson by lesson (more complete, shows progress)",
+                         active=local, size_hint_x=1, size_hint_y=None, height=dp(40))
+        box.add_widget(staged)
         box.add_widget(_wrap_label(
             "A whole course is a lot to write: a local model can take several "
             "minutes, and small ones often get it wrong. Your topic is sent to "
@@ -553,10 +566,51 @@ class LearnScreen(Screen):
                                 + "\n".join(warns[:8]))
 
             md, dp_ = _mode_of(mode_sp), _depth_of(depth_sp)
+            if staged.active and md != "lesson":
+                return self._write_staged(t, lv, md, dp_, done)
             ai_ui.work(lambda: L.ai_course(t, lv, mode=md, depth=dp_), done,
                        title="Writing the course...")
 
         p.open()
+
+    def _write_staged(self, topic, level, mode, depth, done):
+        """A course, one lesson at a time, behind a popup that says how far it is."""
+        stop = threading.Event()
+        box = BoxLayout(orientation="vertical", padding=dp(8), spacing=dp(8))
+        said = _wrap_label("Planning the course...", 14)
+        box.add_widget(said)
+        box.add_widget(Widget())
+        halt = _btn("Stop and keep what is written", lambda: halted())
+        box.add_widget(halt)
+        pop = Popup(title="Writing the course", content=box, size_hint=(0.85, 0.45),
+                    auto_dismiss=False)
+
+        def halted():
+            stop.set()
+            halt.disabled = True
+            said.text = "Stopping after this lesson..."
+
+        def progress(n, total, title):
+            text = f"Lesson {n} of {total}: {title}" if total else title + "..."
+            Clock.schedule_once(lambda dt: stop.is_set() or setattr(said, "text", text))
+
+        def finish(res, err):
+            pop.dismiss()
+            done(res, err)
+
+        def run():
+            res = err = None
+            try:
+                res = L.ai_course_staged(topic, level, mode=mode, depth=depth,
+                                         progress=progress, cancelled=stop.is_set)
+            except Exception as e:
+                err = str(e) or "That did not work."
+            Clock.schedule_once(lambda dt: finish(res, err))
+
+        pop.open()
+        self.writer = threading.Thread(target=run, daemon=True)
+        self.writer.start()
+        return pop, halted
 
     # ---- import / prompt popups ------------------------------------------
     def _import_popup(self):
@@ -726,9 +780,12 @@ class LearnScreen(Screen):
                 banner = _wrap_label(
                     f"[b]Unit {n['ui'] + 1}: {n['title']}[/b]   {n['done']}/{n['total']}", 15,
                     markup=True, color=(0.95, 0.9, 0.65, 1))
+                banner.halign = "center"
                 col.add_widget(banner)
                 continue
             row = self._path_row(plan, n)
+            col.bind(width=lambda w, v, r=row: setattr(r, "width", min(v, PATH_W)))
+            row.width = min(col.width, PATH_W)
             col.add_widget(row)
             if n["kind"] == "lesson" and n["state"] == "current":
                 current_row = row
@@ -1000,12 +1057,12 @@ class LearnScreen(Screen):
         anchor = AnchorLayout(anchor_x="center", anchor_y="center")
         anchor.add_widget(btn)
         cell.add_widget(anchor)
-        lbl = Label(text=title, font_size=sp(10), size_hint_y=None, height=dp(24),
-                    shorten=True, shorten_from="right", halign="center",
-                    color=(0.7, 0.72, 0.78, 1))
+        lbl = Label(text=title, font_size=sp(11), size_hint_y=None, height=dp(32),
+                    shorten=True, shorten_from="right", max_lines=2, halign="center",
+                    valign="top", color=(0.75, 0.77, 0.84, 1))
         lbl.bind(size=lambda w, v: setattr(w, "text_size", v))
         cell.add_widget(lbl)
-        row = BoxLayout(size_hint_y=None, height=dp(110))
+        row = BoxLayout(size_hint=(None, None), height=dp(118), pos_hint={"center_x": 0.5})
         slots[2 + n["col"]] = cell
         for w in slots:
             row.add_widget(w)
