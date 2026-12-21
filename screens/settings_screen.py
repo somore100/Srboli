@@ -107,6 +107,7 @@ def load_settings():
         data["preload_bg"] = False
         data["preload_v2"] = True
     data["preload_bg"] = bool(data.get("preload_bg", False))
+    data["helpers_auto"] = bool(data.get("helpers_auto", True))
     data["advanced_logging"] = bool(data.get("advanced_logging", False))
     data["show_recent"] = bool(data.get("show_recent", True))
     data["pin_button"] = bool(data.get("pin_button", True))
@@ -174,6 +175,12 @@ def effective_menu_order():
     hidden = set(cfg["hidden"]) | set(cfg["removed"])
     return [(r, LABELS.get(r, r)) for r in cfg["order"] if r not in hidden]
 
+
+STARTUP = {
+    "open": "When I open them (fastest start)",
+    "quiet": "When I open them, and quietly ahead of time",
+    "all": "All at start-up (slow start, instant opening)",
+}
 
 class _Row(BoxLayout):
     """One screen entry: checkbox + label, selectable/highlightable."""
@@ -427,15 +434,21 @@ class SettingsScreen(Screen):
 
         # ══ Speed and start-up ═══════════════════════════════════════════
         head("Speed and start-up", "Both apply after you restart Srboli.")
-        self._lazy_cb = check(
-            "Open tools on demand (faster start). Turn off to build every "
-            "tool at start-up: slower start, faster opening.",
-            self._cfg.get("lazy_load", True), self._toggle_lazy)
-        self._pre_cb = check(
-            "Prepare tools in the background after start-up, only while you "
-            "are not touching the app. May stutter on slow phones. Needs "
-            "\"on demand\" on.",
-            self._cfg.get("preload_bg", False), self._toggle_preload)
+        content.add_widget(wrapped("When should tools be built?", 12, _theme.MUTED))
+        from kivy.uix.spinner import Spinner as _Spinner
+        now = ("all" if not self._cfg.get("lazy_load", True)
+               else "quiet" if self._cfg.get("preload_bg", False) else "open")
+        self._startup_sp = _Spinner(text=STARTUP[now], values=list(STARTUP.values()),
+                                    font_size=sp(12), size_hint_y=None, height=dp(42))
+        self._startup_sp.bind(text=self._set_startup)
+        content.add_widget(self._startup_sp)
+
+        # ══ Helper programs ══════════════════════════════════════════════
+        from core import helpers_core
+        if helpers_core.supported():
+            head("Helper programs", "Free programs some tools use. Each download is checked first.")
+            from screens.helpers_block import HelpersBlock
+            content.add_widget(HelpersBlock(self._cfg.get("helpers_auto", True), self._set_helpers_auto))
 
         # ══ Data, permissions and notifications ══════════════════════════
         head("Your data and permissions")
@@ -497,14 +510,18 @@ class SettingsScreen(Screen):
             feat_btn.disabled = True
             feat_btn.text = "Background service: desktop only (not on Android yet)"
 
+        # ══ Tests ════════════════════════════════════════════════════════
+        head("Tests")
+        action("Test the tools, start-up speed and layout...",
+               lambda *a: setattr(self.manager, "current", "tests"), 42)
+        action("Check this device (will Srboli work here?)", self._run_device_check, 42)
+        action("Touch Test (are my taps arriving twice?)",
+               self._open_touch_test, 42)
+
         # ══ Help and diagnostics ═════════════════════════════════════════
         head("Help and diagnostics")
         from screens.feedback_popup import open_feedback
         action("Leave feedback", open_feedback, 42)
-        action("Touch Test (are my taps arriving twice?)",
-               self._open_touch_test, 42)
-        action("Run tests (does every tool still work?)", self._run_checks, 42)
-        action("Check this device (will Srboli work here?)", self._run_device_check, 42)
         action("Overlay Sandbox (experimental floating tools)",
                self._open_overlay_sandbox, 42)
         self._adv_cb = check(
@@ -761,12 +778,16 @@ class SettingsScreen(Screen):
         self._refresh_list()
         self._status.text = "Screen list reset to defaults."
 
-    def _toggle_lazy(self, inst, active):
-        self._cfg["lazy_load"] = active
+    def _set_startup(self, spinner, text):
+        key = next((k for k, v in STARTUP.items() if v == text), "open")
+        self._cfg["lazy_load"] = key != "all"
+        self._cfg["preload_bg"] = key == "quiet"
         save_settings(self._cfg)
-        self._status.text = ("Lazy loading ON — restart Srboli to apply."
-                             if active else
-                             "Lazy loading OFF — restart Srboli to apply.")
+        self._status.text = "Saved. Restart Srboli to apply."
+
+    def _set_helpers_auto(self, active):
+        self._cfg["helpers_auto"] = bool(active)
+        save_settings(self._cfg)
 
     def _mark_theme(self):
         from core import theme as _theme
@@ -915,32 +936,7 @@ class SettingsScreen(Screen):
         self._status.text = ("Advanced logging ON: " + where if active
                              else "Advanced logging OFF.")
 
-    def _toggle_preload(self, inst, active):
-        self._cfg["preload_bg"] = active
-        save_settings(self._cfg)
-        self._status.text = ("Background preload ON — restart Srboli to apply."
-                             if active else
-                             "Background preload OFF — restart Srboli to apply.")
-
     # ── keyboard reorder (Up/Down while this screen is active) ─────────────
-    def _run_checks(self, *a):
-        """core/checks: real work on throw-away files; the report in a popup."""
-        import threading
-        from core import checks
-        if getattr(self, "_checking", False):
-            return
-        self._checking = True
-        self._status.text = "Running tests, this takes a little while..."
-
-        def work():
-            try:
-                text = checks.run_app()
-            except Exception as e:
-                text = f"The tests could not run: {e}\nFUNCTEST FAILED\n"
-            Clock.schedule_once(lambda dt: self._show_checks(text))
-
-        threading.Thread(target=work, daemon=True).start()
-
     def _run_device_check(self, *a):
         """core/checks/device: memory, graphics, sound, microphone, network, certificates."""
         import threading

@@ -254,7 +254,8 @@ from screens.settings_screen import (load_settings, effective_menu_order,
 SETTINGS_ROUTE = ("settings", "screens.settings_screen", "SettingsScreen")
 # core screens: never removable, and built only when first opened (they cost the
 # launch more than the menu itself)
-CORE_ROUTES = (SETTINGS_ROUTE, ("manage_tools", "screens.manage_tools_screen", "ManageToolsScreen"))
+CORE_ROUTES = (SETTINGS_ROUTE, ("manage_tools", "screens.manage_tools_screen", "ManageToolsScreen"),
+               ("tests", "screens.tests_screen", "TestsScreen"))
 
 
 def ensure_screen_loaded(sm, route):
@@ -545,6 +546,18 @@ class SrboliApp(App):
 
             _PClock.schedule_once(
                 lambda dt: _PClock.schedule_interval(_preload_step, 0.5), 3.0)
+
+        # helper programs (ffmpeg, yt-dlp) Srboli downloaded are found like installed ones,
+        # and the missing ones are fetched quietly, unless switched off in Settings
+        try:
+            from core import helpers_core
+            helpers_core.add_to_path()
+            # never from a test run, which has its settings somewhere else
+            if settings_cfg.get("helpers_auto", True) and not os.environ.get("SRBOLI_CONFIG_FILE"):
+                from kivy.clock import Clock as _HClock
+                _HClock.schedule_once(lambda dt: helpers_core.download_missing(), 8)
+        except Exception as e:
+            print(f"helper programs unavailable: {e}")
 
         # Android permissions are no longer requested here: a tool asks the
         # first time it is opened (SrboliApp._ask_permission), with a reason.

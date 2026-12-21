@@ -113,6 +113,17 @@ Good to know:
 
 Latest release: **5.85**.
 
+**Since 5.85 (not released yet)**
+
+- Add-ons: turn another command-line program (a GitHub project or one you have) into a screen; arrange its fields; go back to a version that worked.
+- Helper programs: Srboli can download ffmpeg and yt-dlp, checked against their published checksums (on by default, switch in Settings).
+- Tests page: one tool or all, how long tools take to build, and what is cramped at your window size.
+- Settings: one choice for when tools are built, instead of two tick boxes.
+- Video Downloader: save a page together with its stylesheets, scripts, pictures and fonts.
+- Phones: secure downloads work again (certificates), no more bouncing past the end of pages, big folders show their first files at once.
+- Fixes: touch test no longer calls quick tapping a duplicate, the QR text box has no dead area, lesson links survive punctuation.
+- Function plotter: a slider that an expression uses can now be deleted.
+
 **New in 5.85 (some of it still being tried on real devices)**
 
 - Learn: courses can be written lesson by lesson, so local models cover far more; the path stays narrow on wide screens.

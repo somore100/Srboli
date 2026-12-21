@@ -91,8 +91,8 @@ class QRScreen(ToolScreen):
         self.body.add_widget(tabs)
 
         self.input = TextInput(hint_text="Text or link to turn into a QR code",
-                               size_hint_y=None, height=dp(90), font_size=sp(14))
-        self.input.bind(text=lambda *a: self.update())
+                               size_hint_y=None, height=dp(46), font_size=sp(14))
+        self.input.bind(text=lambda *a: self.update(), minimum_height=self._fit_input)
         self.body.add_widget(self.input)
 
         self.wifi = BoxLayout(orientation="vertical", size_hint_y=None, height=0,
@@ -122,6 +122,10 @@ class QRScreen(ToolScreen):
         row.add_widget(self.read_btn)
         self.body.add_widget(row)
         self.set_mode("text")
+
+    def _fit_input(self, box, needed):
+        if self.mode != "wifi":
+            box.height = min(max(needed, dp(46)), dp(130))
 
     # ----- making -----
     def set_mode(self, mode):

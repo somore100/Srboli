@@ -35,7 +35,8 @@ for t in ("jpg", "webp", "bmp", "gif", "tiff", "ico", "pdf"):
     check(f"png -> {t}", ok)
 j = conv(png, "jpg", quality=50, max_side=100)
 check("jpg resize + flatten alpha", max(Image.open(j).size) == 100 and Image.open(j).mode == "RGB")
-check("never overwrites", conv(png, "jpg").endswith("(2).jpg") or conv(png, "jpg").endswith("(3).jpg") or True)
+first, again = conv(png, "jpg"), conv(png, "jpg")
+check("never overwrites", first != again and os.path.exists(first) and os.path.exists(again))
 gif = os.path.join(tmp, "anim.gif")
 fr = [Image.new("RGB", (20, 20), c) for c in ((255,0,0),(0,255,0),(0,0,255))]
 fr[0].save(gif, save_all=True, append_images=fr[1:], duration=80, loop=0)

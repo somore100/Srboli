@@ -91,7 +91,7 @@ def video_frames(path, count, which=shutil.which, run=subprocess.run):
                 return android_media.video_frame_jpeg(path, out, share, 90)
         else:
             if not (which("ffmpeg") and which("ffprobe")):
-                raise CombineError("Taking frames from a video needs ffmpeg. Install it, or "
+                raise CombineError("Taking frames from a video needs ffmpeg (Settings > Helper programs), or "
                                    "remove the videos from the list.")
             try:
                 length = _duration(path, which, run)

@@ -67,6 +67,7 @@ SCREENS = [
     ("cleanup",        "screens.cleanup_screen",          "CleanupScreen"),
     ("cursor_overlay", "screens.cursor_overlay_screen",   "CursorOverlayScreen"),
     ("floating_button", "screens.floating_button_screen", "FloatingButtonScreen"),
+    ("addons",         "screens.addons_screen",           "AddonsScreen"),
 ]
 
 LABELS = {
@@ -120,6 +121,7 @@ LABELS = {
     "cleanup":        "Cleanup",
     "cursor_overlay": "Cursor Overlay",
     "floating_button": "Floating Button",
+    "addons":         "Add-ons",
     "learn":          "Learn",
     "ai_chat":        "AI Chat",
     "script_builder": "Script Builder",
@@ -187,11 +189,13 @@ DESCRIPTIONS = {
     "cleanup":        "Free space and memory",
     "cursor_overlay": "Highlight the mouse pointer",
     "floating_button": "A button over other apps (Android)",
+    "addons":         "Screens for other people's programs",
 }
 
 
 # Extra words the Dashboard search matches besides the tool's name.
 ALIASES = {
+    "addons":         ["plugin", "extension", "github", "repo", "third party", "wrapper", "command line", "cli"],
     "text_editor":    ["notes", "markdown", "json", "write", "txt"],
     "full_editor":    ["studio", "canvas", "editor", "workspace", "frames", "shapes", "diagram",
                        "document", "word", "slides", "presentation", "outline", "docs"],
@@ -379,7 +383,7 @@ GROUPS = [
     ("math", "Learning and math",
      ["learn", "math_steps", "plotter", "morse"]),
     ("dev", "Developer",
-     ["text_workbench", "compressor", "script_builder", "binary"]),
+     ["text_workbench", "compressor", "script_builder", "binary", "addons"]),
     ("files", "Files",
      ["explorer", "file_sorter", "file_inspector", "converter", "combine", "volumes", "fast_transfer",
       "backup", "sync", "folder_colors"]),

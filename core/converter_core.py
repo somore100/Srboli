@@ -125,8 +125,8 @@ def unavailable_reason(path, target):
             return ("On a phone, sound can be saved as m4a or wav. Other audio and video "
                     "formats need the computer version.")
         if not find_ffmpeg():
-            return ("ffmpeg is not installed. Install it (Pop!OS/Ubuntu: "
-                    "sudo apt install ffmpeg) and try again.")
+            return ("ffmpeg is not installed. Get it in Settings > Helper programs "
+                    "(or your system's own: sudo apt / dnf / brew install ffmpeg) and try again.")
     if k == "image":
         try:
             from PIL import features

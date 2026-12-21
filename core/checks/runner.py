@@ -169,15 +169,61 @@ def _command(extra):
     return [sys.executable, os.path.join(here, "main.py")] + extra
 
 
-def run_app(timeout=600):
-    """For the button in Settings: the report as text."""
+def speed():
+    """How long each tool takes to load and build, on this device."""
+    import importlib
+    import time
+    from kivy.base import EventLoop
+    from screens.registry import LABELS, SCREENS
+    EventLoop.ensure_window()
+
+    def timed(module, cls, name):
+        start = time.perf_counter()
+        getattr(importlib.import_module(module), cls)(name=name)
+        return (time.perf_counter() - start) * 1000
+
+    took, broken = [], []
+    for route, module, cls in SCREENS:
+        try:
+            took.append((timed(module, cls, route), route))
+        except Exception as e:
+            broken.append(f"{LABELS.get(route, route)} did not build: {e}")
+    took.sort(reverse=True)
+    total = sum(ms for ms, _r in took)
+    lines = ["Start-up speed on this device",
+             f"Tools on demand: each opens when you first tap it ({total / max(len(took), 1):.0f} ms on average).",
+             f"All at start-up: the start takes about {total / 1000:.1f} s longer.",
+             "", "Slowest to open:"]
+    lines += [f"  {ms:6.0f} ms  {LABELS.get(route, route)}" for ms, route in took[:8]]
+    return "\n".join(lines + broken) + "\n"
+
+
+def layout_report(size):
+    """What sticks out or overlaps at this window size."""
+    from core.checks import layout
+    found = layout.scan(sizes=[size])
+    lines = [f"Cramped-screen (layout) check at {size[0]}x{size[1]}"]
+    for (route, _size), issues in sorted(found.items()):
+        lines += [f"{route}: {what}" for _kind, what in issues]
+    lines.append(f"{len(found)} screens looked at, {len(lines) - 1} things to look at.")
+    return "\n".join(lines) + "\n"
+
+
+def run_app(timeout=600, only=None, kind="tools", size=""):
+    """For the Tests page: the report as text. kind: tools, speed or layout."""
     if "ANDROID_ARGUMENT" in os.environ:     # no second copy of the app there
+        if kind != "tools":
+            return "This one runs on computers only: a phone cannot start a second copy of the app."
+        from screens.registry import SCREENS
+        screens = [s for s in SCREENS if not only or s[0] == only]
         with tempfile.TemporaryDirectory(prefix="srboli-test-") as root:
-            return report(run(root, sandboxed=False, open_screens=False))
+            return report(run(root, screens=screens, sandboxed=False, open_screens=False))
+    extra = ([f"--only={only}"] if only else []) + ([f"--speed"] if kind == "speed" else []) \
+        + ([f"--layout={size}"] if kind == "layout" else [])
     with tempfile.TemporaryDirectory(prefix="srboli-test-") as root:
         out = os.path.join(root, "report.txt")
         try:
-            subprocess.run(_command(["--functest", out]), timeout=timeout,
+            subprocess.run(_command(["--functest", out] + extra), timeout=timeout,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             with open(out, encoding="utf-8") as f:
                 return f.read()
@@ -186,14 +232,16 @@ def run_app(timeout=600):
 
 
 def main(argv):
-    """`--functest [report file]`. Starts itself again inside a throw-away
-    home, so nothing of the user's is read or written."""
+    """`--functest [report file] [--only=route | --speed | --layout=WxH]`. Starts itself
+    again inside a throw-away home, so nothing of the user's is read or written."""
+    options = [a for a in argv if a.startswith("--")]
+    argv = [a for a in argv if not a.startswith("--")]
     outfile = os.path.abspath(argv[0]) if argv else None
     root = os.environ.get("SRBOLI_CHECKS_ROOT")
     if not root:
         with tempfile.TemporaryDirectory(prefix="srboli-test-") as root:
             code = subprocess.run(
-                _command(["--functest"] + ([outfile] if outfile else [])),
+                _command(["--functest"] + ([outfile] if outfile else []) + options),
                 env=_sandbox_env(root)).returncode
         return code
     guard()
@@ -202,7 +250,25 @@ def main(argv):
     if windowless:
         from core.selftest import _no_window
         _no_window()
-    results = run(root, open_screens=not windowless,
+    wanted = dict(o.partition("=")[::2] for o in options)
+    if "--speed" in wanted or "--layout" in wanted:
+        if windowless:
+            text = "This one needs a display.\n"
+        elif "--speed" in wanted:
+            text = speed()
+        else:
+            width, _, height = wanted["--layout"].partition("x")
+            text = layout_report((int(width), int(height)))
+        print(text, flush=True)
+        if outfile:
+            with open(outfile, "w", encoding="utf-8") as f:
+                f.write(text)
+        os._exit(0)
+    screens = None
+    if wanted.get("--only"):
+        from screens.registry import SCREENS
+        screens = [s for s in SCREENS if s[0] == wanted["--only"]]
+    results = run(root, screens=screens, open_screens=not windowless,
                   log=lambda line: print(line, flush=True))
     text = report(results)
     print(text.splitlines()[-2], "\n" + text.splitlines()[-1], flush=True)

@@ -20,7 +20,7 @@ check("pole not a root", A.roots(lambda x: 1 / x, -5, 5) == [])
 check("tan roots only", all(abs(math.tan(v)) < 1e-3 for v in A.roots(math.tan, -4, 4)))
 check("touching root", any(near(v, 1, 1e-3) for v in A.roots(lambda x: (x - 1) ** 2, -3, 4)))
 check("no roots", A.roots(lambda x: x * x + 1, -9, 9) == [])
-check("undefined parts", A.roots(lambda x: math.sqrt(x) - 1, -5, 5) == [] or True)
+check("undefined parts", all(near(v, 1) for v in A.roots(lambda x: math.sqrt(x) - 1, -5, 5)))
 check("sqrt root", any(near(v, 1) for v in A.roots(lambda x: math.sqrt(x) - 1, -5, 5)))
 check("bad range", A.roots(math.sin, 3, 3) == [])
 def boom(x): raise ValueError

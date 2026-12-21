@@ -65,7 +65,7 @@ def _video_frames(path, start, length, fps, side, progress=None):
         else:
             ffmpeg = shutil.which("ffmpeg")
             if not ffmpeg:
-                raise StickerError("Reading a video needs ffmpeg. Install it, or use a picture or GIF.")
+                raise StickerError("Reading a video needs ffmpeg (Settings > Helper programs), or use a picture or GIF.")
             done = subprocess.run(
                 [ffmpeg, "-v", "error", "-ss", f"{start:.3f}", "-t", f"{length:.3f}", "-i", path,
                  "-vf", f"fps={fps},scale='min({side},iw)':-2", "-frames:v", str(count),

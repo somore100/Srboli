@@ -45,7 +45,7 @@ assert h.tick(113) == [] and h.phase == "between"
 ev = h.tick(115); assert h.phase == "drawing" and h.drawer == 2 and h.turn == 1
 word2 = h.word
 assert h.tick(115 + 31)[0][1]["t"] == "hint"                                          # half time
-assert "_" in h.tick(115 + 31) or True
+assert h.tick(115 + 31) == []                                                        # one hint only
 ev = h.tick(115 + 61); assert any(m["t"] == "round_end" for _t, m in ev)
 h.tick(115 + 70)                                                                      # round 3
 h.tick(115 + 70 + 31); ev = h.tick(115 + 70 + 61); ev += h.tick(115 + 70 + 61 + 3)

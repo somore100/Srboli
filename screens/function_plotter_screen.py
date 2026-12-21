@@ -2049,6 +2049,7 @@ class FunctionPlotterScreen(Screen):
 
     def __init__(self, **kw):
         super().__init__(**kw)
+        self._dropped = set()       # slider names the user deleted
         self._rows = []
         self._color_i = 0
         self._sync_ev = None
@@ -2282,6 +2283,8 @@ class FunctionPlotterScreen(Screen):
                 row.stop()
             self._rows.remove(row)
             self.rows_box.remove_widget(row)
+            if row.kind == "slider":        # or the auto slider brings it straight back
+                self._dropped.add(row.name_in.text.strip())
             self._sync()
 
     def _on_row_change(self, row):
@@ -2337,6 +2340,7 @@ class FunctionPlotterScreen(Screen):
             elif r.kind == "point":
                 n = r.name_in.text.strip()
                 defined |= {n + "_x", n + "_y"}
+        defined |= self._dropped
         new = []
         for r in self._rows:
             for text in getattr(r, "expr_texts", lambda: [])():
@@ -2391,6 +2395,7 @@ class FunctionPlotterScreen(Screen):
                     self._sync()
                 return r
         lo, hi, st = PA.slider_range(value)
+        self._dropped.discard(name)
         row = SliderRow(name, value, self._on_slider_live, self._on_slider_commit,
                         self._on_row_delete,
                         vmin=lo if vmin is None else vmin, vmax=hi if vmax is None else vmax,

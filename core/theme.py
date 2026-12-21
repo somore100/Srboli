@@ -315,6 +315,9 @@ def install():
     if look == "glass":
         glass_backdrop(Window)
     Builder.load_string(KV)
+    # Kivy lets a page be dragged past its end and springs it back; on a phone that felt
+    # like being snapped around, with blank space above Settings, Morse and popups
+    Builder.load_string('<ScrollView>:\n    effect_cls: "ScrollEffect"\n')
     from core import sliders
     sliders.install()
     from core import textfit

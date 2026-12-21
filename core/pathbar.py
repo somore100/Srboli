@@ -102,6 +102,9 @@ def folder_state(path):
         return "denied"
 
 
+CHUNK = 200             # files looked at between two updates of a big folder
+
+
 class PathBar(BoxLayout):
     def __init__(self, chooser, **kw):
         super().__init__(orientation="vertical", size_hint_y=None,
@@ -1072,25 +1075,45 @@ class _Extras:
             ctrl = me()
             if ctrl is None:
                 return
-            by_path = {e.path: e for e in found}
-            keep = ctrl._apply_filters(list(by_path))
-            rows, last = [], time()
-            for p in keep:
-                if time() - last > 0.3:
-                    last = time()
-                    done = len(rows)
-                    Clock.schedule_once(lambda dt, d=done: gen == (me()._gen if me() else -1)
-                                        and layout.set_message(f"Reading folder... {d} of {len(keep)}"))
-                e = by_path[p]
-                if not ctrl.show_hidden and fs.is_hidden(p):
-                    continue
+            def isdir_of(e):
                 try:
-                    st = e.stat()
-                    isdir = e.is_dir()
-                    rows.append({"path": p, "name": e.name, "isdir": isdir, "size": st.st_size,
-                                 "mtime": st.st_mtime})
+                    return e.is_dir()           # from the listing itself: no extra disk read
                 except OSError:
-                    rows.append({"path": p, "name": e.name, "isdir": False, "size": 0, "mtime": 0})
+                    return False
+
+            # sorted by name, the order is known before any file is looked at, so the
+            # first rows show at once and the rest follow
+            early = SORT[0] == "name"
+            if early:
+                found.sort(key=lambda e: (not isdir_of(e), e.name.lower()))
+            rows, last = [], 0.0
+            for start in range(0, len(found), CHUNK):
+                if gen != (me()._gen if me() else -1):
+                    return
+                part = found[start:start + CHUNK]
+                kept = set(ctrl._apply_filters([e.path for e in part]))
+                for e in part:
+                    if e.path not in kept or (not ctrl.show_hidden and fs.is_hidden(e.path)):
+                        continue
+                    try:
+                        st = e.stat()
+                        rows.append({"path": e.path, "name": e.name, "isdir": isdir_of(e),
+                                     "size": st.st_size, "mtime": st.st_mtime})
+                    except OSError:
+                        rows.append({"path": e.path, "name": e.name, "isdir": False,
+                                     "size": 0, "mtime": 0})
+                done = start + len(part)
+                if done < len(found) and time() - last > 0.6:
+                    last = time()
+                    shown = ctrl._vdata(rows, path) if early and rows else None
+
+                    def partly(dt, data=shown, d=done):
+                        if not me() or gen != me()._gen or me().layout is not layout:
+                            return
+                        if data:
+                            layout.set_data(data)
+                        layout.set_message(f"Reading folder... {d} of {len(found)}")
+                    Clock.schedule_once(partly)
             rows = ctrl._vsorted(rows)
             data = ctrl._vdata(rows, path)               # built here, so the window does not wait for it
             Clock.schedule_once(lambda dt: me() and me()._loaded(gen, layout, data, len(rows), ""))

@@ -26,7 +26,7 @@ ent = g.functions[-1]
 assert ent["name"] == "g(x)" and abs(ent["fn"](math.pi / 2) - 2.0) < 1e-9
 sl = [r for r in sc._rows if r.kind == "slider"][0]
 sl.set_value(3.0); assert abs(g.functions[-1]["fn"](math.pi / 2) - 3.0) < 1e-9     # live, no resync needed
-assert sc.fit_lbl.text.startswith("Added") or True
+assert sc.fit_lbl.text.startswith("Added")
 sc.input_bar.text = "A = (1, 2)"; sc._submit_input()
 pt = sc._rows[-1]; assert pt.kind == "point" and fp.PARAMS["A_x"] == 1.0 and fp.PARAMS["A_y"] == 2.0
 sc.input_bar.text = "Tangent(x^2, A_x + 1)"; sc._submit_input()
@@ -94,7 +94,7 @@ sc._do_undo()                                                    # must not rais
 # --- delete a slider: its name disappears, expressions using it error
 for r in [r for r in sc._rows if r.kind == "slider" and r.name_in.text == "a"]:
     sc._on_row_delete(r)
-assert "a" not in fp.PARAMS or True
+assert "a" not in fp.PARAMS
 
 # --- layout switches between side-by-side and stacked
 from kivy.core.window import Window

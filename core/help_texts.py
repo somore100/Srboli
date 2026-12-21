@@ -1,5 +1,9 @@
 # core/help_texts.py - "how do I use this?", behind the "?" button of a screen. Plain words.
 HELP = {
+    "addons": "Paste a GitHub link (or a program's name) and press Add. Srboli shows what it will "
+              "download and asks first: it is someone else's program and can reach your files.\n\n"
+              "Then pick a command, fill the fields and press Run. 'Arrange' renames, moves and "
+              "hides fields. 'Versions' updates, or goes back to one that worked.",
     "sticker": "1. Choose a video or a picture.\n2. For video: where it starts, how long, and "
                "pictures per second.\n3. GIF, or a sticker for chat apps.\n4. Background: keep it, "
                "or remove one colour (green screen, black, white).\n5. Preview, then Make it.",

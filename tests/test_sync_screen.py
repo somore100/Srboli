@@ -47,7 +47,7 @@ scr._plan = object(); scr._stale(); assert scr._plan is None
 # folders that overlap are refused
 scr.b = os.path.join(A, "in"); scr.preview(); assert "inside" in scr.status.text
 scr.b = B
-assert ss.SyncScreen().a == "" or True
+assert ss.SyncScreen().a == ""
 # settings survive a rebuild
 scr._save_cfg(); s2 = ss.SyncScreen(); assert s2.a == A and s2.b == B
 

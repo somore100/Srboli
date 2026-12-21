@@ -32,7 +32,7 @@ def replaced_files():
 
 # --- folder rules
 assert sc.check_folders(A, A) and sc.check_folders(A, os.path.join(A, "in"))
-assert sc.check_folders(os.path.join(A, "x"), A) or True
+assert sc.check_folders(os.path.join(A, "x"), A)
 assert sc.check_folders("", B) and sc.check_folders(A, "") and sc.check_folders(A, B) is None
 os.makedirs(os.path.join(A, "inner"))
 assert sc.check_folders(os.path.join(A, "inner"), A)          # source inside target

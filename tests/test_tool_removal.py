@@ -25,7 +25,7 @@ assert ss.load_settings()["removed"] == ["music", "chess"]
 from screens.manage_tools_screen import ManageToolsScreen
 scr = ManageToolsScreen(name="manage_tools")
 texts = [w.text for w in scr._grid.walk() if hasattr(w, "text")]
-assert "Restore" in texts and "Remove" in texts and "Removed (2)" not in texts or True
+assert "Restore" in texts and "Remove" in texts and "Removed (2)" not in texts
 scr._restore("music"); assert ss.load_settings()["removed"] == ["chess"]
 scr._remove("music"); assert ss.load_settings()["removed"] == ["chess", "music"]
 scr._remove("quickswitcher"); assert "quickswitcher" not in ss.load_settings()["removed"]

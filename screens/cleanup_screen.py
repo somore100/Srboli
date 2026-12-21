@@ -3,6 +3,7 @@
 # programs use the most memory; and a tab to give back the memory Srboli itself holds
 # (unload tools you are not using, clear caches: screens/refresher_panel.py). Nothing is deleted without a scan, a preview option and a
 # confirmation. Logic and safety rules: core/cleanup_core.py.
+import os
 import threading
 
 from kivy.clock import Clock
@@ -273,9 +274,10 @@ class CleanupScreen(ToolScreen):
         row.add_widget(free)
         row.add_widget(ref)
         p.add_widget(row)
-        p.add_widget(_label("Biggest programs of yours. Closing one asks it to quit politely "
-                            "(unsaved work in it may be lost). System programs are protected.",
-                            11, theme.MUTED, h=44))
+        if "ANDROID_ARGUMENT" not in os.environ:    # a phone lets no app list or close others
+            p.add_widget(_label("Biggest programs of yours. Closing one asks it to quit politely "
+                                "(unsaved work in it may be lost). System programs are protected.",
+                                11, theme.MUTED, h=44))
         sv = ScrollView(do_scroll_x=False)
         self.procs = GridLayout(cols=1, spacing=dp(3), size_hint_y=None)
         self.procs.bind(minimum_height=self.procs.setter("height"))

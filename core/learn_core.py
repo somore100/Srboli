@@ -920,7 +920,9 @@ def parse_plan(text, known=()):
 
 
 def _title_key(title):
-    return " ".join(str(title).lower().split())
+    """The same lesson, however the AI punctuated it the second time."""
+    words = re.sub(r"[^\w]+", " ", str(title).lower().replace("&", " and ")).split()
+    return " ".join(words) or " ".join(str(title).lower().split())
 
 
 def _link_lessons(units, known, warnings):

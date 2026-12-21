@@ -93,10 +93,14 @@ class VideoDlScreen(ToolScreen):
         brow.add_widget(self.cancel_btn)
         root.add_widget(brow)
 
-        page = Button(text="Save the page itself (HTML)", size_hint_y=None,
-                      height=dp(40), font_size=sp(13))
-        page.bind(on_release=lambda *a: self.save_page())
-        root.add_widget(page)
+        pages = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(6))
+        for label, whole in (("Save the page itself (HTML)", False),
+                             ("Page + styles and pictures", True)):
+            page = Button(text=label, font_size=sp(13), halign="center", valign="middle")
+            page.bind(size=lambda w, v: setattr(w, "text_size", v))
+            page.bind(on_release=lambda w, full=whole: self.save_page(full))
+            pages.add_widget(page)
+        root.add_widget(pages)
 
         self.get_btn = Button(size_hint_y=None, height=0, font_size=sp(13),
                               opacity=0, disabled=True)
@@ -169,8 +173,12 @@ class VideoDlScreen(ToolScreen):
             return
         self.go_btn.disabled = self._busy
         how = f"yt-dlp {where}" if kind == "module" else f"yt-dlp program ({where})"
-        extra = "" if core.has_ffmpeg() else \
-            "  No ffmpeg: HD picks fall back to single files (often 720p or lower)."
+        if core.has_ffmpeg():
+            extra = ""
+        elif ON_ANDROID:            # nothing to install there
+            extra = "  On a phone videos come as one ready file (often up to 720p)."
+        else:
+            extra = "  No ffmpeg: get it in Settings > Helper programs for HD."
         self._say(f"Ready - using {how}.{extra}", (0.62, 0.66, 0.75, 1))
 
     def _say(self, text, color=(0.85, 0.87, 0.92, 1)):
@@ -195,7 +203,7 @@ class VideoDlScreen(ToolScreen):
         except OSError:
             pass
 
-    def save_page(self):
+    def save_page(self, whole=False):
         url = core.clean_url(self.url_in.text)
         if not url:
             self._say("Paste a page link first.", (1, 0.6, 0.55, 1))
@@ -206,10 +214,17 @@ class VideoDlScreen(ToolScreen):
         def work():
             try:
                 os.makedirs(folder, exist_ok=True)
-                saved = page_save.save_page(url, folder)
+                more = ""
+                if whole:
+                    saved, got, missed = page_save.save_whole_page(
+                        url, folder, progress=lambda n: Clock.schedule_once(
+                            lambda dt: self._say(f"Saving the page... {n} files")))
+                    more = f" with {got} files beside it" + (f" ({missed} could not be had)" if missed else "")
+                else:
+                    saved = page_save.save_page(url, folder)
                 if ON_ANDROID:
                     android_media.scan_file(saved)
-                message, color = f"Saved {android_storage.friendly(saved)}", (0.6, 0.9, 0.6, 1)
+                message, color = f"Saved {android_storage.friendly(saved)}{more}", (0.6, 0.9, 0.6, 1)
             except (page_save.PageError, OSError) as e:
                 message, color = str(e), (1, 0.6, 0.55, 1)
             Clock.schedule_once(lambda dt: self._say(message, color))

@@ -32,7 +32,8 @@ DEV_COLORS = {
     "mouse": (0.95, 0.25, 0.25, 0.85),
 }
 OTHER = (0.3, 0.5, 1.0, 0.85)
-GROUP_GAP = 0.25        # touches closer together than this = same tap
+GROUP_GAP = 0.12        # a duplicate arrives at once...
+GROUP_REACH = 32        # ...and at the same spot (dp); quick tapping elsewhere is not one
 
 
 class _Pad(Widget):
@@ -124,8 +125,9 @@ class TouchTestScreen(Screen):
     # ── recording ─────────────────────────────────────────────────────────
     def record(self, touch):
         now = time.monotonic()
-        # new tap if nothing arrived in the last GROUP_GAP seconds
-        if not self._events or now - self._events[-1][0] > GROUP_GAP:
+        last = self._events[-1] if self._events else None
+        if (last is None or now - last[0] > GROUP_GAP
+                or abs(touch.x - last[2]) + abs(touch.y - last[3]) > dp(GROUP_REACH)):
             self._taps += 1
         self._events.append((now, touch.device, touch.x, touch.y))
         self._events = self._events[-40:]

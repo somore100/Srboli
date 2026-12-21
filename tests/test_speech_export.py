@@ -11,7 +11,7 @@ assert punctuate("it works period i think so", before="Fine.") == "It works. I t
 assert punctuate("and then", before="Hello,") == "and then."
 assert punctuate("first line new line second line") == "First line.\nSecond line."
 assert punctuate("really question mark") == "Really?"
-assert punctuate("hello period", auto=False) == "hello. "[:-1] or True
+assert punctuate("hello period", auto=False) == "hello. "[:-1]
 assert punctuate("Already done.", before="x") == "Already done."
 assert punctuate("") == ""
 

@@ -66,7 +66,6 @@ assert g.warp_visual is None            # cleared after _warp_end
 
 # --- drag mode never warps
 g.mode = "drag"
-assert g._hit_test_curve((g.center_x, g.center_y)) is None or True
 class T:  # minimal touch
     uid = 7; pos = (g.center_x, g.center_y); x, y = pos
     is_mouse_scrolling = False
