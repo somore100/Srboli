@@ -333,6 +333,31 @@ def _run_program(command, on_progress, cancel, say):
     return path
 
 
+class _TextStream:
+    """A stream without `.buffer`, so yt-dlp writes text to it as it should."""
+
+    def __init__(self, stream):
+        self._stream = stream
+
+    def write(self, text):
+        return self._stream.write(text)
+
+    def flush(self):
+        self._stream.flush()
+
+    def isatty(self):
+        return False
+
+
+def fix_streams():
+    """Android's log stream has a `buffer` that is a plain string; yt-dlp takes it for
+    the byte stream underneath and fails with "'str' object has no attribute 'write'"."""
+    for name in ("stdout", "stderr"):
+        stream = getattr(sys, name)
+        if isinstance(getattr(stream, "buffer", None), str):
+            setattr(sys, name, _TextStream(stream))
+
+
 def download(url, out_dir, label=DEFAULT_FORMAT, on_progress=None, cancel=None,
              on_line=None, playlist=False):
     """Download one link into out_dir. Blocking: run it in a thread.
@@ -350,6 +375,7 @@ def download(url, out_dir, label=DEFAULT_FORMAT, on_progress=None, cancel=None,
         kind, where = "program", [sys.executable, "-m", "yt_dlp"]
     if kind == "module":
         import yt_dlp
+        fix_streams()
         saved = []
 
         def hook(d):

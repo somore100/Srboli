@@ -35,6 +35,8 @@ pip install -r requirements-hotkeys.txt
 
 ```bash
 pip install -r requirements-dev.txt
+# or everything at once, to run and build (Android tools: requirements-android.txt)
+pip install -r requirements-build.txt
 pytest -m "not display"          # Kivy-free core tests (CI runs the tests on release tags; run them yourself first with `xvfb-run -a bash tests/run_all.sh`)
 xvfb-run -a pytest               # everything, including the screen tests (Linux)
 ```

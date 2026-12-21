@@ -1,0 +1,10 @@
+# Everything to run all of Srboli from source and to build the desktop program:
+#   pip install -r requirements-build.txt
+-r requirements-desktop.txt
+-r requirements-dev.txt
+-r requirements-hotkeys.txt
+# Video Downloader. [default] brings the YouTube solver; YouTube also needs Node.js or Deno.
+# A desktop build made from this environment carries yt-dlp inside it.
+yt-dlp[default]
+certifi
+pyinstaller

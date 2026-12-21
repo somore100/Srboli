@@ -1,0 +1,7 @@
+# Tools that build the APK (Linux only), as the release build uses them:
+#   pip install -r requirements-android.txt
+# They also need system packages (see .github/workflows/build-android.yml). What goes
+# INTO the APK is the `requirements` line of buildozer.spec, not this file.
+buildozer
+Cython<3.0
+cmake<4
