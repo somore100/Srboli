@@ -19,10 +19,14 @@ from core import image_tools_core as images
 
 BASE = "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/"
 # system -> (file, SHA-256, size in MB). An empty checksum means: do not install.
+# The authors publish none; these are of the files as downloaded on 2026-12-21.
 BUILDS = {
-    "Linux": ("realesrgan-ncnn-vulkan-20220424-ubuntu.zip", "", 47),
-    "Windows": ("realesrgan-ncnn-vulkan-20220424-windows.zip", "", 46),
-    "Darwin": ("realesrgan-ncnn-vulkan-20220424-macos.zip", "", 52),
+    "Linux": ("realesrgan-ncnn-vulkan-20220424-ubuntu.zip",
+        "e5aa6eb131234b87c0c51f82b89390f5e3e642b7b70f2b9bbe95b6a285a40c96", 47),
+    "Windows": ("realesrgan-ncnn-vulkan-20220424-windows.zip",
+        "abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d", 46),
+    "Darwin": ("realesrgan-ncnn-vulkan-20220424-macos.zip",
+        "e0ad05580abfeb25f8d8fb55aaf7bedf552c375b5b4d9bd3c8d59764d2cc333a", 52),
 }
 MODELS = {"Photos": "realesrgan-x4plus", "Drawings and anime": "realesrgan-x4plus-anime"}
 FACTORS = (4, 2)
