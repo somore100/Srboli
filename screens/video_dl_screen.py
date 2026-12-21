@@ -99,8 +99,7 @@ class VideoDlScreen(ToolScreen):
         pages = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(6))
         for label, whole in (("Save the page itself (HTML)", False),
                              ("Page + styles and pictures", True)):
-            page = Button(text=label, font_size=sp(13), halign="center", valign="middle")
-            page.bind(size=lambda w, v: setattr(w, "text_size", v))
+            page = Button(text=label, font_size=sp(13))     # the theme fits long text itself
             page.bind(on_release=lambda w, full=whole: self.save_page(full))
             pages.add_widget(page)
         root.add_widget(pages)
