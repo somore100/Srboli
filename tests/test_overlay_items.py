@@ -3,8 +3,9 @@ import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from core import overlay_android as o
 
-D = [("srboli", "", "Open Srboli", False), ("calc", "", "Calculator", False)]
-assert o.parse_items("srboli\ncalc") == D
+D = [("srboli", "", "Open Srboli", False), ("calc", "", "Calculator", False),
+     ("music", "", "Music panel", False)]
+assert o.parse_items("srboli\ncalc\nmusic") == D
 assert o.parse_items(o.encode_items(D)) == D
 assert o.parse_items("") == [] and o.parse_items("nonsense\napp||x\napp|a") == []
 a = ("app", "com.x.y", "My App", False)
@@ -34,7 +35,7 @@ Window.add_widget(scr)
 for _ in range(4): Clock.tick()
 assert not scr.add_app.disabled
 scr.remove(D[1])
-assert state["items"] == [D[0]]
+assert state["items"] == [D[0], D[2]]
 scr.refresh()
 texts = [getattr(c, "text", "") for c in scr.rows.walk(restrict=True)]
 assert "+ Calculator" in texts, texts

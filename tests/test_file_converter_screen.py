@@ -61,13 +61,12 @@ for sp in spinners(s):
     if "jpg" in sp.values or "webp" in sp.values: img_group_values = set(sp.values)
 assert "mp3" not in img_group_values and "jpg" in img_group_values
 
-# android: video/audio groups say why and are locked, the others still work
+# android: video offers only what the phone can do, and says why; the others still work
 s._clear(); cc._on_android = lambda: True
 s._add_paths([imgs[0], vid]); pump(0.2)
-vsp = [sp for sp in spinners(s) if sp.disabled]
-print("android: locked spinners:", len(vsp), "| values:", [sp.values for sp in vsp])
-assert len(vsp) == 1 and list(vsp[0].values) == ["-"]
-assert any("ffmpeg" in getattr(w, "text", "") for w in s._list.walk())
+vsp = [sp for sp in spinners(s) if "m4a" in sp.values]
+assert len(vsp) == 1 and list(vsp[0].values) == ["-", "m4a", "wav"], [sp.values for sp in spinners(s)]
+assert any("computer version" in getattr(w, "text", "") for w in s._list.walk())
 s._set_target("image", "webp"); assert s._go.text == "Convert 1 file"
 cc._on_android = lambda: False
 

@@ -55,6 +55,7 @@ public class PlayerService extends Service {
 
     public static MediaPlayer player;
     public static Uri current;
+    public static Uri lastSingle;          // the last sound opened on its own
     public static String title = "";
     public static boolean looping = false;
     public static float volume = 0.8f;
@@ -137,6 +138,7 @@ public class PlayerService extends Service {
             String t = intent.getStringExtra("title");
             title = (t == null) ? "" : t;
             queue = null;                                  // a single file
+            lastSingle = intent.getData();
             SharedPreferences sp = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
             volume = sp.getFloat("volume", 0.8f);
             refresh();
@@ -184,7 +186,7 @@ public class PlayerService extends Service {
         String[] q = queue;
         if (q == null || q.length == 0) {
             if (auto) {
-                finished();
+                rewind();
             } else if (player != null) {
                 seek(0);
             }
@@ -235,13 +237,25 @@ public class PlayerService extends Service {
         refresh();
     }
 
-    /** The playlist ran out (repeat off) or the single file ended. */
+    /** A single sound ended: back to the start, paused, ready to be played again. */
+    private void rewind() {
+        try {
+            player.seekTo(0);
+            paused = true;
+            refresh();
+        } catch (Exception e) {
+            finished();
+        }
+    }
+
+    /** The playlist ran out (repeat off). */
     private void finished() {
         ended = true;
         stopAll();
     }
 
     private void stopAll() {
+        PlayerPanel.hideOverlay(this);
         release();
         paused = false;
         if (session != null) {

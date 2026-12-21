@@ -72,10 +72,10 @@ def set_look(size, logo):
 
 
 # ── the buttons in the ring ──────────────────────────────────────────────────
-# Stored on the Java side, one per line: "srboli", "calc" or "app|package|label".
-DEFAULT_ITEMS = ["srboli", "calc"]
+# Stored on the Java side, one per line: "srboli", "calc", "music" or "app|package|label".
+DEFAULT_ITEMS = ["srboli", "calc", "music"]
 MAX_ITEMS = 6
-BUILT_IN = {"srboli": "Open Srboli", "calc": "Calculator"}
+BUILT_IN = {"srboli": "Open Srboli", "calc": "Calculator", "music": "Music panel"}
 
 
 def parse_items(text):

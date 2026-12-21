@@ -185,7 +185,9 @@ except cc.ConvertError as e:
 
 # android availability message
 os.environ["ANDROID_ARGUMENT"] = "1"
-check("android: audio unavailable", "Android" in (cc.unavailable_reason("a.mp3", "wav") or ""))
+check("android: other audio unavailable", "phone" in (cc.unavailable_reason("a.mp3", "ogg") or ""))
+check("android: sound as wav or m4a", cc.unavailable_reason("a.mp3", "wav") is None
+      and cc.unavailable_reason("a.mp4", "m4a") is None)
 check("android: images fine", cc.unavailable_reason("a.png", "jpg") is None)
 del os.environ["ANDROID_ARGUMENT"]
 

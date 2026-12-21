@@ -36,6 +36,13 @@ class GuardedScreenManager(ScreenManager):
         except Exception:
             pass
 
+    loader = None       # builds a screen that is asked for before it exists
+
+    def get_screen(self, name):
+        if self.loader and not self.has_screen(name):
+            self.loader(name)
+        return super().get_screen(name)
+
     def on_touch_down(self, touch):
         if time.monotonic() - self._switched < GRACE:
             return True

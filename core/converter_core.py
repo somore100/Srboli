@@ -103,15 +103,27 @@ def _on_android():
     return "ANDROID_ARGUMENT" in os.environ or "ANDROID_PRIVATE" in os.environ
 
 
+PHONE_AV = ("m4a", "wav")
+
+
+def _phone_audio(src, dst, target):
+    from jnius import autoclass
+    tool = autoclass("org.somore100.srboli.AudioTool")
+    why = str((tool.toM4a if target == "m4a" else tool.toWav)(src, dst))
+    if why:
+        raise ConvertError(why)
+
+
 def unavailable_reason(path, target):
     """None if this conversion can run here, else why not."""
     k = kind_of(path)
     if k in ("audio", "video"):
         if _on_android():
-            return ("Audio and video conversion isn't available on Android: "
-                    "due to Android limitations it's not possible to bundle "
-                    "ffmpeg inside the app. Use the desktop version for "
-                    "these.")
+            # Android's own codecs can take the sound out; the rest needs ffmpeg
+            if target in PHONE_AV:
+                return None
+            return ("On a phone, sound can be saved as m4a or wav. Other audio and video "
+                    "formats need the computer version.")
         if not find_ffmpeg():
             return ("ffmpeg is not installed. Install it (Pop!OS/Ubuntu: "
                     "sudo apt install ffmpeg) and try again.")
@@ -163,6 +175,8 @@ def convert_file(src, out_dir, target, options=None, cancel=None):
     try:
         if k == "image":
             _convert_image(src, dst, target, options)
+        elif k in ("audio", "video") and _on_android():
+            _phone_audio(src, dst, target)
         elif k in ("audio", "video"):
             _convert_av(src, dst, k, target, options, cancel)
         else:

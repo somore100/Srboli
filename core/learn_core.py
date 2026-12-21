@@ -91,9 +91,11 @@ tempting wrong answer is wrong, so a learner who missed it understands the mista
 """
 
 MODES = ("lesson", "course", "general", "map")
+AUTO = "auto"            # a choice for the prompt only: the AI picks one of MODES
 MODE_LABELS = {"lesson": "Single lesson", "course": "Course (many lessons)",
                "general": "General practice",
-               "map": "Knowledge map"}
+               "map": "Knowledge map",
+               AUTO: "Let the AI choose"}
 SIZE_RULES = {
     "course": "3-6 units, 3-6 lessons each, easy to hard.",
     "lesson": 'Exactly ONE unit with exactly ONE lesson (it can have up to 12 items). Add "mode": "lesson".',
@@ -144,6 +146,14 @@ Make some items interactive where it really helps understanding (at most 1-2 per
   "x": [-5, 5]} - a live graph of y = expr that changes as the learner drags the value of var.
   Only x and that one other letter; use + - * / ^ sqrt() and brackets.
 """
+
+
+SIZE_RULES[AUTO] = (
+    "Choose the shape that teaches this topic best, say which in \"mode\", and follow its rule. "
+    "\"lesson\": " + SIZE_RULES["lesson"].split(" Add ")[0] + " \"course\": " + SIZE_RULES["course"]
+    + " \"general\": independent practice sets in any order, 6-10 items each. \"map\": categories "
+    "(2-4) of connected ideas (6-14 lessons), every lesson with \"requires\": the exact titles of "
+    "the lessons that unlock it.")
 
 
 def build_prompt(topic, level="beginner", mode="course"):

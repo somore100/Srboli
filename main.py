@@ -252,6 +252,9 @@ from screens.settings_screen import (load_settings, effective_menu_order,
 # "settings" is a core route like "dashboard" — always eager-loaded,
 # not part of the manageable/hideable list in registry.SCREENS.
 SETTINGS_ROUTE = ("settings", "screens.settings_screen", "SettingsScreen")
+# core screens: never removable, and built only when first opened (they cost the
+# launch more than the menu itself)
+CORE_ROUTES = (SETTINGS_ROUTE, ("manage_tools", "screens.manage_tools_screen", "ManageToolsScreen"))
 
 
 def ensure_screen_loaded(sm, route):
@@ -261,6 +264,10 @@ def ensure_screen_loaded(sm, route):
     Returns True if the screen is present after this call."""
     if sm.has_screen(route):
         return True
+    for r, mod, cls_name in CORE_ROUTES:
+        if r == route:
+            sm.add_widget(try_import(mod, cls_name)(name=route))
+            return True
     try:
         if route in load_settings().get("removed", []):
             return False                      # removed for good (Settings)
@@ -453,21 +460,15 @@ class SrboliApp(App):
         sm = GuardedScreenManager(transition=_trans)
         sm.add_widget(Dashboard(open_route=self._open_route,
                                 version=_APP_VERSION, welcome=True, name="dashboard"))
-        sm.add_widget(try_import(SETTINGS_ROUTE[1], SETTINGS_ROUTE[2])(
-            name=SETTINGS_ROUTE[0]))
-        sm.add_widget(try_import("screens.manage_tools_screen",
-                                 "ManageToolsScreen")(name="manage_tools"))
+        sm.loader = lambda route: ensure_screen_loaded(sm, route)
 
         settings_cfg = load_settings()
         lazy = settings_cfg.get("lazy_load", True)
         if lazy:
-            # Only "quickswitcher" is eager-loaded besides dashboard/settings
-            # (it needs to exist for its own config-editing screen; the
-            # global keybind listener itself doesn't need the screen built).
-            # Everything else is built on first navigation via
-            # ensure_screen_loaded(), called from Dashboard._goto() and
-            # from the Quick Switcher's key dispatcher.
-            ensure_screen_loaded(sm, "quickswitcher")
+            # Everything is built on first navigation via ensure_screen_loaded(),
+            # except the Quick Switcher on a computer, where its hotkeys live.
+            if not _ON_ANDROID:
+                ensure_screen_loaded(sm, "quickswitcher")
         else:
             for route, mod, cls_name in SCREENS:
                 if route in settings_cfg.get("removed", []):

@@ -37,7 +37,7 @@ from kivy.clock import Clock
 import app_data
 from core.jsonio import read_json, write_json_atomic
 import core.converter_core as cc
-from core.android_storage import shared_storage_root
+from core.android_storage import friendly, shared_storage_root
 
 
 def _human(n):
@@ -47,7 +47,24 @@ def _human(n):
         n /= 1024.0
 
 
+# on a phone each kind goes where its apps look: Gallery, the music player, My Files
+PHONE_DIRS = {"image": "Pictures", "video": "Movies", "audio": "Music", "doc": "Documents"}
+
+
+def _on_phone():
+    return "ANDROID_ARGUMENT" in os.environ
+
+
+def phone_dir(target):
+    kind = cc.kind_of("x." + target) or "doc"
+    if target == "pdf":
+        kind = "doc"
+    return os.path.join(shared_storage_root(), PHONE_DIRS[kind], "Srboli converted")
+
+
 def _default_out_dir():
+    if _on_phone():
+        return ""                      # by kind, see phone_dir()
     base = shared_storage_root()
     for name in ("Download", "Downloads"):
         p = os.path.join(base, name)
@@ -257,14 +274,17 @@ class FileConverterScreen(Screen):
         return [t for t in cc.TARGETS[kind]
                 if any(t in cc.targets_for(p) for p in files)]
 
-    def _group_problem(self, kind):
-        """Why this group can't be converted here (or None)."""
+    def _group_usable(self, kind):
+        """(targets that work here, why the others don't or None)."""
         files = self._files_of(kind)
+        usable, why = [], None
         for t in self._group_targets(kind):
-            why = cc.unavailable_reason(files[0], t)
-            if why:
-                return why
-        return None
+            reason = cc.unavailable_reason(files[0], t)
+            if reason:
+                why = reason
+            else:
+                usable.append(t)
+        return usable, why
 
     def _refresh(self):
         self._list.clear_widgets()
@@ -274,8 +294,8 @@ class FileConverterScreen(Screen):
             if not files:
                 self._targets.pop(kind, None)
                 continue
-            problem = self._group_problem(kind)
-            values = ["-"] + ([] if problem else self._group_targets(kind))
+            usable, problem = self._group_usable(kind)
+            values = ["-"] + usable
             if self._targets.get(kind) not in values:
                 self._targets[kind] = "-"
             head = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(6))
@@ -285,7 +305,7 @@ class FileConverterScreen(Screen):
                           color=(0.7, 0.9, 1, 1))
             title.bind(size=lambda i, sz: setattr(i, "text_size", sz))
             picker = Spinner(text=self._targets[kind], values=tuple(values),
-                             font_size=sp(14), disabled=bool(problem))
+                             font_size=sp(14), disabled=not usable)
             picker.bind(text=lambda inst, val, k=kind: self._set_target(k, val))
             head.add_widget(title)
             head.add_widget(Label(text="convert to", font_size=sp(11),
@@ -324,8 +344,12 @@ class FileConverterScreen(Screen):
         else:
             self._count_lbl.text = ("No files yet. Add files or a folder - "
                                     "images, documents, audio, video.")
-        self._out_lbl.text = "Saves to: " + self._out_dir
+        self._show_out_dir()
         self._update_controls()
+
+    def _show_out_dir(self):
+        self._out_lbl.text = ("Saves to: " + friendly(self._out_dir) if self._out_dir else
+                              "Saves to Pictures, Music, Movies or Documents > Srboli converted")
 
     def _set_target(self, kind, value):
         self._targets[kind] = value
@@ -441,7 +465,7 @@ class FileConverterScreen(Screen):
                 chooser.path
             self._save_out_dir()
             popup.dismiss()
-            self._out_lbl.text = "Saves to: " + self._out_dir
+            self._show_out_dir()
         btn.bind(on_release=done)
         popup.open()
 
@@ -485,8 +509,11 @@ class FileConverterScreen(Screen):
                     f"can't turn .{cc.ext_of(src)} into .{target}"))
                 continue
             try:
-                dst = cc.convert_file(src, out_dir, target, opts,
+                dst = cc.convert_file(src, out_dir or phone_dir(target), target, opts,
                                       cancel=self._cancel)
+                if _on_phone():
+                    from core import android_media
+                    android_media.scan_file(dst)
                 ok += 1
                 lines.append(f"OK    {name}  ->  {os.path.basename(dst)}")
             except cc.ConvertError as e:
@@ -511,7 +538,8 @@ class FileConverterScreen(Screen):
         self._status.text = (f"Done: {ok} converted"
                              + (f", {bad} failed" if bad else "")
                              + (f", {skipped} skipped" if skipped else "")
-                             + (f".  Saved in {out_dir}" if ok else ""))
+                             + ((f".  Saved in {friendly(out_dir)}" if out_dir else
+                                 ".  Saved in Srboli converted") if ok else ""))
         self._results.text = "\n".join(lines)
         self._update_controls()
 

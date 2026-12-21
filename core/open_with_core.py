@@ -55,7 +55,7 @@ def _is_picture(name, mime):
 def _convertible(name):
     """The converter can really do something with it here (no ffmpeg on a phone)."""
     targets = converter_core.targets_for(name)
-    return bool(targets) and not converter_core.unavailable_reason(name, targets[0])
+    return any(not converter_core.unavailable_reason(name, t) for t in targets)
 
 
 def choices(item, size=None):
