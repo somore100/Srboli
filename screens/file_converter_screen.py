@@ -26,7 +26,6 @@ from kivy.uix.scrollview import ScrollView
 from kivy.uix.button import Button
 from kivy.uix.label import Label
 from kivy.uix.textinput import TextInput
-from kivy.uix.spinner import Spinner
 from kivy.uix.slider import Slider
 from kivy.uix.progressbar import ProgressBar
 from kivy.uix.popup import Popup
@@ -39,6 +38,7 @@ from core.jsonio import read_json, write_json_atomic
 import core.converter_core as cc
 from core.android_storage import friendly, shared_storage_root
 from screens.send_to import SendButton
+from core import format_picker
 
 
 def _human(n):
@@ -61,6 +61,14 @@ def phone_dir(target):
     if target == "pdf":
         kind = "doc"
     return os.path.join(shared_storage_root(), PHONE_DIRS[kind], "Srboli converted")
+
+
+class FormatButton(Button):
+    """A group's "convert to": shows the choice and opens the sorted list."""
+
+    def __init__(self, kind, value, values, **kw):
+        super().__init__(text=value.upper() if value != "-" else "Choose format", **kw)
+        self.kind, self.values = kind, tuple(values)    # what can be chosen here
 
 
 def _default_out_dir():
@@ -308,9 +316,9 @@ class FileConverterScreen(Screen):
                           valign="middle", size_hint_x=None, width=dp(128),
                           color=(0.7, 0.9, 1, 1))
             title.bind(size=lambda i, sz: setattr(i, "text_size", sz))
-            picker = Spinner(text=self._targets[kind], values=tuple(values),
-                             font_size=sp(14), disabled=not usable)
-            picker.bind(text=lambda inst, val, k=kind: self._set_target(k, val))
+            picker = FormatButton(kind, self._targets[kind], values, font_size=sp(14),
+                                  disabled=not usable)
+            picker.bind(on_release=lambda w, k=kind, u=usable: self._choose_format(w, k, u))
             head.add_widget(title)
             head.add_widget(Label(text="convert to", font_size=sp(11),
                                   size_hint_x=None, width=dp(64),
@@ -350,6 +358,18 @@ class FileConverterScreen(Screen):
                                     "images, documents, audio, video.")
         self._show_out_dir()
         self._update_controls()
+
+    def _choose_format(self, button, kind, usable):
+        groups = [(name, [v for v in values if v in usable]) for name, values in cc.GROUPS[kind]]
+
+        def picked(value):
+            button.text = value.upper() if value != "-" else "Choose format"
+            self._set_target(kind, value)
+
+        self._picker = format_picker.Picker(
+            f"Convert {cc.KIND_LABEL[kind].lower()} to", groups, self._targets.get(kind, "-"),
+            picked, none_label="Don't convert these")
+        self._picker.open()
 
     def _show_out_dir(self):
         self._out_lbl.text = ("Saves to: " + friendly(self._out_dir) if self._out_dir else

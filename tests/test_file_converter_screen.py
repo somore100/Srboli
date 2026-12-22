@@ -10,9 +10,8 @@ import app_data
 app_data.set_data_dir(tempfile.mkdtemp(), move_old=False)
 from PIL import Image
 from kivy.uix.screenmanager import ScreenManager
-from kivy.uix.spinner import Spinner
 import core.converter_core as cc
-from screens.file_converter_screen import FileConverterScreen
+from screens.file_converter_screen import FileConverterScreen, FormatButton
 
 def pump(sec):
     end = time.time() + sec
@@ -20,7 +19,7 @@ def pump(sec):
         Clock.tick(); time.sleep(0.01)
 
 def spinners(s):
-    return {w for w in s._list.walk() if isinstance(w, Spinner)}
+    return {w for w in s._list.walk() if isinstance(w, FormatButton)}
 
 sm = ScreenManager(); s = FileConverterScreen(name="converter"); sm.add_widget(s); Window.add_widget(sm)
 pump(0.2)
@@ -39,6 +38,17 @@ assert s._go.disabled and s._go.text == "Convert"                    # nothing c
 assert all(v == "-" for v in s._targets.values())
 
 # choose targets per group; the video group stays on "-" (skipped)
+# every target is in one category of the sorted list, and picking one sets the group
+for kind, targets in cc.TARGETS.items():
+    assert sorted(v for _n, vs in cc.GROUPS[kind] for v in vs) == sorted(targets), kind
+button = next(w for w in spinners(s) if w.kind == "image")
+button.dispatch("on_release")
+picker = s._picker
+assert picker.category == "Pictures" and "jpg" in picker.shown()
+picker.search.text = "pdf"
+assert picker.shown() == ["pdf"]
+picker.pick("webp")
+assert s._targets["image"] == "webp" and button.text == "WEBP"
 s._set_target("image", "jpg"); s._set_target("doc", "md")
 print("button:", s._go.text)
 assert s._go.text == "Convert 6 files" and not s._go.disabled        # 4 images + 2 docs, video untouched

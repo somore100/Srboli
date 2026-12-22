@@ -46,6 +46,16 @@ TARGETS = {
     "video": ["mp4", "webm", "mkv", "gif", "mp3", "m4a", "wav", "ogg"],
     "doc":   ["txt", "md", "html", "docx", "pdf", "csv", "tsv", "json"],
 }
+# the same targets sorted for the format list: [(category, formats)]
+GROUPS = {
+    "image": [("Pictures", ["png", "jpg", "webp", "bmp", "tiff"]), ("Animation", ["gif"]),
+              ("Icon", ["ico"]), ("Document", ["pdf"])],
+    "audio": [("Compressed", ["mp3", "m4a", "ogg", "opus"]), ("Lossless", ["wav", "flac"])],
+    "video": [("Video", ["mp4", "webm", "mkv"]), ("Animation", ["gif"]),
+              ("Sound only", ["mp3", "m4a", "wav", "ogg"])],
+    "doc":   [("Documents", ["txt", "md", "html", "docx", "pdf"]),
+              ("Data", ["csv", "tsv", "json"])],
+}
 KIND_LABEL = {"image": "Images", "audio": "Audio", "video": "Video",
               "doc": "Documents / data"}
 

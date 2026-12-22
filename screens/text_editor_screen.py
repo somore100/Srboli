@@ -228,40 +228,9 @@ class TextEditorScreen(Screen):
         root = BoxLayout(orientation="vertical", padding=4, spacing=4)
         self._root = root
 
-        # ── export format selector ────────────────────────────────────────────
-        fmt_sel_row = BoxLayout(size_hint_y=None, height=dp(46), spacing=6,
-                                padding=(0, 2))
-        fmt_sel_row.add_widget(Label(text="Export format:", size_hint_x=None,
-                                     width=dp(110), font_size=sp(13)))
-        from kivy.uix.spinner import Spinner as _FmtSp
-        self._export_fmt = _FmtSp(
-            text=".txt",
-            values=(".txt — raw text, no styling",
-                    ".html — coloured text, opens in browser",
-                    ".md — Markdown, basic formatting",
-                    ".json — checked and pretty-printed"),
-            font_size=sp(12),
-        )
-        self._export_fmt.bind(text=self._on_fmt_change)
-        fmt_sel_row.add_widget(self._export_fmt)
-        root.add_widget(fmt_sel_row)
-
-        # format hint label
-        self._fmt_hint = Label(
-            text="Plain text — colour not preserved. Zoom is just for "
-                 "editing, it isn't saved to the file.",
-            font_size=sp(11), size_hint_y=None, height=dp(20),
-            halign="left", color=(0.6, 0.8, 1, 1),
-            shorten=True, shorten_from="right", max_lines=1)
-        self._fmt_hint.bind(size=self._fmt_hint.setter("text_size"))
-        root.add_widget(self._fmt_hint)
-
-
-        # ── toolbar ──────────────────────────────────────────────────────────
-        # Every row fits the screen width (buttons share the width equally),
-        # so nothing is hidden off to the right any more. More rows instead
-        # of side-scrolling: tall phones have the room, and a button you
-        # can't see is a button you can't find.
+        # ── toolbar: sorted into File / Format / View / AI ───────────────────
+        # One category shows at a time (two rows), so nothing is in one long pile.
+        # Tapping the open one folds it away and gives the text the room.
         def _row(h=40, sp=4):
             return BoxLayout(size_hint_y=None, height=dp(h), spacing=dp(sp))
 
@@ -272,81 +241,45 @@ class TextEditorScreen(Screen):
                 bt.bind(on_release=cb)
             return bt
 
-        rowA = _row()
-        for lbl, cb in [("New",     self._new),
-                        ("Open",    self._open),
-                        ("Save",    self._save_internal),
-                        ("Export",  self._export),
-                        ("Save As", self._save_as)]:
-            rowA.add_widget(_btn(lbl, cb))
-        rowA.add_widget(_btn("Copy All", lambda *a: Clipboard.copy(self._ed.text)))
-        root.add_widget(rowA)
+        def _page(*rows):
+            box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(4),
+                            height=dp(84))
+            for row in rows:
+                box.add_widget(row)
+            for _ in range(2 - len(rows)):
+                box.add_widget(_row())
+            return box
 
-        rowB = _row()
-        # Raw / Styled view toggle (like GitHub's Code | Preview)
-        self._raw_btn = ToggleButton(text="Raw", group="te_view", state="down",
-                                     allow_no_selection=False, font_size=sp(12))
-        self._sty_btn = ToggleButton(text="Styled", group="te_view",
-                                     allow_no_selection=False, font_size=sp(12))
-        self._sty_btn.bind(state=lambda i, st: self._set_view(st == "down"))
-        rowB.add_widget(self._raw_btn)
-        rowB.add_widget(self._sty_btn)
-        # colour wheel button
-        col_btn = _btn("Color", lambda *a: _color_wheel_popup(
-            self._insert_color_tag))
-        self._col_btn = col_btn
-        rowB.add_widget(col_btn)
-        # autosave
+        # File
+        f1, f2 = _row(), _row()
+        for lbl, cb in [("New", self._new), ("Open", self._open),
+                        ("Save", self._save_internal), ("Save As", self._save_as)]:
+            f1.add_widget(_btn(lbl, cb))
+        f2.add_widget(_btn("Export as", self._export))
+        from kivy.uix.spinner import Spinner as _FmtSp
+        self._export_fmt = _FmtSp(
+            text=".txt",
+            values=(".txt — raw text, no styling",
+                    ".html — coloured text, opens in browser",
+                    ".md — Markdown, basic formatting",
+                    ".json — checked and pretty-printed"),
+            font_size=sp(12), shorten=True, shorten_from="right")
+        self._export_fmt.bind(text=self._on_fmt_change,
+                              size=lambda w, v: setattr(w, "text_size", (v[0] - dp(8), None)))
+        self._export_fmt.halign = "center"
+        f2.add_widget(self._export_fmt)
+        f2.add_widget(_btn("Copy All", lambda *a: Clipboard.copy(self._ed.text)))
         self._auto_btn = ToggleButton(text="Autosave ON", state="down",
                                       font_size=sp(11), shorten=True,
                                       shorten_from="right")
         self._auto_btn.bind(on_release=self._toggle_autosave)
-        rowB.add_widget(self._auto_btn)
-        self._more_btn = _btn("Options", lambda *a: self.show_options(not self._options))
-        rowB.add_widget(self._more_btn)
-        root.add_widget(rowB)
+        f2.add_widget(self._auto_btn)
 
-        rowC = _row()
-        rowC.add_widget(Label(text="Zoom:", size_hint_x=None,
-                              width=dp(46), font_size=sp(12)))
-        # font_size ints are px in Kivy; main.py scales them by density on
-        # Android, so the zoom base has to be scaled the same way.
-        from kivy.utils import platform as _plat
-        from kivy.metrics import Metrics as _M
-        self._base_font_size = 15 * (_M.density if _plat == "android" else 1)
-        self._font_sl = Slider(min=50, max=250, value=100)
-        self._font_lbl = Label(text="100%", size_hint_x=None,
-                               width=dp(44), font_size=sp(12))
-        self._font_sl.bind(value=self._on_zoom)
-        rowC.add_widget(self._font_sl)
-        rowC.add_widget(self._font_lbl)
-        rowC.add_widget(_btn("Script Mode", lambda *a: setattr(
-            self.manager, "current", "script_mode"), 11,
-            size_hint_x=None, width=dp(104)))
-        if _plat != "android":      # window rotation only makes sense on PC
-            rowC.add_widget(_btn("Rotate", self._toggle_rotation, 11,
-                                 size_hint_x=None, width=dp(64)))
-        root.add_widget(rowC)
-
-        # AI row: absent unless switched on in Settings (see on_pre_enter)
-        self._ai_row = _row()
-        self._ai_row.add_widget(Label(text="AI:", size_hint_x=None,
-                                      width=dp(46), font_size=sp(12)))
-        for lbl, mode in [("Fix", "fix"), ("Shorter", "shorter"),
-                          ("Rewrite", "rewrite"), ("Ask...", "custom")]:
-            self._ai_row.add_widget(_btn(
-                lbl, lambda inst, m=mode: self._ai_edit(m)))
-        root.add_widget(self._ai_row)
-        self._ai_row.height, self._ai_row.opacity = 0, 0
-        self._ai_row.disabled = True
-
-        # ── formatting bar (Markdown / HTML only) ────────────────────────────
+        # Format (Markdown / HTML only)
         # Tap a button: the markers are inserted with the cursor BETWEEN them
         # (**|**), or wrapped around the selected text. Tap the same button
         # again while the cursor sits inside empty markers to jump out.
         self._fmt_buttons = []
-        fmt_box = BoxLayout(orientation="vertical", size_hint_y=None,
-                            height=dp(84), spacing=dp(4))
         specs = [
             ("B", "wrap", "**", "**"), ("I", "wrap", "*", "*"),
             ("S", "wrap", "~~", "~~"), ("Code", "wrap", "`", "`"),
@@ -356,7 +289,7 @@ class TextEditorScreen(Screen):
             ("Link", "wrap", "[", "](https://)"),
             ("Image", "wrap", "![", "](image.jpg)"),
             ("Line", "block", "\n---\n", "")]
-        r1, r2 = _row(40, 4), _row(40, 4)
+        r1, r2 = _row(), _row()
         for i, (label, kind, a, b2) in enumerate(specs):
             btn = Button(text=label, font_size=sp(13), shorten=True,
                          bold=(label == "B"), italic=(label == "I"),
@@ -365,13 +298,75 @@ class TextEditorScreen(Screen):
                      self._apply_fmt(k, x, y))
             (r1 if i < 7 else r2).add_widget(btn)
             self._fmt_buttons.append(btn)
+        self._col_btn = _btn("Color", lambda *a: _color_wheel_popup(self._insert_color_tag))
+        r2.add_widget(self._col_btn)
         help_btn = Button(text="?", font_size=sp(14))
         help_btn.bind(on_release=lambda *a: self._show_syntax_help())
         r2.add_widget(help_btn)
-        fmt_box.add_widget(r1)
-        fmt_box.add_widget(r2)
-        self._fmt_bar_sv = fmt_box      # name kept: opacity is dimmed for .txt
-        root.add_widget(fmt_box)
+
+        # View
+        from kivy.utils import platform as _plat
+        from kivy.metrics import Metrics as _M
+        v1, v2 = _row(), _row()
+        # Raw / Styled view toggle (like GitHub's Code | Preview)
+        self._raw_btn = ToggleButton(text="Raw", group="te_view", state="down",
+                                     allow_no_selection=False, font_size=sp(12))
+        self._sty_btn = ToggleButton(text="Styled", group="te_view",
+                                     allow_no_selection=False, font_size=sp(12))
+        self._sty_btn.bind(state=lambda i, st: self._set_view(st == "down"))
+        v1.add_widget(self._raw_btn)
+        v1.add_widget(self._sty_btn)
+        v1.add_widget(_btn("Script Mode", lambda *a: setattr(
+            self.manager, "current", "script_mode")))
+        if _plat != "android":      # window rotation only makes sense on PC
+            v1.add_widget(_btn("Rotate", self._toggle_rotation))
+        # font_size ints are px in Kivy; main.py scales them by density on
+        # Android, so the zoom base has to be scaled the same way.
+        self._base_font_size = 15 * (_M.density if _plat == "android" else 1)
+        v2.add_widget(Label(text="Zoom:", size_hint_x=None, width=dp(46), font_size=sp(12)))
+        self._font_sl = Slider(min=50, max=250, value=100)
+        self._font_lbl = Label(text="100%", size_hint_x=None, width=dp(44), font_size=sp(12))
+        self._font_sl.bind(value=self._on_zoom)
+        v2.add_widget(self._font_sl)
+        v2.add_widget(self._font_lbl)
+
+        # AI: the tab is absent unless switched on in Settings (see on_pre_enter)
+        self._ai_row = _row()
+        for lbl, mode in [("Fix", "fix"), ("Shorter", "shorter"),
+                          ("Rewrite", "rewrite"), ("Ask...", "custom")]:
+            self._ai_row.add_widget(_btn(
+                lbl, lambda inst, m=mode: self._ai_edit(m)))
+        self._ai_row.height, self._ai_row.opacity = 0, 0
+        self._ai_row.disabled = True
+
+        self._pages = {"File": _page(f1, f2), "Format": _page(r1, r2),
+                       "View": _page(v1, v2), "AI": _page(self._ai_row)}
+        self._fmt_bar_sv = self._pages["Format"]     # dimmed for .txt
+        self._tabs = _row(36)
+        self._tab_btns = {}
+        for name in ("File", "Format", "View", "AI"):
+            b = Button(text=name, font_size=sp(13))
+            b.bind(on_release=lambda w, n=name: self.show_tab(n))
+            self._tab_btns[name] = b
+            self._tabs.add_widget(b)
+        root.add_widget(self._tabs)
+        self._panel = BoxLayout(size_hint_y=None, height=0)
+        root.add_widget(self._panel)
+
+        # format hint label
+        self._fmt_hint = Label(
+            text="Plain text — colour not preserved. Zoom is just for "
+                 "editing, it isn't saved to the file.",
+            font_size=sp(11), size_hint_y=None, height=dp(20),
+            halign="left", color=(0.6, 0.8, 1, 1))
+        self._fmt_hint.bind(                      # two lines on a narrow screen
+            width=lambda w, v: setattr(w, "text_size", (v, None)),
+            texture_size=lambda w, t: setattr(w, "height", max(dp(20), t[1])))
+        root.add_widget(self._fmt_hint)
+        self._tab = "File"
+        self._options = False
+        self.show_options(True)
+        self._ai_tab(False)
 
         # ── editor ───────────────────────────────────────────────────────────
         self._ed = ScrollInput(
@@ -397,28 +392,50 @@ class TextEditorScreen(Screen):
         self.add_widget(root)
         self._update_fmt_ui()
 
-        # a phone shows the text first: format, zoom and formatting sit behind "Options"
-        self._extra = [(w, root.children.index(w)) for w in
-                       (fmt_sel_row, self._fmt_hint, rowC, self._ai_row, fmt_box)]
-        self._options = True
-        from kivy.core.window import Window
-        self.show_options(Window.width >= dp(700))
         self._lift = KeyboardLift(root)
         self._lift.watch(self._ed)
         self._ed.bind(height=lambda *a: self._ed.focus and Clock.schedule_once(
             lambda dt: show_cursor(self._ed), 0.05))
 
     def show_options(self, on):
-        if on == self._options:
-            return
+        """Open the current category's buttons, or fold them away."""
         self._options = on
-        self._more_btn.text = "Less" if on else "Options"
-        for widget, index in sorted(self._extra, key=lambda e: e[1]):
-            if on:
-                self._root.add_widget(widget, index=min(index, len(self._root.children)))
-            else:
-                self._root.remove_widget(widget)
+        self._panel.clear_widgets()
+        self._panel.height = dp(84) if on else 0
+        if on:
+            self._panel.add_widget(self._pages[self._tab])
+        for name, button in self._tab_btns.items():
+            button.background_color = ((0.20, 0.45, 0.75, 1) if on and name == self._tab
+                                       else (0.19, 0.20, 0.24, 1))
 
+    def show_tab(self, name):
+        same = name == self._tab and self._options
+        self._tab = name
+        self.show_options(not same)
+
+    def _ai_tab(self, on):
+        button = self._tab_btns["AI"]
+        button.size_hint_x = 1 if on else None
+        button.width = button.width if on else 0
+        button.opacity, button.disabled = (1, False) if on else (0, True)
+        if not on and self._tab == "AI":
+            self._tab = "File"
+            self.show_options(self._options)
+
+    # ── zoom with Ctrl + mouse wheel ─────────────────────────────────────────
+    def _ctrl_held(self):
+        from kivy.core.window import Window
+        return "ctrl" in (getattr(Window, "modifiers", None) or ())
+
+    def on_touch_down(self, touch):
+        button = getattr(touch, "button", "")
+        if button in ("scrollup", "scrolldown") and self._ctrl_held():
+            view = self._md if self._styled else self._ed
+            if view is not None and view.collide_point(*view.to_widget(*touch.pos)):
+                step = 10 if button == "scrolldown" else -10      # Kivy: "down" = wheel up
+                self._font_sl.value = max(50, min(250, self._font_sl.value + step))
+                return True
+        return super().on_touch_down(touch)
 
     # ── formatting helpers ───────────────────────────────────────────────────
     def _fmt_key(self):
@@ -853,7 +870,7 @@ padding:24px;line-height:1.6}}</style></head>
     # ── lifecycle ─────────────────────────────────────────────────────────────
     def on_pre_enter(self, *a):
         from screens import ai_ui
-        ai_ui.sync_button(self._ai_row, "text_editor", dp(40))
+        self._ai_tab(ai_ui.sync_button(self._ai_row, "text_editor", dp(40)))
 
     def _ai_edit(self, mode):
         """Send the selection (or the whole text) to the AI and show what

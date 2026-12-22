@@ -62,10 +62,28 @@ x = top["cx"]; c.move_shape(top, 0.1, 0); assert abs(top["cx"] - x - 0.1) < 1e-9
 
 from screens.text_editor_screen import TextEditorScreen
 e = TextEditorScreen(name="text_editor")
-assert e._options and e._fmt_hint.parent is e._root
-order = list(e._root.children)
-e.show_options(False); assert e._fmt_hint.parent is None and e._ed.parent is e._root
-e.show_options(True); assert list(e._root.children) == order
+# the buttons are sorted into categories: one shows at a time, and it can be folded
+assert e._options and e._pages["File"].parent is e._panel
+e.show_tab("View")
+assert e._pages["View"].parent is e._panel and e._pages["File"].parent is None
+e.show_tab("View")
+assert not e._options and e._panel.height == 0 and e._ed.parent is e._root
+e.show_tab("Format")
+assert e._options and e._pages["Format"].parent is e._panel
+
+# Ctrl + wheel over the text zooms; the wheel alone does not
+
+
+class Wheel:
+    def __init__(self, button, pos):
+        self.button, self.pos, self.x, self.y = button, pos, pos[0], pos[1]
+
+
+e._ed.pos, e._ed.size = (0, 0), (400, 400)
+e._ctrl_held = lambda: True
+assert e.on_touch_down(Wheel("scrolldown", (100, 100))) and e._font_sl.value == 110
+e.on_touch_down(Wheel("scrollup", (100, 100))); e.on_touch_down(Wheel("scrollup", (100, 100)))
+assert e._font_sl.value == 90 and e._ed.font_size == int(e._base_font_size * 0.9)
 
 from core.scroll_input import ScrollInput
 
