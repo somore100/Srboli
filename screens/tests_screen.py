@@ -42,6 +42,10 @@ class TestsScreen(ToolScreen):
         copy = Button(text="Copy the result", size_hint_y=None, height=dp(34), font_size=sp(12))
         copy.bind(on_release=lambda *a: Clipboard.copy(self.report or self.output.text))
         self.body.add_widget(copy)
+        self.apply_btn = Button(text="", size_hint_y=None, height=0, opacity=0, disabled=True,
+                                font_size=sp(12))
+        self.apply_btn.bind(on_release=lambda *a: self.apply_startup())
+        self.body.add_widget(self.apply_btn)
         grid = GridLayout(cols=1, size_hint_y=None, spacing=dp(4))
         grid.bind(minimum_height=grid.setter("height"))
         self.buttons = {}
@@ -95,6 +99,7 @@ class TestsScreen(ToolScreen):
         def done(text):
             self.report = text
             self.output.text = text.strip()
+            self.offer_startup(text)
         self.walk = Walk(kind, done)
         self.walk.start()
         return True
@@ -112,10 +117,33 @@ class TestsScreen(ToolScreen):
         name = LABELS.get(only, only) if only else "every tool"
         return self._start(f"Testing {name}...", lambda: checks.run_app(only=only), mark)
 
+    STARTUP_MARK = "Best start-up setting for this device: "
+
+    def offer_startup(self, text):
+        """After a speed test: a button that applies the setting the test recommends."""
+        from screens.settings_screen import STARTUP
+        self.best = next((k for k, words in STARTUP.items() if self.STARTUP_MARK + words in text), None)
+        show = bool(self.best)
+        self.apply_btn.text = "Use that setting (takes effect after a restart)" if show else ""
+        self.apply_btn.height = dp(34) if show else 0
+        self.apply_btn.opacity = 1 if show else 0
+        self.apply_btn.disabled = not show
+
+    def apply_startup(self):
+        from screens.settings_screen import load_settings, save_settings
+        if not getattr(self, "best", None):
+            return
+        cfg = load_settings()
+        cfg["lazy_load"] = self.best != "all"
+        cfg["preload_bg"] = self.best == "quiet"
+        save_settings(cfg)
+        self.apply_btn.text, self.apply_btn.disabled = "Saved. Restart Srboli to apply.", True
+
     def run_speed(self):
         if self.in_app:
             return self._walk("speed", "Building every tool once and timing it...")
-        return self._start("Building every tool once and timing it...", lambda: checks.run_app(kind="speed"))
+        return self._start("Building every tool once and timing it...",
+                           lambda: checks.run_app(kind="speed"), self.offer_startup)
 
     def run_layout(self):
         if self.in_app:

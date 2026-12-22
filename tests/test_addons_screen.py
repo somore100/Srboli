@@ -88,7 +88,9 @@ assert tests.run_layout() and not tests.run_speed()           # one at a time
 assert app_data.get_data_dir() != real
 tick(lambda: not tests.walk.running, 400)
 assert app_data.get_data_dir() == real and len(Window.children) == before
-assert "57 screens looked at" in tests.report and "did not build" not in tests.report, tests.report
+from screens.registry import SCREENS, not_here
+here = sum(1 for r, _m, _c in SCREENS if not not_here(r))      # a tool this device cannot run is left out
+assert f"{here} screens looked at" in tests.report and "did not build" not in tests.report, tests.report
 assert tests.run_speed()
 tests.walk.stop()
 tick(lambda: not tests.walk.running, 100)

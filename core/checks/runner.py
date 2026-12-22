@@ -201,6 +201,15 @@ def speed():
     return speed_report(took, broken)
 
 
+FAST_TOTAL_MS = 1500        # building every tool once takes less than this: a quick device
+
+
+def recommend_startup(total_ms):
+    """'open' or 'quiet'. 'all' is never best: it makes every start slow, and 'quiet' gives
+    the same instant opening. 'quiet' builds in idle moments, so only a quick device gets it."""
+    return "quiet" if total_ms < FAST_TOTAL_MS else "open"
+
+
 def speed_report(took, broken=(), setting=""):
     """took: [(milliseconds, route)]."""
     from screens.registry import LABELS
@@ -211,6 +220,8 @@ def speed_report(took, broken=(), setting=""):
              f"All at start-up: the start takes about {total / 1000:.1f} s longer.",
              "", "Slowest to open:"]
     lines += [f"  {ms:6.0f} ms  {LABELS.get(route, route)}" for ms, route in took[:8]]
+    from screens.settings_screen import STARTUP
+    lines += ["", "Best start-up setting for this device: " + STARTUP[recommend_startup(total)]]
     return "\n".join(lines + list(broken)) + "\n"
 
 

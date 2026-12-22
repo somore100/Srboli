@@ -450,6 +450,9 @@ class SettingsScreen(Screen):
                                     font_size=sp(12), size_hint_y=None, height=dp(42))
         self._startup_sp.bind(text=self._set_startup)
         content.add_widget(self._startup_sp)
+        self._startup_warn = wrapped("", 11, (0.95, 0.75, 0.35, 1))
+        content.add_widget(self._startup_warn)
+        self._show_startup_warning(now == "all")
 
         # ══ Helper programs ══════════════════════════════════════════════
         from core import helpers_core
@@ -789,8 +792,16 @@ class SettingsScreen(Screen):
         self._refresh_list()
         self._status.text = "Screen list reset to defaults."
 
+    def _show_startup_warning(self, show):
+        # the label sizes itself to its text: no text, no gap
+        self._startup_warn.text = (
+            "Warning: this builds every tool before the first screen shows. On a phone that "
+            "added about 5 seconds to every start. 'When I open them' is almost always better."
+            if show else "")
+
     def _set_startup(self, spinner, text):
         key = next((k for k, v in STARTUP.items() if v == text), "open")
+        self._show_startup_warning(key == "all")
         self._cfg["lazy_load"] = key != "all"
         self._cfg["preload_bg"] = key == "quiet"
         save_settings(self._cfg)
