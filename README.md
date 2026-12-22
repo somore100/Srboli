@@ -111,7 +111,16 @@ Good to know:
 
 ## Status and roadmap
 
-Latest release: **5.89**.
+Latest release: **5.90**.
+
+**New in 5.90**
+
+- File picker: a path you can click, the folder's name and item count, a shorter layout with "More" on a phone, and bigger tiles on wide windows. The parent folder shows as `..`.
+- Drag files and folders onto the window (computers only).
+- File Converter: formats sorted into categories, with search.
+- Text Editor: buttons sorted into File, Format and View; Ctrl+scroll zooms.
+- Tests page: recommends a start-up setting for your device; a warning on "All at start-up".
+- Windows: Srboli's own icon in the taskbar.
 
 **New in 5.89**
 
