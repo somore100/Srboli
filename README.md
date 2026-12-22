@@ -111,9 +111,9 @@ Good to know:
 
 ## Status and roadmap
 
-Latest release: **5.88**.
+Latest release: **5.89**.
 
-**Since 5.88 (not released yet)**
+**New in 5.89**
 
 - Video Downloader: Pause / Continue, Skip, links added while it runs, automatic skip of a silent link, a box that fills the screen.
 - Volume Splitter: more options, plus `split` and `join` commands for the terminal and AI apps.
