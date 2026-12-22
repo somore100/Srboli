@@ -48,6 +48,17 @@ class _Cover(FloatLayout):
         return True
 
 
+def _startup_setting():
+    """The Settings choice for when tools are built, in its own words."""
+    try:
+        from screens.settings_screen import STARTUP, load_settings
+        cfg = load_settings()
+        key = "all" if not cfg.get("lazy_load", True) else "quiet" if cfg.get("preload_bg") else "open"
+        return STARTUP[key] + (" - this is what makes the app slow to open" if key == "all" else "")
+    except Exception:
+        return ""
+
+
 class Walk:
     """kind: "speed" or "layout". done(report_text) is called on the app's thread."""
 
@@ -60,6 +71,7 @@ class Walk:
 
     def start(self):
         self.running = True
+        self.setting = _startup_setting()
         self.folder = tempfile.mkdtemp(prefix="srboli-test-")
         self.real_data = app_data._APP_DIR
         app_data._APP_DIR = self.folder
@@ -113,7 +125,7 @@ class Walk:
         Window.remove_widget(self.cover)
         stopped = self.seen < self.total
         if self.kind == "speed":
-            text = runner.speed_report(self.took, self.broken)
+            text = runner.speed_report(self.took, self.broken, self.setting)
         else:
             size = (int(Window.width), int(Window.height))
             text = runner.layout_text(self.found, size)

@@ -201,12 +201,12 @@ def speed():
     return speed_report(took, broken)
 
 
-def speed_report(took, broken=()):
+def speed_report(took, broken=(), setting=""):
     """took: [(milliseconds, route)]."""
     from screens.registry import LABELS
     took = sorted(took, reverse=True)
     total = sum(ms for ms, _r in took)
-    lines = ["Start-up speed on this device",
+    lines = ["Start-up speed on this device"] + ([f"Your setting: {setting}"] if setting else []) + [
              f"Tools on demand: each opens when you first tap it ({total / max(len(took), 1):.0f} ms on average).",
              f"All at start-up: the start takes about {total / 1000:.1f} s longer.",
              "", "Slowest to open:"]
