@@ -6,6 +6,8 @@ opencv-python
 ffpyplayer
 Send2Trash>=1.8.0
 pypdf>=4.0
+# The Vault screen's encryption (phones use Android's own instead)
+cryptography>=42
 # Speech to text (Speech screen). Vosk has no newer macOS build than 0.3.44.
 vosk==0.3.45; sys_platform != "darwin"
 vosk==0.3.44; sys_platform == "darwin"

@@ -48,6 +48,9 @@ def handle(manager, paths):
             files += sorted(e.path for e in os.scandir(folder) if e.is_file())
     if not files:
         return "nothing"
+    if current == "vault" and screen.vault is not None:     # an open vault takes them in
+        screen.add_paths(files)
+        return "screen"
     for route, action, _text in send_to.targets(files):
         if route == current:
             send_to._hand_over(screen, action, files)

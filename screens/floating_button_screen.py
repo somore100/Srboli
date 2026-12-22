@@ -16,7 +16,8 @@ from screens.scaffold import ToolScreen
 
 ABOUT = ("A small SRB button that stays on top of other apps. Tap it for a ring of "
          "buttons you choose below, hold it to change its size, shape and look, drag it "
-         "onto the X to close it. It cannot read or tap anything.")
+         "onto the X to close it. It cannot tap anything; it sees the screen only while you "
+         "record it.")
 ALLOW_STEPS = (
     "Android needs one switch from you; no app may turn it on itself.\n\n"
     "1. Press Open in Settings and allow Srboli to display over other apps.\n\n"
@@ -46,6 +47,17 @@ class FloatingButtonScreen(ToolScreen):
         looks.add_widget(self.size_btn)
         looks.add_widget(self.logo_btn)
         self.body.add_widget(looks)
+        record = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(6))
+        self.record_btn = Button(font_size=sp(14))
+        self.record_btn.bind(on_release=lambda *a: self._do(real.toggle_recording))
+        self.sound_btn = Button(font_size=sp(13))
+        self.sound_btn.bind(on_release=lambda *a: self._do(
+            lambda: real.set_record_sound(not real.record_sound())))
+        record.add_widget(self.record_btn)
+        record.add_widget(self.sound_btn)
+        self.body.add_widget(record)
+        self.saved = self._text("", dp(36))
+        self.body.add_widget(self.saved)
         pictures = Button(text="How to allow it (pictures)", size_hint_y=None, height=dp(46),
                           font_size=sp(13))
         pictures.bind(on_release=lambda *a: show_steps())
@@ -187,6 +199,13 @@ class FloatingButtonScreen(ToolScreen):
         self.logo_btn.text = "Shows: app logo" if logo else "Shows: SRB"
         self.size_btn.disabled = self.logo_btn.disabled = not phone
         self.draw_rows()
+        recording = phone and real.is_recording()
+        self.record_btn.text = "Stop recording" if recording else "Record the screen"
+        self.record_btn.background_color = (theme.ACCENT if recording else theme.button_colour())
+        self.sound_btn.text = "Microphone: on" if phone and real.record_sound() else "Microphone: off"
+        self.record_btn.disabled = self.sound_btn.disabled = not phone
+        last = real.last_recording()
+        self.saved.text = f"Last recording: {last}" if last and not recording else ""
         if self._error:
             self.status.text = self._error
         elif not phone:

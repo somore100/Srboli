@@ -63,7 +63,7 @@ public class FloatingButton {
 
     /** What the ring shows, one entry per line: "srboli", "calc" or "app|package|label". */
     public static String getItems(Context c) {
-        return prefs(c).getString("items", "srboli\ncalc\nmusic");
+        return prefs(c).getString("items", "srboli\ncalc\nmusic\nrecord");
     }
 
     public static void setItems(Context c, String items) {
@@ -100,10 +100,39 @@ public class FloatingButton {
         return Math.max(0, Math.min(p.getInt("size4", old), SIZES.length - 1));
     }
 
+    /** The microphone is left out of a recording unless the user switched it on. */
+    public static boolean recordSound(Context c) {
+        return prefs(c).getBoolean("sound", false);
+    }
+
+    public static void setRecordSound(Context c, boolean on) {
+        prefs(c).edit().putBoolean("sound", on).apply();
+    }
+
+    public static void toggleRecording(Context c) {
+        if (ScreenRecordService.recording()) ScreenRecordService.stop(c);
+        else ScreenRecordService.start(c, recordSound(c));
+    }
+
+    /** The button turns into a red REC while the screen is being recorded. */
+    public static void recordingChanged(Context c) {
+        final Context app = c.getApplicationContext();
+        main.post(new Runnable() {
+            public void run() {
+                if (bubble != null) applyLook(app);
+            }
+        });
+    }
+
     /** "SRB" on blue, or the app's own icon cut to the chosen shape. */
     private static void face(Context c) {
         boolean square = prefs(c).getBoolean("square", false);
         int side = size(c);
+        if (ScreenRecordService.recording()) {
+            bubble.setText("REC");
+            bubble.setBackground(shape(c, "#E5484D", square));
+            return;
+        }
         if (prefs(c).getBoolean("logo", false)) {
             try {
                 Drawable icon = c.getPackageManager().getApplicationIcon(c.getPackageName());
@@ -382,9 +411,12 @@ public class FloatingButton {
         cycle(c, "Shape: " + (p.getBoolean("square", false) ? "square" : "round"), new Runnable() {
             public void run() { p.edit().putBoolean("square", !p.getBoolean("square", false)).apply(); }
         });
+        cycle(c, "Record sound: " + (recordSound(c) ? "microphone" : "off"), new Runnable() {
+            public void run() { setRecordSound(c, !recordSound(c)); }
+        });
         button(c, "Close floating button", new Runnable() { public void run() { removeAll(); } });
         button(c, "Done", new Runnable() { public void run() { closePanel(); } });
-        placePanel(c, 7);
+        placePanel(c, 8);
     }
 
     /** A row that changes one setting, applies it and shows the new value. */
@@ -443,12 +475,14 @@ public class FloatingButton {
     private static String chipText(String[] it) {
         if (it[0].equals("calc")) return "Calc";
         if (it[0].equals("music")) return "Music";
+        if (it[0].equals("record")) return ScreenRecordService.recording() ? "Stop" : "Rec";
         if (it[0].equals("app")) return it[2].length() > 6 ? it[2].substring(0, 6) : it[2];
         return "Open";
     }
 
     private static String chipColor(String[] it) {
         if (it[0].equals("music")) return "#0FA3B8";
+        if (it[0].equals("record")) return "#E5484D";
         return it[0].equals("calc") ? "#F28C26" : it[0].equals("app") ? "#8E5BD9" : "#3F8CFF";
     }
 
@@ -457,6 +491,7 @@ public class FloatingButton {
             public void run() {
                 if (it[0].equals("calc")) { if (calcWindow == null) openCalc(c); else closeCalc(); }
                 else if (it[0].equals("app")) openLauncher(c, it[1]);
+                else if (it[0].equals("record")) toggleRecording(c);
                 else if (it[0].equals("music")) {
                     if (PlayerService.player != null) PlayerPanel.showOverlay(c);
                     else Toast.makeText(c, "Nothing is playing. Open a song with Srboli, or use "

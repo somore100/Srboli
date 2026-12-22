@@ -57,6 +57,7 @@ fails with "Failed to load Python DLL".
 - **Backup**: Full or incremental backups
 - **Folder Sync**: Mirror one folder to another
 - **Folder Colors**: Colour and icon for folders
+- **Vault**: Encrypted pictures and files, and a password on a single file
 
 ### Images and media
 
@@ -112,6 +113,12 @@ Good to know:
 ## Status and roadmap
 
 Latest release: **5.90**.
+
+**Not released yet**
+
+- **Vault**: an encrypted gallery and file store (AES-256-GCM), with a recovery key, fingerprint unlock on phones, encrypted backups, and a password for single files. Videos are stored but not played inside it.
+- **Screen recording** from the floating button or its screen (Android), saved to Movies/Srboli, microphone optional. Not yet tried on a phone.
+- Learn: lines join the lessons of a course, and courses form a path you can reorder.
 
 **New in 5.90**
 

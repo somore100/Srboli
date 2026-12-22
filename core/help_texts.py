@@ -1,5 +1,9 @@
 # core/help_texts.py - "how do I use this?", behind the "?" button of a screen. Plain words.
 HELP = {
+    "vault": "Create a password, keep the recovery key it shows, then Add files. Tap a tile to "
+             "look, export or delete. Leaving the screen locks the vault.\n\n'Lock one file' "
+             "puts a password on a single file, to send or store it.\n\nWith no password, "
+             "recovery key or fingerprint, nothing can be read: not by you, not by anyone.",
     "addons": "Paste a GitHub link (or a program's name) and press Add. Srboli shows what it will "
               "download and asks first: it is someone else's program and can reach your files.\n\n"
               "Then pick a command, fill the fields and press Run. 'Arrange' renames, moves and "

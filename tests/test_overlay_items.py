@@ -16,7 +16,7 @@ assert len(o.parse_items(o.encode_items(many))) == o.MAX_ITEMS
 assert o.parse_items("app|p|a|b")[0][2] == "a|b"                           # the label may hold a bar
 own = [D[0], ("calc", "", "Calculator", True), ("app", "p", "A|B", True)]
 assert o.parse_items(o.encode_items(own)) == own and "\n+calc\n" in "\n" + o.encode_items(own) + "\n"   # a "+" marks an own bubble
-assert o.items() == D                                                      # off the phone: the defaults
+assert o.items() == D + [("record", "", "Screen recording", False)]         # off the phone: the defaults
 
 from kivy.core.window import Window
 from kivy.clock import Clock
@@ -30,6 +30,12 @@ o.installed_apps = lambda: apps
 o.is_shown = lambda: False
 o.is_on = lambda: True
 o.look = lambda: (1, False)
+rec = {"on": False, "sound": False}
+o.is_recording = lambda: rec["on"]
+o.record_sound = lambda: rec["sound"]
+o.set_record_sound = lambda on: rec.update(sound=on)
+o.toggle_recording = lambda: rec.update(on=not rec["on"])
+o.last_recording = lambda: "Movies/Srboli/a.mp4"
 scr = FloatingButtonScreen()
 Window.add_widget(scr)
 for _ in range(4): Clock.tick()
@@ -51,6 +57,13 @@ state["items"] = [("app", f"p{i}", f"A{i}", False) for i in range(o.MAX_ITEMS)]
 scr.refresh()
 assert scr.add_app.disabled                                                # the ring is full
 print("overlay items OK")
+
+# screen recording from the same page
+assert scr.record_btn.text == "Record the screen" and "a.mp4" in scr.saved.text
+scr.record_btn.dispatch("on_release")
+assert rec["on"] and scr.record_btn.text == "Stop recording" and scr.saved.text == ""
+scr.sound_btn.dispatch("on_release")
+assert rec["sound"] and scr.sound_btn.text == "Microphone: on"
 
 # size and logo buttons
 look = {"v": (1, False)}

@@ -585,6 +585,26 @@ def floating_button(ctx):
     _eq(overlay_android.encode_items(overlay_android.parse_items(text)), text, "bubble items")
 
 
+@check("vault", home=True)
+def vault(ctx):
+    ctx.on_main(_vault)         # Java is only asked from the main thread here
+
+
+def _vault():
+    import tempfile
+    from core import vault_core as v
+    with tempfile.TemporaryDirectory() as tmp:
+        src = os.path.join(tmp, "a.txt")
+        with open(src, "w") as f:
+            f.write("secret")
+        _eq(open(v.decrypt_file(v.encrypt_file(src, "password1"), "password1")).read(), "secret",
+            "one file locked and opened")
+        made, recovery = v.Vault.create(os.path.join(tmp, "vault"), "password1")
+        fid = made.add(src)["id"]
+        again = v.Vault.unlock_recovery(made.folder, recovery)
+        _eq(again.read(fid), b"secret", "read back from the vault")
+
+
 @check("untangle")
 def untangle(ctx):
     import math

@@ -1,0 +1,55 @@
+package org.somore100.srboli;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.media.projection.MediaProjectionManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.widget.Toast;
+
+/** See-through: it only asks Android's "start recording?" question and hands the answer to
+ *  ScreenRecordService. Android asks it every time; no app can skip it. */
+public class ScreenRecordActivity extends Activity {
+    private static final int CAPTURE = 7;
+    private static final int MICROPHONE = 8;
+    private boolean sound;
+
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        sound = getIntent().getBooleanExtra("sound", false);
+        if (saved != null) return;                     // already asked
+        if (sound && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, MICROPHONE);
+        } else {
+            ask();
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] names, int[] answers) {
+        sound = answers.length > 0 && answers[0] == PackageManager.PERMISSION_GRANTED;
+        if (!sound) Toast.makeText(this, "Recording without sound", Toast.LENGTH_SHORT).show();
+        ask();
+    }
+
+    private void ask() {
+        MediaProjectionManager manager =
+                (MediaProjectionManager) getSystemService(Context.MEDIA_PROJECTION_SERVICE);
+        startActivityForResult(manager.createScreenCaptureIntent(), CAPTURE);
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        if (request == CAPTURE && result == RESULT_OK && data != null) {
+            Intent start = new Intent(this, ScreenRecordService.class)
+                    .putExtra("code", result).putExtra("data", data).putExtra("sound", sound);
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(start);
+            else startService(start);
+        }
+        finish();
+    }
+}

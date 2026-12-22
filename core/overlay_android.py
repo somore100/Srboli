@@ -72,10 +72,12 @@ def set_look(size, logo):
 
 
 # ── the buttons in the ring ──────────────────────────────────────────────────
-# Stored on the Java side, one per line: "srboli", "calc", "music" or "app|package|label".
-DEFAULT_ITEMS = ["srboli", "calc", "music"]
+# Stored on the Java side, one per line: "srboli", "calc", "music", "record" or
+# "app|package|label".
+DEFAULT_ITEMS = ["srboli", "calc", "music", "record"]
 MAX_ITEMS = 6
-BUILT_IN = {"srboli": "Open Srboli", "calc": "Calculator", "music": "Music panel"}
+BUILT_IN = {"srboli": "Open Srboli", "calc": "Calculator", "music": "Music panel",
+            "record": "Screen recording"}
 
 
 def parse_items(text):
@@ -124,3 +126,32 @@ def installed_apps():
         pkg, _, label = str(line).partition("|")
         out.append((pkg, label))
     return out
+
+
+# ── screen recording (java/.../ScreenRecordService.java) ─────────────────────
+def _recorder():
+    from jnius import autoclass
+    return autoclass("org.somore100.srboli.ScreenRecordService")
+
+
+def is_recording():
+    return bool(supported() and _recorder().recording())
+
+
+def toggle_recording():
+    if supported():
+        _button().toggleRecording(_activity())
+
+
+def record_sound():
+    return bool(supported() and _button().recordSound(_activity()))
+
+
+def set_record_sound(on):
+    if supported():
+        _button().setRecordSound(_activity(), bool(on))
+
+
+def last_recording():
+    """Where the last recording was saved, or ""."""
+    return str(_recorder().last()) if supported() else ""
