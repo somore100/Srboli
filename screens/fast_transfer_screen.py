@@ -143,6 +143,9 @@ class FastTransferScreen(ToolScreen):
         lbl.bind(size=lambda w, v: setattr(w, "text_size", v))
         return lbl
 
+    def send_out(self):
+        return {"folder": self._dest or self._source}
+
     def start(self):
         """The one big button: look at the folder, then copy (a move asks once more)."""
         if self._busy:

@@ -61,6 +61,9 @@ class PictureTextScreen(ToolScreen):
             return android_storage.shared_storage_root() or os.path.expanduser("~")
         return os.path.expanduser("~")
 
+    def send_out(self):
+        return {"text": self.text.text}
+
     def open_picture(self):
         chooser = FileChooserIconView(path=self._home(),
                                       filters=[lambda folder, name: name.lower().endswith(core.TYPES)])

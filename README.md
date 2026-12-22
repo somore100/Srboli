@@ -114,6 +114,10 @@ Good to know:
 
 Latest release: **5.91**.
 
+**Not released yet**
+
+- **Send to** passes what one tool has straight to another: files, text or a folder. Text goes between Picture to Text, Text Editor, Text Workbench, Text Compressor, Studio, Chunk Copy, Speech and Learn; folders between Explorer, Disk Space, File Rules, Backup, Sync, Fast Copy and others. Nothing runs until you press it there.
+
 **New in 5.91**
 
 - **Vault**: an encrypted gallery and file store (AES-256-GCM), with a recovery key, fingerprint unlock on phones, encrypted backups, and a password for single files. Videos are stored but not played inside it.

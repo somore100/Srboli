@@ -134,6 +134,9 @@ class DiskSpaceScreen(ToolScreen):
         self.show_tab("folders")
 
     # ── choosing and scanning ───────────────────────────────────────────
+    def send_out(self):
+        return {"folder": self.path_in.text}
+
     def choose(self):
         start = self.path_in.text if os.path.isdir(self.path_in.text) else os.path.expanduser("~")
         try:

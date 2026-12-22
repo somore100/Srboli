@@ -104,6 +104,9 @@ class TextWorkbenchScreen(ToolScreen):
         self.show_tab("lines")
 
     # ── helpers ─────────────────────────────────────────────────────────
+    def send_out(self):
+        return {"text": self.output.text or self.input.text}
+
     def set_text(self, text):
         """Text shared from another app ("Share to Srboli")."""
         self.input.text = text

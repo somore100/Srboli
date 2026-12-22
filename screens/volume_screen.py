@@ -44,6 +44,7 @@ def _home():
 
 
 class VolumeScreen(ToolScreen):
+    made = ""                       # where the last volumes went
     title = "Volume Splitter"
 
     def __init__(self, **kw):
@@ -191,6 +192,9 @@ class VolumeScreen(ToolScreen):
         return lambda done, total: Clock.schedule_once(
             lambda dt: self.say(f"{verb} {done} of {total}..."))
 
+    def send_out(self):
+        return {"folder": self.made}
+
     def split(self):
         if not self.paths:
             self.say("Add some files first.")
@@ -204,9 +208,11 @@ class VolumeScreen(ToolScreen):
         parent = self.out_dir or os.path.dirname(os.path.abspath(self.paths[0]))
         name = self.name_in.text
         self.say("Reading the files...")
-        self._run(lambda: "Done. The volumes are in " + core.write(
-            plan, parent, packing, limit, self._progress("Volume"), self._cancel.is_set,
-            name=name))
+        def work():
+            self.made = core.write(plan, parent, packing, limit, self._progress("Volume"),
+                                   self._cancel.is_set, name=name)
+            return "Done. The volumes are in " + self.made
+        self._run(work)
 
     def join(self, folder):
         self.say("Joining...")

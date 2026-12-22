@@ -51,6 +51,9 @@ class ToolScreen(Screen):
             bar.add_widget(ask)
         for a in actions:
             bar.add_widget(a)
+        if hasattr(self, "send_out"):
+            from screens import send_to
+            bar.add_widget(send_to.button(self, size_hint_x=None, width=dp(84)))
         outer.add_widget(bar)
 
         # content: centred, at most MAX_CONTENT_W wide. In a window too short for

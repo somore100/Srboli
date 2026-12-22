@@ -510,12 +510,14 @@ class LearnScreen(Screen):
     def _leave(self):
         self.manager.current = "dashboard"
 
-    def _ai_course(self):
-        """Ask the AI in Settings for a course; it is imported like a pasted one."""
+    def _ai_course(self, notes=""):
+        """Ask the AI in Settings for a course; it is imported like a pasted one.
+        notes: text sent from another tool, to build the course from."""
         from screens import ai_ui
         box = BoxLayout(orientation="vertical", padding=dp(8), spacing=dp(6))
-        topic = TextInput(hint_text="What do you want to learn?", multiline=False,
-                          size_hint_y=None, height=dp(40))
+        topic = TextInput(hint_text="What do you want to learn?", multiline=bool(notes),
+                          size_hint_y=None, height=dp(90 if notes else 40),
+                          text=f"A course from these notes:\n{notes}" if notes else "")
         level = TextInput(text="beginner", multiline=False, size_hint_y=None,
                           height=dp(40))
         box.add_widget(topic)
@@ -540,7 +542,7 @@ class LearnScreen(Screen):
         row.add_widget(go)
         row.add_widget(_btn("Cancel", lambda: p.dismiss()))
         box.add_widget(row)
-        p = Popup(title="Course from AI", content=box, size_hint=(0.92, 0.7))
+        p = Popup(title="Course from AI", content=box, size_hint=(0.92, 0.82 if notes else 0.7))
         PopupLift(p, topic, level)
 
         def start():

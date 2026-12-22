@@ -109,6 +109,9 @@ class CompressorScreen(ToolScreen):
     def text(self):
         return self.source if self.source is not None else self.input.text
 
+    def send_out(self):
+        return {"text": self.result or self.source or self.input.text}
+
     def set_text(self, text):
         if len(text) > core.MAX_CHARS:
             self.say(f"That is too long: {core.MAX_CHARS:,} characters at most.")

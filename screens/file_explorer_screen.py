@@ -109,6 +109,9 @@ class FileExplorerScreen(ToolScreen):
             self.refresh()
         self.sv.scroll_y = 1
 
+    def send_out(self):
+        return {"folder": self.folder}
+
     def up(self):
         self.go(os.path.dirname(self.folder))
 

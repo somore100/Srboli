@@ -1074,6 +1074,9 @@ def render_slide_png(doc, frame, path, scale=1.0):
 
 
 # ====================================================================== the screen
+from screens import send_to
+
+
 class StudioScreen(Screen):
     title = "Srboli Studio"
 
@@ -1160,6 +1163,7 @@ class StudioScreen(Screen):
         add("Open", self.open_dialog, 56)
         add("Save", self.save, 54)
         add("Save As", self.save_as_dialog, 70)
+        add("Send text", lambda: send_to.offer(self), 76)
         self.undo_btn = add("Undo", self.undo, 56)
         self.redo_btn = add("Redo", self.redo, 56)
         add("Duplicate", self.duplicate, 82)
@@ -1475,6 +1479,12 @@ class StudioScreen(Screen):
         ok.bind(on_release=go)
         cancel.bind(on_release=lambda *a: pop.dismiss())
         pop.open()
+
+    def send_out(self):
+        """The words on the canvas, top to bottom."""
+        texts = sorted((o for o in self.doc.objects if o["type"] == "text" and o["visible"]),
+                       key=lambda o: (o["y"], o["x"]))
+        return {"text": "\n\n".join(o["text"] for o in texts)}
 
     def open_dialog(self):
         self._guard(lambda: self._chooser_popup("Open workspace", False, self.load))

@@ -134,6 +134,9 @@ class ScriptModeScreen(Screen):
             ctrl.add_widget(b)
         root.add_widget(ctrl)
 
+        from screens import send_to
+        root.add_widget(send_to.button(self, size_hint_y=None, height=dp(36)))
+
         back = Button(text="Back to menu", size_hint_y=None, height=dp(40))
         back.bind(on_release=self._go_back)
         root.add_widget(back)
@@ -142,6 +145,9 @@ class ScriptModeScreen(Screen):
 
         # keyboard: bind Ctrl+V to auto-advance
         Window.bind(on_key_down=self._on_key)
+
+    def send_out(self):
+        return {"text": self._input.text}
 
     # ── split ──────────────────────────────────────────────────────────────
     def _defocus_input(self, widget, touch):

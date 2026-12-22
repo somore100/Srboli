@@ -142,6 +142,9 @@ class SpeechScreen(ToolScreen):
         for name, b in self.tab_btns.items():
             b.background_color = theme.ACCENT if name == key else theme.button_colour()
 
+    def send_out(self):
+        return {"text": self.input.text}
+
     def say(self, message):
         self.status.text = message
 

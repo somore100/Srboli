@@ -186,6 +186,9 @@ class SyncScreen(ToolScreen):
     def _say(self, text):
         self.status.text = text
 
+    def send_out(self):
+        return {"folder": self.a}
+
     def _pick_a(self):
         def done(f):
             self.a = f

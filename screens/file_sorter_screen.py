@@ -517,6 +517,8 @@ class FileSorterScreen(ToolScreen):
         super().__init__(**kw)
         self._rules = []
         self._source_folder = ""
+        self._loaded = False    # the saved rules and folder are read in the background
+        self._sent_folder = ""  # a folder sent here before they were
         self._plan = None       # last computed preview plan
         self._scanned, self._incomplete = [], {}
         self._excluded = set()  # files unticked under "Choose files"
@@ -878,6 +880,9 @@ class FileSorterScreen(ToolScreen):
         self._autosave_last_used()
 
     # ── source folder ────────────────────────────────────────────────────
+    def send_out(self):
+        return {"folder": self._source_folder}
+
     def _pick_source(self, *a):
         chooser = FileChooserIconView(path=self._source_folder or _home(),
                                       dirselect=True)
@@ -1135,6 +1140,16 @@ class FileSorterScreen(ToolScreen):
 
         threading.Thread(target=worker, daemon=True).start()
 
+    def use_folder(self, folder):
+        """A folder sent from another tool."""
+        if not self._loaded:                # saving now would save "no rules" over the rules
+            self._sent_folder = folder
+            return
+        self._source_folder = folder
+        self._src_lbl.text = folder
+        self._mark_stale()
+        self._autosave_last_used()
+
     def _apply_last_used(self, rules, cfg):
         self._rules = rules
         self._refresh_group_filter_values()
@@ -1157,6 +1172,10 @@ class FileSorterScreen(ToolScreen):
             pass
         finally:
             self._watch_syncing = False
+        self._loaded = True
+        if self._sent_folder:
+            folder, self._sent_folder = self._sent_folder, ""
+            self.use_folder(folder)
 
     # ── preview ──────────────────────────────────────────────────────────
     def _collect_files(self):

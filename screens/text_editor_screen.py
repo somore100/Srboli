@@ -256,6 +256,8 @@ class TextEditorScreen(Screen):
                         ("Save", self._save_internal), ("Save As", self._save_as)]:
             f1.add_widget(_btn(lbl, cb))
         f2.add_widget(_btn("Export as", self._export))
+        from screens import send_to
+        f2.add_widget(_btn("Send to", lambda *a: send_to.offer(self)))
         from kivy.uix.spinner import Spinner as _FmtSp
         self._export_fmt = _FmtSp(
             text=".txt",
@@ -644,6 +646,9 @@ class TextEditorScreen(Screen):
         self._ed.text = ""; self._file = None
         self._dirty   = False
         self._status.text = "New file"
+
+    def send_out(self):
+        return {"text": self._ed.text, "files": [self._file] if self._file else []}
 
     def open_path(self, p):
         """Open a file given by another app ("Open with Srboli")."""

@@ -193,6 +193,9 @@ class BackupScreen(ToolScreen):
     def _pick_folder(self, title, start, on_pick):
         pick_folder(title, start, on_pick)
 
+    def send_out(self):
+        return {"folder": self.source}
+
     def _pick_source(self):
         def done(f):
             self.source = f

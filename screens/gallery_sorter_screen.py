@@ -463,6 +463,8 @@ class GallerySorterScreen(Screen):
         top.add_widget(add_src); top.add_widget(self._src_lbl)
         top.add_widget(save_c);  top.add_widget(load_c)
         top.add_widget(undo_b)
+        from screens import send_to
+        top.add_widget(send_to.button(self, size_hint_x=0.17, font_size=sp(11)))
         root.add_widget(top)
 
         # ── options ───────────────────────────────────────────────────────
@@ -810,6 +812,11 @@ class GallerySorterScreen(Screen):
         self._cache_add(new)
 
     # ── sources ───────────────────────────────────────────────────────────
+    def send_out(self):
+        current = self._files[self._index:self._index + 1] if self._files else []
+        return {"files": [str(p) for p in current],
+                "folder": self._sources[0] if self._sources else ""}
+
     def _add_source(self, *a):
         chooser = FileChooserIconView(path=_home(), dirselect=True)
         btn = Button(text="Add this folder", size_hint_y=None, height=dp(44))

@@ -154,6 +154,9 @@ class StickerScreen(ToolScreen):
     def say(self, message):
         self.status.text = message
 
+    def send_out(self):
+        return {"files": [self.out]}
+
     def use(self, path):
         self.path = path
         self.file_lbl.text = path
