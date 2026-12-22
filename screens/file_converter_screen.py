@@ -431,8 +431,8 @@ class FileConverterScreen(Screen):
                                       dirselect=True)
         layout = BoxLayout(orientation="vertical", spacing=dp(4))
         layout.add_widget(chooser)
-        btn = Button(text="Add every supported file in this folder",
-                     size_hint_y=None, height=dp(46))
+        btn = Button(text="Add every supported file in this folder", font_size=sp(12),
+                     size_hint=(None, None), size=(dp(300), dp(40)), pos_hint={"center_x": 0.5})
         layout.add_widget(btn)
         popup = Popup(title="Add folder", content=layout,
                       size_hint=(0.94, 0.94))

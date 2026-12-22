@@ -187,6 +187,17 @@ if os.path.exists(_EMOJI_FONT):
 from kivy.app import App
 from kivy.uix.screenmanager import ScreenManager, Screen, NoTransition
 from kivy.uix.boxlayout import BoxLayout
+# Windows groups a script's window under python.exe and shows Python's logo in the
+# taskbar unless the program says who it is, before the window exists.
+if os.name == "nt":
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("somore100.Srboli")
+        from kivy.config import Config as _KivyConfig
+        _KivyConfig.set("kivy", "window_icon", os.path.join(app_dir, "logo.ico"))   # not saved
+    except Exception as _e:
+        print(f"taskbar icon: {_e}")
+
 from kivy.uix.button import Button
 from kivy.uix.label import Label
 from kivy.uix.scrollview import ScrollView
@@ -704,6 +715,11 @@ class SrboliApp(App):
         if _OPEN_FILES:
             Clock.schedule_once(lambda dt: show_file(_OPEN_FILES[0]), 0.3)
         if not _ON_ANDROID:
+            try:                                 # files dragged onto the window
+                from core import drop
+                self._drop = drop.install(sm)
+            except Exception as e:
+                print(f"drag and drop: {e}")
             _lt.take_request(folder)             # forget anything stale from before this start
             Clock.schedule_interval(
                 lambda dt: (lambda t: go(t) if t else None)(_lt.take_request(folder)), 1.0)

@@ -105,10 +105,82 @@ def folder_state(path):
 CHUNK = 200             # files looked at between two updates of a big folder
 
 
+NARROW_BAR = 600        # dp: under this (a phone) the less used buttons go into "More"
+QUIET = (0.19, 0.20, 0.24, 1)            # a shortcut: somewhere to go, not something to do
+# (solid colours: a see-through button shows seams where its rounded picture overlaps)
+HERE = (0.20, 0.36, 0.56, 1)             # the shortcut or path step you are in
+ACTION = (0.24, 0.27, 0.33, 1)
+MUTED, WARN = (0.72, 0.74, 0.8, 1), (1, 0.6, 0.4, 1)
+WIDE_BAR = 900          # dp: from here the shortcuts and view buttons share one row
+BIG_TILES = 1100        # dp: from here the picture view draws bigger tiles (not on a phone)
+
+
+def _text_width(text, size):
+    from kivy.core.text import Label as CoreLabel
+    label = CoreLabel(text=text, font_size=size)
+    label.refresh()
+    return label.texture.size[0]
+
+
+def crumbs_for(path, home, roots=None):
+    """[(name, folder)] from the top down to `path`, for the clickable path."""
+    path = os.path.abspath(path)
+    steps = []
+    while True:
+        if home and os.path.normcase(path) == os.path.normcase(home):
+            steps.append(("Home" if not _is_android() else "Phone", path))
+            break
+        parent = os.path.dirname(path)
+        if parent == path:                              # the top: "/" or "C:\\"
+            steps.append((path.rstrip("\\") or "/", path))
+            break
+        steps.append((os.path.basename(path), path))
+        path = parent
+    steps.reverse()
+    if roots is not None:                               # only where an app may go
+        steps = [(n, p) for n, p in steps if inside_allowed(p, roots)]
+    return steps
+
+
+class Crumbs(ScrollView):
+    """The path as steps you can click; long ones scroll, showing the end."""
+
+    def __init__(self, go, **kw):
+        super().__init__(do_scroll_y=False, bar_width=0, **kw)
+        self._go = go
+        self._row = BoxLayout(size_hint=(None, 1), spacing=dp(2))
+        self._row.bind(minimum_width=self._row.setter("width"))
+        self.add_widget(self._row)
+        self._row.bind(width=self._to_end)
+        self.bind(width=self._to_end)
+
+    def _to_end(self, *a):
+        self.scroll_x = 1 if self._row.width > self.width else 0
+
+    def show(self, steps):
+        self._row.clear_widgets()
+        for i, (name, folder) in enumerate(steps):
+            if i:
+                self._row.add_widget(Label(text="/", size_hint_x=None, width=dp(10),
+                                           font_size=sp(12), color=MUTED))
+            short = name if len(name) <= 28 else name[:18] + "..." + name[-7:]
+            b = Button(text=short, font_size=sp(13), size_hint_x=None,
+                       width=max(dp(34), _text_width(short, sp(13)) + dp(22)),
+                       background_color=HERE if i == len(steps) - 1 else QUIET)
+            b.bind(on_release=lambda w, f=folder: self._go(f))
+            self._row.add_widget(b)
+        self._to_end()
+
+
+def tile_scale(width):
+    """How much bigger than usual the tiles are in a list this wide."""
+    return 1.3 if width >= dp(BIG_TILES) and not _is_android() else 1.0
+
+
 class PathBar(BoxLayout):
     def __init__(self, chooser, **kw):
-        super().__init__(orientation="vertical", size_hint_y=None,
-                         height=dp(40) + dp(34) + dp(34) + dp(18), **kw)
+        super().__init__(orientation="vertical", size_hint_y=None, spacing=dp(4),
+                         height=dp(40) + dp(34) + dp(34) + dp(18) + dp(12), **kw)
         self._chooser = chooser
 
         row = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(4))
@@ -119,10 +191,17 @@ class PathBar(BoxLayout):
             background_color=(0.12, 0.12, 0.12, 1),
             cursor_color=(0.4, 0.75, 1, 1), padding=(dp(8), dp(10)))
         self._input.bind(on_text_validate=lambda *a: self._go())
-        go = Button(text="Go", size_hint_x=None, width=dp(56), font_size=sp(13))
-        go.bind(on_release=lambda *a: self._go())
+        self._input.bind(focus=self._focused)
+        go = self._go_btn = Button(text="Edit", size_hint_x=None, width=dp(56), font_size=sp(13),
+                                   background_color=ACTION)
+        go.bind(on_release=lambda *a: self._go_pressed(), on_touch_down=self._keep_focus)
+        self._editing = False
+        self._crumbs = Crumbs(self._open)
+        self._slot = BoxLayout()
+        self._slot.add_widget(self._crumbs)
+        self._error = False
         self._paste_btn = Button(text="Paste", font_size=sp(12),
-                                 background_color=(0.2, 0.35, 0.5, 1))
+                                 background_color=ACTION)
         self._paste_btn.bind(on_release=lambda *a: self._paste())
         self._hist, self._hpos, self._navigating = [], -1, False
         self._tree = _TREE_MODE[0]       # False: history, True: folder levels
@@ -137,12 +216,13 @@ class PathBar(BoxLayout):
                            font_size=sp(14))
         self._mode_btn = Button(text="", size_hint_x=None, width=dp(52),
                                 font_size=sp(12),
-                                background_color=(0.2, 0.35, 0.5, 1))
+                                background_color=ACTION)
         self._back.bind(on_release=lambda *a: self._nav(-1))
         self._fwd.bind(on_release=lambda *a: self._nav(1))
         self._mode_btn.bind(on_release=lambda *a: self._toggle_mode())
-        for w in (self._back, self._fwd, self._mode_btn, self._input, go):
+        for w in (self._back, self._fwd, self._mode_btn, self._slot, go):
             row.add_widget(w)
+        self._row = row
         self.add_widget(row)
 
         self._chips = BoxLayout(size_hint_y=None, height=dp(34),
@@ -151,26 +231,128 @@ class PathBar(BoxLayout):
 
         # how the folder is shown and in what order, and the search (Ctrl+F)
         ctl = BoxLayout(size_hint_y=None, height=dp(34), spacing=dp(4))
-        self._view_btn = Button(text="", font_size=sp(12), background_color=(0.2, 0.35, 0.5, 1))
-        self._sort_btn = Button(text="", font_size=sp(12), background_color=(0.2, 0.35, 0.5, 1))
-        find = Button(text="Search (Ctrl+F)", font_size=sp(12), background_color=(0.2, 0.35, 0.5, 1))
+        self._view_btn = Button(text="", font_size=sp(12), background_color=ACTION)
+        self._sort_btn = Button(text="", font_size=sp(12), background_color=ACTION)
+        self._find_btn = Button(text="Search (Ctrl+F)", font_size=sp(12), background_color=ACTION)
+        self._more_btn = Button(text="More", font_size=sp(12), size_hint_x=None, width=dp(62),
+                                background_color=ACTION)
         self._view_btn.bind(on_release=lambda *a: self._flip_view())
         self._sort_btn.bind(on_release=lambda *a: self._next_sort())
-        find.bind(on_release=lambda *a: chooser.toggle_search())
-        for w in (self._view_btn, self._sort_btn, find):
-            ctl.add_widget(w)
-        self.add_widget(ctl)
+        self._find_btn.bind(on_release=lambda *a: chooser.toggle_search())
+        self._more_btn.bind(on_release=lambda *a: self._more())
+        self._ctl, self._spacer, self._shape = ctl, Widget(), None
+        self._shortcuts = []
         self._refresh_ctl()
 
-        self._status = Label(text="", font_size=sp(11), size_hint_y=None,
-                             height=dp(18), halign="left", valign="middle",
-                             color=(1, 0.6, 0.4, 1))
+        # the folder you are in and how much is in it, or why it can't be shown
+        self._status = Label(text="", font_size=sp(12), size_hint_y=None,
+                             height=dp(20), halign="left", valign="middle", color=MUTED,
+                             shorten=True, shorten_from="right", padding=(dp(4), 0))
         self._status.bind(size=lambda i, s: setattr(i, "text_size", s))
         self.add_widget(self._status)
 
         self._build_chips()
-        chooser.bind(path=self._sync)
+        self._arrange("mid")
+        chooser.bind(path=self._sync, files=lambda *a: self._heading())
+        self.bind(width=lambda w, v: self._arrange(
+            "wide" if v >= dp(WIDE_BAR) else "narrow" if v < dp(NARROW_BAR) else "mid"))
         self._sync()
+
+    def _arrange(self, shape):
+        """One row of buttons on a wide window, two in between, and on a phone one short
+        row with the rest under "More"."""
+        if shape == self._shape:
+            return
+        self._shape = shape
+        for box in (self._chips, self._ctl):
+            box.clear_widgets()
+        acts = (self._view_btn, self._sort_btn, self._find_btn)
+        for w in self._shortcuts:
+            w.size_hint_x, w.width = (None, dp(100)) if shape == "wide" else (1, w.width)
+        for w in self._shortcuts[:3] if shape == "narrow" else self._shortcuts:
+            self._chips.add_widget(w)
+        for w, width in zip(acts, (150, 210, 140)):
+            w.size_hint_x, w.width = (None, dp(width)) if shape == "wide" else (1, w.width)
+        if shape == "narrow":
+            self._chips.add_widget(self._more_btn)
+        else:
+            self._paste_btn.size_hint_x = None if shape == "wide" else 1
+            self._paste_btn.width = dp(80)
+            self._chips.add_widget(self._paste_btn)
+        if shape == "wide":
+            for w in (self._spacer,) + acts:
+                self._chips.add_widget(w)
+        elif shape == "mid":
+            for w in acts:
+                self._ctl.add_widget(w)
+        if shape == "mid" and self._ctl.parent is None:
+            self.add_widget(self._ctl, index=1)          # above the heading
+        elif shape != "mid" and self._ctl.parent is not None:
+            self.remove_widget(self._ctl)
+        if shape == "narrow" and self._mode_btn.parent is not None:
+            self._row.remove_widget(self._mode_btn)
+        elif shape != "narrow" and self._mode_btn.parent is None:
+            self._row.add_widget(self._mode_btn, index=2)   # after "<" ">"
+        self.height = dp(40) + dp(34) + dp(20) + dp(8) + (dp(38) if shape == "mid" else 0)
+
+    def _more(self):
+        box = BoxLayout(orientation="vertical", spacing=dp(6), padding=dp(8))
+        pop = Popup(title="More", content=box, size_hint=(None, None), size=(dp(280), dp(330)))
+        for text, fn in ((self._view_btn.text, self._flip_view), (self._sort_btn.text, self._next_sort),
+                         ("Search", self._chooser.toggle_search), ("Paste a path", self._paste),
+                         ("Arrows: " + ("folder levels" if self._tree else "history"),
+                          self._toggle_mode)):
+            b = Button(text=text, font_size=sp(14))
+            b.bind(on_release=lambda w, f=fn: (pop.dismiss(), f()))
+            box.add_widget(b)
+        pop.open()
+        return pop
+
+    # typing a path -----------------------------------------------------
+    def _edit(self, on):
+        if on == self._editing:
+            return
+        self._editing = on
+        self._slot.clear_widgets()
+        self._slot.add_widget(self._input if on else self._crumbs)
+        self._go_btn.text = "Go" if on else "Edit"
+        if on:
+            self._input.text = self._chooser.path
+            Clock.schedule_once(lambda dt: (setattr(self._input, "focus", True),
+                                            self._input.select_all()), 0.1)
+        else:
+            self._input.focus = False
+
+    def _go_pressed(self):
+        if not self._editing:
+            self._edit(True)
+            return
+        self._go()
+        self._edit(False)
+
+    def _keep_focus(self, button, touch):
+        if button.collide_point(*touch.pos):            # "Go" must not count as clicking away
+            from kivy.uix.behaviors import FocusBehavior
+            FocusBehavior.ignored_touch.append(touch)
+
+    def _focused(self, box, focus):
+        if not focus and self._editing:                 # clicked elsewhere, or Enter
+            Clock.schedule_once(lambda dt: None if self._input.focus else self._edit(False), 0.1)
+
+    # the heading -------------------------------------------------------
+    def _say(self, text):
+        self._error = True
+        self._status.color = WARN
+        self._status.text = text
+
+    def _heading(self):
+        if self._error:
+            return
+        path = os.path.abspath(self._chooser.path)
+        name = os.path.basename(path.rstrip("/\\")) or path
+        count = len(self._chooser.files)
+        self._status.color = MUTED
+        self._status.text = name + (f"  -  {count} item" + ("" if count == 1 else "s") if count else "")
 
     # chips -------------------------------------------------------------
     def _build_chips(self):
@@ -189,10 +371,10 @@ class PathBar(BoxLayout):
                 targets.append((name, p))
         for label, p in targets[:5]:
             b = Button(text=label, font_size=sp(12), shorten=True,
-                       background_color=(0.25, 0.25, 0.25, 1))
+                       background_color=QUIET)
+            b.folder = os.path.abspath(p)
             b.bind(on_release=lambda inst, pp=p: self._open(pp))
-            self._chips.add_widget(b)
-        self._chips.add_widget(self._paste_btn)
+            self._shortcuts.append(b)
 
     # behaviour ---------------------------------------------------------
     def _refresh_ctl(self):
@@ -212,6 +394,7 @@ class PathBar(BoxLayout):
         self._refresh_ctl()
 
     def _open(self, path):
+        self._edit(False)
         self._input.text = path
         self._go()
 
@@ -225,7 +408,7 @@ class PathBar(BoxLayout):
             self._input.text = txt.strip().splitlines()[0]
             self._go()
         else:
-            self._status.text = "Clipboard is empty"
+            self._say("Clipboard is empty")
 
     def _go(self):
         p = _clean(self._input.text)
@@ -239,11 +422,11 @@ class PathBar(BoxLayout):
             return
         state = folder_state(p)
         if state == "missing":
-            self._status.text = "Not found: " + p
+            self._say("Not found: " + p)
             return
         if state == "denied":
-            self._status.text = ("No permission to read this folder"
-                                 " (Android: allow 'all files access')")
+            self._say("No permission to read this folder"
+                      " (Android: allow 'all files access')")
             return
         self._chooser.path = p
 
@@ -329,7 +512,7 @@ class PathBar(BoxLayout):
             finally:
                 self._reverting = False
             self._input.text = self._last_ok
-            self._status.text = bad
+            self._say(bad)
             self._update_nav()
             return
         self._last_ok = p
@@ -360,10 +543,15 @@ class PathBar(BoxLayout):
                              "(Settings > Apps > Srboli > Permissions).")
             except Exception:
                 pass
-        self._status.text = {
-            "ok": "", "empty": empty,
-            "denied": "Can't read this folder (no permission?)",
-            "missing": "Folder not found"}.get(state, "")
+        self._crumbs.show(crumbs_for(p, shared_storage_root(), self._roots))
+        for b in self._shortcuts:
+            b.background_color = HERE if b.folder == os.path.abspath(p) else QUIET
+        self._error = False
+        if state == "ok":
+            self._heading()
+        else:
+            self._say({"empty": empty, "denied": "Can't read this folder (no permission?)",
+                       "missing": "Folder not found"}.get(state, ""))
 
 
 class PreviewBar(BoxLayout):
@@ -457,6 +645,7 @@ class IconEntry(Widget):
     path = StringProperty("")
     selected = BooleanProperty(False)
     locked = BooleanProperty(False)
+    hovered = BooleanProperty(False)          # the mouse is over it (computers only)
 
     def __init__(self, ctx=None, **kw):
         super().__init__(size_hint=(None, None), size=(dp(104), dp(118)), **kw)
@@ -473,7 +662,7 @@ class IconEntry(Widget):
         self._size = Label(text="", font_size=sp(10), color=(0.75, 0.75, 0.75, 1))
         for w in (self._img, self._name, self._size):
             self.add_widget(w)
-        self.bind(pos=self._place, size=self._place, selected=self._mark)
+        self.bind(pos=self._place, size=self._place, selected=self._mark, hovered=self._mark)
         self._place()
         if ctx:
             self.fill(ctx)
@@ -482,10 +671,11 @@ class IconEntry(Widget):
         from core import file_icons
         self._ctrl = ctx["controller"]
         self.path = ctx["path"]
+        self.hovered = False
         name, isdir = ctx["name"], ctx["isdir"]
         up = name.rstrip("/\\") == ".."
         self.kind = file_icons.category(name, isdir)
-        self._name.text = "Up" if up else name
+        self._name.text = ".." if up else name       # not "Up": a folder can be called that
         try:
             self._size.text = "" if isdir else str(ctx["get_nice_size"]())
         except Exception:
@@ -514,14 +704,17 @@ class IconEntry(Widget):
             pass
 
     def _place(self, *a):
+        k = max(1.0, self.width / dp(104))         # a bigger tile: everything in it grows
         self._rect.pos, self._rect.size = self.pos, self.size
-        self._img.pos = (self.x + (self.width - self._img.width) / 2, self.y + dp(40))
-        self._name.pos, self._name.size = (self.x + dp(2), self.y + dp(21)), (self.width - dp(4), dp(16))
+        self._img.size = (dp(72) * k, dp(72) * k)
+        self._img.pos = (self.x + (self.width - self._img.width) / 2, self.y + dp(40) * k)
+        self._name.font_size, self._size.font_size = sp(11) * k, sp(10) * k
+        self._name.pos, self._name.size = (self.x + dp(2), self.y + dp(21) * k), (self.width - dp(4), dp(16) * k)
         self._name.text_size = self._name.size
-        self._size.pos, self._size.size = (self.x, self.y + dp(5)), (self.width, dp(14))
+        self._size.pos, self._size.size = (self.x, self.y + dp(5) * k), (self.width, dp(14) * k)
 
     def _mark(self, *a):
-        self._color.a = 0.45 if self.selected else 0
+        self._color.a = 0.45 if self.selected else 0.18 if self.hovered else 0
 
     def on_touch_down(self, touch):
         ctrl = self._ctrl()
@@ -592,8 +785,15 @@ class VirtualLayout(FileChooserLayout):
             lay = RecycleGridLayout(cols=3, default_size=(dp(104), dp(118)),
                                     default_size_hint=(None, None), size_hint_y=None,
                                     padding=dp(8), spacing=dp(6))
-            self.rv.bind(width=lambda w, v: setattr(
-                lay, "cols", max(1, int((v - dp(16)) // (dp(104) + dp(6))))))
+            def fit(w, v):
+                k = tile_scale(v)
+                wide = dp(104) * k
+                if v < dp(NARROW_BAR):         # a phone: three across, a little narrower
+                    wide = max(dp(92), min(dp(104), (v - dp(16)) / 3 - dp(7)))   # 1 to spare for rounding
+                if abs(lay.default_width - wide) > 0.5:     # only a real change: a
+                    lay.default_size = (wide, dp(118) * k)  # relayout moves the scroll
+                lay.cols = max(1, int((v - dp(16)) // (wide + dp(6))))
+            self.rv.bind(width=fit)
         else:
             lay = RecycleBoxLayout(orientation="vertical", default_size=(None, dp(34)),
                                    default_size_hint=(1, None), size_hint_y=None,
@@ -602,6 +802,9 @@ class VirtualLayout(FileChooserLayout):
         self.rv.add_widget(lay)
         self.rv.viewclass = VTile if tiles else VRow       # after the layout is in
         self.add_widget(self.rv)
+        if not _is_android():
+            from kivy.core.window import Window
+            Window.bind(mouse_pos=self._hover)
         self._msg = Label(text="", font_size=sp(13), color=(0.8, 0.8, 0.8, 1), size_hint=(None, None),
                           halign="center")
         self._msg.bind(texture_size=lambda w, s: setattr(w, "size", (s[0] + dp(16), s[1] + dp(8))))
@@ -613,6 +816,14 @@ class VirtualLayout(FileChooserLayout):
         self.add_widget(self._msg)
         self.bind(pos=self._center_msg, size=self._center_msg)
         self._msg.bind(size=self._center_msg)
+
+    def _hover(self, window, pos):
+        lay = self.rv.layout_manager
+        if lay is None or self.get_root_window() is None:
+            return
+        inside = self.rv.collide_point(*self.rv.to_widget(*pos))
+        for tile in lay.children:
+            tile.hovered = inside and tile.collide_point(*tile.to_widget(*pos))
 
     def _center_msg(self, *a):
         self._msg.center = (self.center_x, self.y + self.height * 0.55)
@@ -707,6 +918,16 @@ class SearchBar(BoxLayout):
         close.bind(on_release=lambda *a: self.hide())
         for w in (self._input, self._scope, close):
             self.add_widget(w)
+        # A search belongs to the folder it was typed in: left on, the next folder
+        # looks as if its files were gone.
+        chooser.bind(path=self._moved)
+
+    def _moved(self, *a):
+        if self._input.text and not self._everywhere:
+            if self._ev:
+                self._ev.cancel()
+            self._input.text = ""
+            self._apply("")
 
     @property
     def shown(self):
