@@ -57,7 +57,15 @@ class MathStepsScreen(ToolScreen):
         root.add_widget(prac)
         self._prac = prac
 
-        keys = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(4))
+        # one row where they fit, two on a phone: a key narrower than its own corners
+        # is drawn with bumps
+        keys = GridLayout(cols=len(KEYS), size_hint_y=None, height=dp(40), spacing=dp(4))
+
+        def fit(w, width):
+            narrow = width < dp(44) * len(KEYS)
+            w.cols = len(KEYS) // 2 if narrow else len(KEYS)
+            w.height = dp(84 if narrow else 40)
+        keys.bind(width=fit)
         for k in KEYS:
             b = Button(text=k, font_size=sp(15 if len(k) == 1 else 12))
             b.bind(on_release=lambda inst, k=k: self._type(

@@ -28,6 +28,7 @@ from core.punctuate import punctuate
 from core.jsonio import read_json, write_json_atomic
 from core import voice_prefs
 from core.voice_prefs import KOKORO, SYSTEM as SYSTEM_VOICE
+from core.advanced import Advanced
 from screens.scaffold import ToolScreen
 
 
@@ -38,14 +39,6 @@ def _row(*buttons):
         b.bind(on_release=lambda i, f=fn: f())
         row.add_widget(b)
     return row
-
-
-def _heading(text):
-    """A small title that separates one group of controls from the next."""
-    label = Label(text=f"[b]{text}[/b]", markup=True, font_size=sp(12), color=theme.ACCENT,
-                  size_hint_y=None, height=dp(24), halign="left", valign="bottom")
-    label.bind(size=lambda w, v: setattr(w, "text_size", v))
-    return label
 
 
 class SpeechScreen(ToolScreen):
@@ -65,7 +58,14 @@ class SpeechScreen(ToolScreen):
         self._sample = None         # a voice sample being played
         self.discarded = set()      # runs whose late words are not wanted
         self.job = None             # downloading or transcribing: an Event to cancel
-        self.body.spacing = theme.PAD["m"]       # this screen holds a lot: let it breathe
+        tabs = BoxLayout(size_hint_y=None, height=dp(42), spacing=theme.PAD["s"])
+        self.tab_btns = {}
+        for key, text in (("read", "Text to speech"), ("dictate", "Speech to text")):
+            b = Button(text=text, font_size=sp(14))
+            b.bind(on_release=lambda w, key=key: self.show_mode(key))
+            tabs.add_widget(b)
+            self.tab_btns[key] = b
+        self.body.add_widget(tabs)
         self.input = TextInput(hint_text="Type or paste text to hear it, or press "
                                          "Dictate and speak",
                                font_size=sp(14))
@@ -73,7 +73,13 @@ class SpeechScreen(ToolScreen):
         self.body.add_widget(_row(("Open file", self.open_file), ("Paste", self.paste),
                                   ("Copy", self.copy), ("Clear", self.clear)))
 
-        self.body.add_widget(_heading("Read aloud"))
+        def column():
+            box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=theme.PAD["s"])
+            box.bind(minimum_height=box.setter("height"))
+            return box
+
+        self.read_box, self.dictate_box = column(), column()
+        self.advanced = Advanced()
 
         speed = BoxLayout(size_hint_y=None, height=dp(40), spacing=theme.PAD["s"])
         self.speed_label = Label(size_hint_x=None, width=dp(90), font_size=sp(13))
@@ -82,7 +88,7 @@ class SpeechScreen(ToolScreen):
         self.speed.bind(value=self._show_speed)
         speed.add_widget(self.speed_label)
         speed.add_widget(self.speed)
-        self.body.add_widget(speed)
+        self.advanced.add(speed)
         self._show_speed()
 
         self.voice = None
@@ -91,34 +97,50 @@ class SpeechScreen(ToolScreen):
                                  size_hint_y=None, height=dp(40), font_size=sp(13))
             self._use_voice(self._saved_voice())
             self.voice.bind(text=lambda w, v: self._voice_picked(v))
-            self.body.add_widget(self.voice)
+            self.read_box.add_widget(self.voice)
 
         if self.android:
             self.phone_voice = Spinner(text="Phone voice: loading...", values=[],
                                        size_hint_y=None, height=dp(40), font_size=sp(13))
-            self.body.add_widget(self.phone_voice)
+            self.read_box.add_widget(self.phone_voice)
             threading.Thread(target=self._load_phone_voices, daemon=True).start()
 
-        self.body.add_widget(_row(("Read aloud", self.play), ("Stop", self.stop)))
+        play = _row(("Read aloud", self.play), ("Stop", self.stop))
+        play.height = dp(56)
+        play.children[1].font_size = sp(17)
+        play.children[1].background_color = theme.ACCENT
+        self.read_box.add_widget(play)
+        self.read_box.add_widget(_row(("Save as a sound file", self.save_audio)))
+        self.advanced.add(_row(("Save the text", self.save)))
+        self.read_box.add_widget(self.advanced)
 
-        self.body.add_widget(_heading("Speech to text"))
         rec = _row(("Dictate", self.dictate),
                    ("Transcribe a recording", self.open_audio))
+        rec.height = dp(56)
         self.dictate_btn = rec.children[1]
-        self.body.add_widget(rec)
+        self.dictate_btn.background_color = theme.ACCENT
+        self.dictate_box.add_widget(rec)
         self.punct_on = bool((read_json(self._prefs_path(), {}) or {}).get("punctuate", True))
         punct = _row(("", self.toggle_punctuation))
         self.punct_btn = punct.children[0]
         self._show_punct()
-        self.body.add_widget(punct)
-        self.body.add_widget(_heading("Save"))
-        self.body.add_widget(_row(("Save the text", self.save),
-                                  ("Save as a sound file", self.save_audio)))
+        self.dictate_box.add_widget(punct)
+        self.dictate_box.add_widget(_row(("Save the text", self.save)))
+        self.modes = column()
+        self.body.add_widget(self.modes)
         self.status = Label(text="", size_hint_y=None, height=dp(48),
                             font_size=sp(12), color=theme.MUTED,
                             halign="center", valign="middle")
         self.status.bind(size=lambda w, v: setattr(w, "text_size", v))
         self.body.add_widget(self.status)
+        self.show_mode("read")
+
+    def show_mode(self, key):
+        """Text to speech, or speech to text; the text box is shared by both."""
+        self.modes.clear_widgets()
+        self.modes.add_widget(self.read_box if key == "read" else self.dictate_box)
+        for name, b in self.tab_btns.items():
+            b.background_color = theme.ACCENT if name == key else theme.button_colour()
 
     def say(self, message):
         self.status.text = message

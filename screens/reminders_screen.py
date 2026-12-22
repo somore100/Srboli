@@ -350,6 +350,7 @@ class RemindersScreen(Screen):
                  "fire while the app is open or running in the background.",
             font_size=sp(12), color=(0.6, 0.6, 0.6, 1), halign="center",
             valign="middle")
+        self._empty_lbl.bind(size=lambda w, v: setattr(w, "text_size", (v[0] - dp(16), v[1])))
         root.add_widget(self._empty_lbl)
 
         sv = ScrollView()

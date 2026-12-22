@@ -8,7 +8,6 @@
 
 import threading
 
-from kivy.uix.screenmanager import Screen
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.gridlayout import GridLayout
 from kivy.uix.scrollview import ScrollView
@@ -25,6 +24,9 @@ from core.daemon_ipc import send_command as daemon_send
 
 STATUS_POLL_S = 2.0
 
+
+from core.advanced import Advanced
+from screens.scaffold import ToolScreen
 
 def _bg_input(**kw):
     kw.setdefault("multiline", False)
@@ -119,25 +121,23 @@ class BoxCard(BoxLayout):
         return d
 
 
-class CoverScreen(Screen):
+class CoverScreen(ToolScreen):
+    title = "Privacy Cover"
+
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self._poll = None
         self._cfg = cc.load_config()
         self.cards = []
 
-        root = BoxLayout(orientation="vertical", padding=10, spacing=8)
-        root.add_widget(Label(text="[b]Cover — privacy boxes & blackout[/b]",
-                              markup=True, size_hint_y=None, height=dp(34),
-                              font_size=sp(18)))
+        self.advanced = None
+        root = self.body
 
         if not cc.is_desktop():
             root.add_widget(Label(
                 text="Desktop only.\nThe cover boxes are desktop windows "
                      "(Windows / Linux X11); there's nothing to run on "
                      "Android.", halign="center"))
-            self._add_back(root)
-            self.add_widget(root)
             return
 
         self.status = Label(text="…", size_hint_y=None, height=dp(48),
@@ -147,34 +147,27 @@ class CoverScreen(Screen):
         root.add_widget(self.status)
 
         sv = ScrollView()
-        self.body = GridLayout(cols=1, spacing=8, size_hint_y=None)
-        self.body.bind(minimum_height=self.body.setter("height"))
-        sv.add_widget(self.body)
+        self.form = GridLayout(cols=1, spacing=8, size_hint_y=None)
+        self.form.bind(minimum_height=self.form.setter("height"))
+        sv.add_widget(self.form)
         root.add_widget(sv)
-        self._add_back(root)
-        self.add_widget(root)
         self._build_body()
-
-    def _add_back(self, root):
-        back = Button(text="Back", size_hint_y=None, height=dp(44))
-        back.bind(on_release=lambda *a: setattr(self.manager, "current",
-                                                "dashboard"))
-        root.add_widget(back)
 
     # ── layout ────────────────────────────────────────────────────────
     def _section(self, text):
-        self.body.add_widget(Label(
+        self._into.add_widget(Label(
             text=f"[b]{text}[/b]", markup=True, size_hint_y=None,
             height=dp(28), font_size=sp(14), halign="left",
             color=(0.55, 0.8, 1, 1)))
-        self.body.children[0].bind(
+        self._into.children[0].bind(
             size=lambda i, s: setattr(i, "text_size", (s[0], None)))
 
     def _note(self, text, h=40):
         lb = Label(text=text, size_hint_y=None, height=dp(h), font_size=sp(12),
                    halign="left", valign="top", color=(0.7, 0.7, 0.7, 1))
-        lb.bind(size=lambda i, s: setattr(i, "text_size", (s[0], None)))
-        self.body.add_widget(lb)
+        lb.bind(width=lambda i, w: setattr(i, "text_size", (w, None)),      # as tall as it needs
+                texture_size=lambda i, t: setattr(i, "height", t[1] + dp(6)))
+        self._into.add_widget(lb)
 
     def _btn_row(self, items):
         row = BoxLayout(size_hint_y=None, height=dp(40), spacing=6)
@@ -182,7 +175,7 @@ class CoverScreen(Screen):
             b = Button(text=text, font_size=sp(13))
             b.bind(on_release=lambda inst, f=fn: f())
             row.add_widget(b)
-        self.body.add_widget(row)
+        self._into.add_widget(row)
 
     def _check_row(self, text, active, attr):
         row = BoxLayout(size_hint_y=None, height=dp(34), spacing=6)
@@ -193,11 +186,14 @@ class CoverScreen(Screen):
                              color=(0.9, 0.9, 0.9, 1)))
         row.children[0].bind(
             size=lambda i, s: setattr(i, "text_size", (s[0], None)))
-        self.body.add_widget(row)
+        self._into.add_widget(row)
 
     def _build_body(self):
-        self.body.clear_widgets()
+        self.form.clear_widgets()
         cfg = self._cfg
+        was_open = bool(self.advanced and self.advanced.is_open)
+        self.advanced = Advanced("Options and hotkeys")
+        self._into = self.form
 
         self._section("Control")
         self._btn_row([("Start", self._start), ("Stop", self._stop),
@@ -209,6 +205,7 @@ class CoverScreen(Screen):
                    "solid box to resize, right-click a box to hide it. "
                    "Blackout: double-click to dismiss.", 44)
 
+        self._into = self.advanced.box
         self._section("Options")
         self._check_row("Run with the background service (starts at login "
                         "if the service does)", cfg["service_enabled"],
@@ -225,7 +222,7 @@ class CoverScreen(Screen):
                                      input_filter="float")
         row.add_widget(self._bo_color)
         row.add_widget(self._bo_opacity)
-        self.body.add_widget(row)
+        self._into.add_widget(row)
 
         self._section("Hotkeys")
         self._hk = {}
@@ -237,7 +234,7 @@ class CoverScreen(Screen):
                            hint_text="e.g. ctrl+alt+h")
             self._hk[act] = ti
             row.add_widget(ti)
-            self.body.add_widget(row)
+            self._into.add_widget(row)
         if cc.global_hotkeys_supported():
             if not cc.pynput_available():
                 self._note("Global hotkeys are optional:  pip install -r requirements-hotkeys.txt", 24)
@@ -254,12 +251,13 @@ class CoverScreen(Screen):
                 "Settings > Keyboard > Custom Shortcuts) to these commands:\n"
                 + cmds, 110)
 
+        self._into = self.form
         self._section("Boxes")
         self.cards = []
         for b in cfg["boxes"]:
             card = BoxCard(b, self._remove_box)
             self.cards.append(card)
-            self.body.add_widget(card)
+            self._into.add_widget(card)
         if not cfg["boxes"]:
             self._note("No boxes yet — add one here, or use 'Draw a box' "
                        "while Cover is running.", 26)
@@ -268,7 +266,9 @@ class CoverScreen(Screen):
         self.msg = Label(text="", size_hint_y=None, height=dp(40),
                          font_size=sp(12), halign="left", valign="top")
         self.msg.bind(size=lambda i, s: setattr(i, "text_size", (s[0], None)))
-        self.body.add_widget(self.msg)
+        self._into.add_widget(self.msg)
+        self.advanced.show(was_open)
+        self.form.add_widget(self.advanced)
 
         if not cc.tk_available():
             self._msg("tkinter is missing - Cover cannot run. Fedora: sudo "

@@ -311,6 +311,7 @@ KV = """
     background_color: T.SURFACE
     foreground_color: T.TEXT
     hint_text_color: T.MUTED
+    disabled_foreground_color: list(T.MUTED)[:3] + [0.85]      # a greyed box's hint too
     cursor_color: T.ACCENT
     padding: [T.PAD['m'], T.PAD['s']]
 

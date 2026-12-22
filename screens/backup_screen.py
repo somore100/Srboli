@@ -21,6 +21,7 @@ import app_data
 from core import backup_core as bc
 from core import theme
 from core.jsonio import read_json, write_json_atomic
+from core.advanced import Advanced
 from screens.scaffold import ToolScreen
 
 
@@ -75,10 +76,11 @@ class BackupScreen(ToolScreen):
                 self.kind = cfg["kind"]
 
         self.src_btn, self.src_lbl = self._folder_row(
-            root, "Folder to back up", self._pick_source)
+            root, "1. What to back up", self._pick_source)
         self.dst_btn, self.dst_lbl = self._folder_row(
-            root, "Put the backups in", self._pick_dest)
+            root, "2. Where to", self._pick_dest)
 
+        adv = self.advanced = Advanced()
         kinds = BoxLayout(size_hint_y=None, height=dp(42), spacing=theme.PAD["s"])
         self._kind_btns = {}
         for k in bc.KINDS:
@@ -92,10 +94,10 @@ class BackupScreen(ToolScreen):
             b.background_color = theme.ACCENT if b.state == "down" else theme.SURFACE2
             self._kind_btns[k] = b
             kinds.add_widget(b)
-        root.add_widget(kinds)
+        adv.add(kinds)
 
         self.help_lbl = self._text("", height=dp(48), color=theme.MUTED)
-        root.add_widget(self.help_lbl)
+        adv.add(self.help_lbl)
 
         vrow = BoxLayout(size_hint_y=None, height=dp(30), spacing=theme.PAD["s"])
         self.verify_cb = CheckBox(active=bool(cfg.get("verify", False)) if isinstance(cfg, dict) else False,
@@ -103,20 +105,23 @@ class BackupScreen(ToolScreen):
         vrow.add_widget(self.verify_cb)
         vrow.add_widget(self._text("Check every copied file afterwards (slower, "
                                    "catches a bad copy)", height=dp(30)))
-        root.add_widget(vrow)
+        adv.add(vrow)
 
-        acts = BoxLayout(size_hint_y=None, height=dp(44), spacing=theme.PAD["s"])
-        self.preview_btn = Button(text="Preview", font_size=sp(14))
+        acts = BoxLayout(size_hint_y=None, height=dp(56), spacing=theme.PAD["s"])
+        self.preview_btn = Button(text="Preview what would be copied", font_size=sp(14),
+                                  size_hint_y=None, height=dp(42))
         self.preview_btn.bind(on_release=lambda *a: self.preview())
-        self.run_btn = Button(text="Back up now", font_size=sp(14),
+        self.run_btn = Button(text="Back up now", font_size=sp(17),
                               background_color=theme.ACCENT)
         self.run_btn.bind(on_release=lambda *a: self.run())
         self.stop_btn = Button(text="Stop", size_hint_x=None, width=dp(80),
                                disabled=True, font_size=sp(14))
         self.stop_btn.bind(on_release=lambda *a: self._request_stop())
-        for w in (self.preview_btn, self.run_btn, self.stop_btn):
+        for w in (self.run_btn, self.stop_btn):
             acts.add_widget(w)
         root.add_widget(acts)
+        adv.add(self.preview_btn)
+        root.add_widget(adv)
 
         self.bar = ProgressBar(max=1, value=0, size_hint_y=None, height=dp(8))
         root.add_widget(self.bar)

@@ -1,5 +1,11 @@
 # core/help_texts.py - "how do I use this?", behind the "?" button of a screen. Plain words.
 HELP = {
+    "fast_transfer": "Choose what to copy and where to, then press Copy.\n\nIt keeps several "
+                     "files moving at once, which helps with many small files and not with a few "
+                     "huge ones or a spinning hard drive.\n\nAdvanced: move instead, overwrite, "
+                     "how many at once, and Auto-tune, which measures the best number on your "
+                     "own files. Files still being written are left alone, and a moved file is "
+                     "checked before the original is removed.",
     "vault": "Create a password, keep the recovery key it shows, then Add files. Tap a tile to "
              "look, export or delete. Leaving the screen locks the vault.\n\n'Lock one file' "
              "puts a password on a single file, to send or store it.\n\nWith no password, "

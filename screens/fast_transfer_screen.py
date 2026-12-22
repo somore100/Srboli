@@ -19,7 +19,6 @@ import os, threading, time
 
 from core.android_storage import shared_storage_root
 
-from kivy.uix.screenmanager import Screen
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.button import Button
@@ -32,6 +31,10 @@ from kivy.uix.popup import Popup
 from kivy.clock import Clock
 from kivy.metrics import dp, sp
 
+from core import theme
+from core.advanced import Advanced
+from screens.scaffold import ToolScreen
+
 from core.file_sorter_core import _fmt_size
 from core.transfer_core import (
     collect_files_with_relpaths, detect_rotational, recommend_concurrency,
@@ -41,30 +44,9 @@ from core.transfer_core import (
 MODES = ["Copy", "Move"]
 
 
-EXPLAIN_TEXT = (
-    "[b]How this is different from a normal copy/move[/b]\n"
-    "Copying files one at a time means file 2 waits for file 1 to fully "
-    "finish, even though your system can usually handle several transfers "
-    "at once. This screen scans the folder first, then keeps a chosen number "
-    "of transfers running at the same time.\n\n"
-    "[b]Best for:[/b] folders with lots of smaller files - extracted "
-    "projects, photo dumps, source trees.\n"
-    "[b]Won't help much (sometimes hurts):[/b] a handful of very large "
-    "files, or a spinning hard drive, which has to seek between simultaneous "
-    "writes. More than about 16 never helps: the disk only serves so many "
-    "requests at once.\n\n"
-    "[b]Auto-tune[/b] copies a small sample of YOUR files into a temporary "
-    "folder on the destination with 1, 2, 4, 8 and 16 workers and picks the "
-    "fewest that are about as fast as the best. That is a measurement, not a "
-    "guess. Files that are still being written, empty, or open in another "
-    "program are left alone (moves are checked before the original is "
-    "deleted).\n\n"
-    "[i]There's no OS setting for a true 'max simultaneous transfers' number; "
-    "the concurrency below is a recommendation you can change.[/i]"
-)
+class FastTransferScreen(ToolScreen):
+    title = "Fast Copy"
 
-
-class FastTransferScreen(Screen):
     def __init__(self, **kw):
         super().__init__(**kw)
         self._source = ""
@@ -75,102 +57,77 @@ class FastTransferScreen(Screen):
         self._transferred_bytes = 0
         self._done_count = 0
         self._error_lines = []
+        self._go = False            # start copying once the folder has been looked at
+        self._asked_move = False
 
-        root = BoxLayout(orientation="vertical", padding=dp(8), spacing=dp(6))
-        root.add_widget(Label(text="[b]Fast Copy[/b] (parallel/batched)",
-                              markup=True, font_size=sp(18), size_hint_y=None,
-                              height=dp(30)))
+        root = self.body
+        root.add_widget(self._line("Copies a folder, several files at once. Best for lots of "
+                                   "small files.", 40))
 
-        explain = Label(text=EXPLAIN_TEXT, markup=True, font_size=sp(11),
-                        halign="left", valign="top", size_hint_y=None,
-                        color=(0.75, 0.85, 0.95, 1))
-        explain.bind(width=lambda *a: setattr(
-            explain, "text_size", (explain.width, None)))
-        explain.bind(texture_size=lambda *a: setattr(
-            explain, "height", explain.texture_size[1] + dp(8)))
-        root.add_widget(explain)
+        def folder(number, text, which):
+            b = Button(text=f"{number}. {text}", size_hint_y=None, height=dp(48))
+            b.bind(on_release=lambda *a: self._pick_folder(which))
+            root.add_widget(b)
+            lbl = self._line("(none chosen)", 22, color=(0.7, 0.9, 0.7, 1))
+            lbl.shorten, lbl.shorten_from = True, "left"
+            root.add_widget(lbl)
+            return lbl
 
-        # source / destination
-        src_row = BoxLayout(size_hint_y=None, height=dp(36), spacing=dp(4))
-        self._src_lbl = Label(text="(no source folder chosen)", font_size=sp(11),
-                              halign="left", color=(0.7, 0.9, 0.7, 1))
-        self._src_lbl.bind(size=self._src_lbl.setter("text_size"))
-        pick_src = Button(text="Pick Source", size_hint_x=None, width=dp(120))
-        pick_src.bind(on_release=lambda *a: self._pick_folder("source"))
-        src_row.add_widget(pick_src)
-        src_row.add_widget(self._src_lbl)
-        root.add_widget(src_row)
+        self._src_lbl = folder(1, "Choose what to copy", "source")
+        self._dst_lbl = folder(2, "Choose where to", "dest")
 
-        dst_row = BoxLayout(size_hint_y=None, height=dp(36), spacing=dp(4))
-        self._dst_lbl = Label(text="(no destination folder chosen)", font_size=sp(11),
-                              halign="left", color=(0.7, 0.9, 0.7, 1))
-        self._dst_lbl.bind(size=self._dst_lbl.setter("text_size"))
-        pick_dst = Button(text="Pick Destination", size_hint_x=None, width=dp(120))
-        pick_dst.bind(on_release=lambda *a: self._pick_folder("dest"))
-        dst_row.add_widget(pick_dst)
-        dst_row.add_widget(self._dst_lbl)
-        root.add_widget(dst_row)
-
-        # options
-        opt_row = BoxLayout(size_hint_y=None, height=dp(36), spacing=dp(8))
-        opt_row.add_widget(Label(text="Mode:", size_hint_x=None, width=dp(50),
-                                 font_size=sp(12)))
-        self._mode_spinner = Spinner(text="Copy", values=MODES,
-                                     size_hint_x=None, width=dp(90))
-        self._mode_spinner.bind(text=lambda *a: self._mark_stale())
-        opt_row.add_widget(self._mode_spinner)
-
-        self._recursive_cb = CheckBox(active=True, size_hint=(None, None),
-                                      size=(dp(24), dp(24)))
-        self._recursive_cb.bind(active=lambda *a: self._mark_stale())
-        opt_row.add_widget(self._recursive_cb)
-        opt_row.add_widget(Label(text="Include subfolders", font_size=sp(12),
-                                 size_hint_x=None, width=dp(120)))
-
-        self._overwrite_cb = CheckBox(active=False, size_hint=(None, None),
-                                      size=(dp(24), dp(24)))
-        opt_row.add_widget(self._overwrite_cb)
-        opt_row.add_widget(Label(text="Overwrite", font_size=sp(12)))
-        root.add_widget(opt_row)
-
-        # concurrency
-        conc_row = BoxLayout(size_hint_y=None, height=dp(36), spacing=dp(8))
-        conc_row.add_widget(Label(text="Concurrency:", size_hint_x=None,
-                                  width=dp(90), font_size=sp(12)))
-        self._concurrency_input = TextInput(text="4", multiline=False,
-                                            input_filter="int", font_size=sp(12),
-                                            size_hint_x=None, width=dp(60))
-        conc_row.add_widget(self._concurrency_input)
-        self._recommend_lbl = Label(text="Run Analyze to get a recommendation.",
-                                    font_size=sp(11), halign="left",
-                                    color=(0.8, 0.8, 0.5, 1))
-        self._recommend_lbl.bind(size=self._recommend_lbl.setter("text_size"))
-        conc_row.add_widget(self._recommend_lbl)
-        root.add_widget(conc_row)
-
-        # actions
-        act_row = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(6))
-        self._analyze_btn = Button(text="Analyze")
-        self._analyze_btn.bind(on_release=self._run_analyze)
-        self._tune_btn = Button(text="Auto-tune", disabled=True)
-        self._tune_btn.bind(on_release=self._run_tune)
-        self._start_btn = Button(text="Start Transfer", disabled=True)
-        self._start_btn.bind(on_release=self._run_transfer)
-        self._stop_btn = Button(text="Stop", disabled=True, size_hint_x=None,
-                                width=dp(70))
+        act_row = BoxLayout(size_hint_y=None, height=dp(56), spacing=dp(6))
+        self._start_btn = Button(text="Copy", font_size=sp(17), background_color=theme.ACCENT)
+        self._start_btn.bind(on_release=lambda *a: self.start())
+        self._stop_btn = Button(text="Stop", disabled=True, size_hint_x=None, width=dp(80))
         self._stop_btn.bind(on_release=self._request_stop)
-        act_row.add_widget(self._analyze_btn)
-        act_row.add_widget(self._tune_btn)
         act_row.add_widget(self._start_btn)
         act_row.add_widget(self._stop_btn)
         root.add_widget(act_row)
 
-        self._status = Label(text="", size_hint_y=None, height=dp(20),
-                             font_size=sp(11), color=(0.6, 0.8, 1, 1))
+        self._status = self._line("", 40, color=(0.6, 0.8, 1, 1))
         root.add_widget(self._status)
 
-        log_sv = ScrollView(size_hint_y=0.32)
-        self._log_lbl = Label(text="", font_size=sp(10), halign="left",
+        adv = self.advanced = Advanced()
+        opt_row = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(8))
+        self._mode_spinner = Spinner(text="Copy", values=MODES, size_hint_x=None, width=dp(100))
+        self._mode_spinner.bind(text=lambda *a: self._mark_stale())
+        opt_row.add_widget(Label(text="Do:", font_size=sp(12), size_hint_x=None, width=dp(30)))
+        opt_row.add_widget(self._mode_spinner)
+        self._overwrite_cb = CheckBox(active=False, size_hint=(None, None), size=(dp(24), dp(40)))
+        opt_row.add_widget(self._overwrite_cb)
+        opt_row.add_widget(self._line("Overwrite files already there", 40))
+        adv.add(opt_row)
+
+        sub_row = BoxLayout(size_hint_y=None, height=dp(36), spacing=dp(8))
+        self._recursive_cb = CheckBox(active=True, size_hint=(None, None), size=(dp(24), dp(36)))
+        self._recursive_cb.bind(active=lambda *a: self._mark_stale())
+        sub_row.add_widget(self._recursive_cb)
+        sub_row.add_widget(self._line("Include subfolders", 36))
+        adv.add(sub_row)
+
+        conc_row = BoxLayout(size_hint_y=None, height=dp(36), spacing=dp(8))
+        conc_row.add_widget(self._line("Files at once", 36))
+        self._concurrency_input = TextInput(text="4", multiline=False, input_filter="int",
+                                            font_size=sp(13), size_hint_x=None, width=dp(60))
+        conc_row.add_widget(self._concurrency_input)
+        adv.add(conc_row)
+        self._recommend_lbl = self._line("Analyze suggests how many at once; Auto-tune measures it.",
+                                         40, color=(0.8, 0.8, 0.5, 1))
+        adv.add(self._recommend_lbl)
+
+        tune_row = BoxLayout(size_hint_y=None, height=dp(42), spacing=dp(6))
+        self._analyze_btn = Button(text="Analyze")
+        self._analyze_btn.bind(on_release=self._run_analyze)
+        self._tune_btn = Button(text="Auto-tune", disabled=True)
+        self._tune_btn.bind(on_release=self._run_tune)
+        tune_row.add_widget(self._analyze_btn)
+        tune_row.add_widget(self._tune_btn)
+        adv.add(tune_row)
+        root.add_widget(adv)
+
+        log_sv = ScrollView()
+        self._log_lbl = Label(text="", font_size=sp(11), halign="left",
                               valign="top", size_hint_y=None, markup=False)
         self._log_lbl.bind(texture_size=lambda *a: setattr(
             self._log_lbl, "height", self._log_lbl.texture_size[1]))
@@ -179,11 +136,23 @@ class FastTransferScreen(Screen):
         log_sv.add_widget(self._log_lbl)
         root.add_widget(log_sv)
 
-        back = Button(text="< Back", size_hint_y=None, height=dp(40))
-        back.bind(on_release=self._go_back)
-        root.add_widget(back)
+    @staticmethod
+    def _line(text, height, **kw):
+        lbl = Label(text=text, font_size=sp(12), halign="left", valign="middle",
+                    size_hint_y=None, height=dp(height), **kw)
+        lbl.bind(size=lambda w, v: setattr(w, "text_size", v))
+        return lbl
 
-        self.add_widget(root)
+    def start(self):
+        """The one big button: look at the folder, then copy (a move asks once more)."""
+        if self._busy:
+            return
+        moving = self._mode_spinner.text == "Move"
+        if self._pairs is None:
+            self._go = True
+            self._run_analyze()
+        elif self._pairs and (not moving or self._asked_move):
+            self._run_transfer()
 
     # ── folder picking ──────────────────────────────────────────────────
     def _pick_folder(self, which):
@@ -221,7 +190,8 @@ class FastTransferScreen(Screen):
 
     def _mark_stale(self):
         self._pairs = None
-        self._start_btn.disabled = True
+        self._asked_move = False
+        self._start_btn.text = self._mode_spinner.text
         self._tune_btn.disabled = True
 
     # ── analyze ──────────────────────────────────────────────────────────
@@ -229,9 +199,11 @@ class FastTransferScreen(Screen):
         if self._busy:
             return
         if not self._source or not self._dest:
-            self._status.text = "Pick a source and destination folder first."
+            self._go = False
+            self._status.text = "Choose what to copy and where to, first."
             return
         if os.path.abspath(self._source) == os.path.abspath(self._dest):
+            self._go = False
             self._status.text = "Source and destination can't be the same folder."
             return
 
@@ -274,12 +246,17 @@ class FastTransferScreen(Screen):
             f"Recommended: {concurrency} - {reason}")
         self._status.text = (
             f"{len(pairs)} files, {_fmt_size(total_size)} total, "
-            f"avg {_fmt_size(avg_size)}/file. Destination: {disk_note}. "
-            "Press Auto-tune to measure the best number of workers.")
-        self._log_lbl.text = (
-            "Analyze complete. Auto-tune (optional), then Start Transfer."
-            if pairs else
-            "No files found in the source folder.")
+            f"avg {_fmt_size(avg_size)}/file. Destination: {disk_note}.")
+        self._log_lbl.text = "" if pairs else "No files found in the source folder."
+        go, self._go = self._go, False
+        if not go or not pairs:
+            return
+        if self._mode_spinner.text == "Move":
+            self._asked_move = True
+            self._status.text = (f"{len(pairs)} files will be moved and removed from where "
+                                 "they are. Press Move again to start.")
+        else:
+            self._run_transfer()
 
     # ── auto-tune ────────────────────────────────────────────────────────
     def _run_tune(self, *a):
@@ -397,12 +374,7 @@ class FastTransferScreen(Screen):
         n_errors = len(self._error_lines)
         self._status.text = (
             f"Done. {self._done_count} transferred"
-            f"{f', {n_errors} error/skipped' if n_errors else ''}. "
-            f"Re-run Analyze before transferring again.")
+            f"{f', {n_errors} error/skipped' if n_errors else ''}.")
+        self._asked_move = False
         self._log_lbl.text = ("\n".join(self._error_lines) if self._error_lines
                               else "All files transferred with no errors.")
-
-    # ── nav ──────────────────────────────────────────────────────────────
-    def _go_back(self, *a):
-        if self.manager:
-            self.manager.current = "dashboard"

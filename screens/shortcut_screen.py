@@ -12,15 +12,17 @@ from kivy.uix.filechooser import FileChooserIconView
 from kivy.uix.gridlayout import GridLayout
 from kivy.uix.label import Label
 from kivy.uix.popup import Popup
-from kivy.uix.screenmanager import Screen
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.textinput import TextInput
 from kivy.uix.togglebutton import ToggleButton
 
 from core import desktop_entry as D
 from core import launch_target as LT
+from core import theme
+from core.advanced import Advanced
 from core.tickbox import TickBox
 from screens.dialogs import confirm_popup, message_popup
+from screens.scaffold import ToolScreen
 
 
 def _home():
@@ -34,20 +36,20 @@ def _srboli_command():
     return ui_launch_cmd(), (logo if os.path.isfile(logo) else "")
 
 
-class ShortcutScreen(Screen):
+class ShortcutScreen(ToolScreen):
+    title = "Shortcut Maker"
+
     def __init__(self, **kw):
-        super().__init__(**kw)
+        mine = Button(text="My shortcuts", font_size=sp(13), size_hint_x=None, width=dp(116))
+        super().__init__(actions=[mine] if D.is_supported() else [], **kw)
+        mine.bind(on_release=self._show_mine)
         self._editing = None          # file name of the launcher being edited
-        root = BoxLayout(orientation="vertical", padding=dp(8), spacing=dp(6))
-        root.add_widget(Label(text="[b]Linux shortcut creator[/b]", markup=True,
-                              size_hint_y=None, height=dp(32), font_size=sp(18)))
+        root = self.body
 
         if not D.is_supported():
             root.add_widget(Label(
                 text="Shortcuts (.desktop launchers) are a Linux desktop feature,\n"
                      "so this tool only works on Linux."))
-            root.add_widget(self._back_button())
-            self.add_widget(root)
             return
 
         sv = ScrollView()
@@ -55,7 +57,9 @@ class ShortcutScreen(Screen):
                          size_hint_y=None, padding=(0, 0, dp(6), 0))
         form.bind(minimum_height=form.setter("height"))
 
-        def field(label, hint="", extra=None):
+        adv = self.advanced = Advanced()
+
+        def field(label, hint="", extra=None, into=None):
             row = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(4))
             row.add_widget(Label(text=label, size_hint_x=None, width=dp(86),
                                  font_size=sp(13), halign="right"))
@@ -66,7 +70,7 @@ class ShortcutScreen(Screen):
                            width=dp(76))
                 b.bind(on_release=cb)
                 row.add_widget(b)
-            form.add_widget(row)
+            (into or form.add_widget)(row)
             return ti
 
         self._name = field("Name", "What it is called in the menu")
@@ -87,58 +91,49 @@ class ShortcutScreen(Screen):
                               size_hint_y=None, height=dp(34), font_size=sp(11),
                               halign="left", valign="top", color=(0.62, 0.65, 0.71, 1),
                               text_size=(dp(330), None)))
-        self._comment = field("Comment", "Optional tooltip")
-        self._icon = field("Icon", "Image path or an icon name (optional)",
-                           [("Browse", self._browse_icon)])
-        self._path = field("Run in", "Working folder (optional)")
+        create = Button(text="Create shortcut", font_size=sp(17), size_hint_y=None,
+                        height=dp(56), background_color=theme.ACCENT)
+        create.bind(on_release=self._create)
+        form.add_widget(create)
 
-        form.add_widget(Label(text="Categories (where it shows in the menu)",
-                              size_hint_y=None, height=dp(24), font_size=sp(12),
-                              halign="left"))
-        grid = GridLayout(cols=4, spacing=dp(3), size_hint_y=None,
-                          height=dp(36) * ((len(D.CATEGORIES) + 3) // 4))
+        self._status = Label(text="", font_size=sp(12), size_hint_y=None,
+                             height=dp(60), halign="left", valign="top")
+        self._status.bind(size=lambda w, v: setattr(w, "text_size", (v[0], None)))
+        form.add_widget(self._status)
+
+        self._comment = field("Comment", "Optional tooltip", into=adv.add)
+        self._icon = field("Icon", "Image path or an icon name (optional)",
+                           [("Browse", self._browse_icon)], into=adv.add)
+        self._path = field("Run in", "Working folder (optional)", into=adv.add)
+
+        adv.add(Label(text="Categories (where it shows in the menu)", size_hint_y=None,
+                      height=dp(24), font_size=sp(12)))
+        grid = GridLayout(cols=3, spacing=dp(3), size_hint_y=None,
+                          height=dp(36) * ((len(D.CATEGORIES) + 2) // 3))
         self._cats = {}
         for cat in D.CATEGORIES:
             tb = ToggleButton(text=cat, font_size=sp(11),
                               state="down" if cat == "Utility" else "normal")
             self._cats[cat] = tb
             grid.add_widget(tb)
-        form.add_widget(grid)
+        adv.add(grid)
 
-        opts = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(6))
-        self._terminal = TickBox("Run in a terminal", width=dp(150))
-        self._on_desktop = TickBox("Also put on the Desktop", width=dp(190))
-        opts.add_widget(self._terminal)
-        opts.add_widget(self._on_desktop)
-        form.add_widget(opts)
+        self._terminal = TickBox("Run in a terminal", width=dp(200))
+        self._on_desktop = TickBox("Also put on the Desktop", width=dp(230))
+        for tick in (self._terminal, self._on_desktop):
+            row = BoxLayout(size_hint_y=None, height=dp(40))
+            row.add_widget(tick)
+            adv.add(row)
 
         acts = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(6))
-        for text, cb in (("Preview", self._preview), ("Create shortcut", self._create),
-                         ("New", self._clear)):
+        for text, cb in (("Preview", self._preview), ("Start over", self._clear)):
             b = Button(text=text, font_size=sp(13))
             b.bind(on_release=cb)
             acts.add_widget(b)
-        form.add_widget(acts)
-
-        self._status = Label(text="", font_size=sp(12), size_hint_y=None,
-                             height=dp(60), halign="left", valign="top")
-        self._status.bind(size=lambda w, v: setattr(w, "text_size", (v[0], None)))
-        form.add_widget(self._status)
+        adv.add(acts)
+        form.add_widget(adv)
         sv.add_widget(form)
         root.add_widget(sv)
-
-        bottom = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(6))
-        mine = Button(text="My shortcuts", font_size=sp(13))
-        mine.bind(on_release=self._show_mine)
-        bottom.add_widget(mine)
-        bottom.add_widget(self._back_button())
-        root.add_widget(bottom)
-        self.add_widget(root)
-
-    def _back_button(self):
-        b = Button(text="< Back", size_hint_y=None, height=dp(44))
-        b.bind(on_release=lambda *a: setattr(self.manager, "current", "dashboard"))
-        return b
 
     # ── form <-> entry ────────────────────────────────────────────────────
     def _argv(self):
@@ -162,6 +157,7 @@ class ShortcutScreen(Screen):
         self._terminal.active = entry["terminal"]
         for cat, tb in self._cats.items():
             tb.state = "down" if cat in entry["categories"] else "normal"
+        self.advanced.show(True)          # all of what is being edited, in view
         self._status.text = f"Editing {filename}. Create shortcut saves over it."
 
     def _clear(self, *a):

@@ -58,15 +58,22 @@ assert saved[-1]["name"] == "Games" and not saved[-1].get("auto_name")
 ed5 = fs.RuleEditorPopup(on_save=saved.append, existing=r)
 assert ed5.name_input.text == ""
 
-# screen order: rules + Add Rule above Rulesets / Export
+# screen order: folder, rules, preview; saving and sharing rule sets is under Advanced
 scr = fs.FileSorterScreen()
-texts = []
-def walk(w):
-    t = getattr(w, "text", None)
-    if isinstance(t, str): texts.append(t)
-    for ch in reversed(w.children): walk(ch)   # top to bottom
-walk(scr)
+def shown():
+    texts = []
+    def walk(w):
+        t = getattr(w, "text", None)
+        if isinstance(t, str): texts.append(t)
+        for ch in reversed(w.children): walk(ch)   # top to bottom
+    walk(scr)
+    return texts
+texts = shown()
 order = lambda s: next(i for i, t in enumerate(texts) if s in t)
-assert order("Rules (evaluated") < order("+ Add Rule") < order("Pick Source") \
-    < order("Preview") < order("Save / Load") < order("Export file") < order("< Back")
+assert order("< Back") < order("Folder to sort") < order("2. Rules") < order("+ Add Rule") \
+    < order("Preview") < order("Advanced")
+assert "Export file" not in texts
+scr.advanced.show(True)
+texts = shown()
+assert order("Advanced") < order("Include subfolders") < order("Save / Load") < order("Export file")
 print("file sorter editor passed")

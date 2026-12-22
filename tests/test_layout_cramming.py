@@ -28,7 +28,6 @@ KNOWN_FINDINGS = {
     ("math_steps", "tiny-text"): 1,
     ("music", "tiny-text"): 3,
     ("drawing", "text-wider"): 2,
-    ("fast_transfer", "off-window"): 3,
     ("music", "text-wider"): 1,
     ("precision_canvas", "off-window"): 1,
     ("script_mode", "text-wider"): 1,

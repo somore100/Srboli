@@ -20,6 +20,7 @@ from kivy.uix.textinput import TextInput
 
 from core import sticker_core as core
 from core import theme
+from core.advanced import Advanced
 from screens.scaffold import ToolScreen
 
 KINDS = {"GIF": "gif", "Sticker (WebP 512x512)": "sticker"}
@@ -48,16 +49,20 @@ class StickerScreen(ToolScreen):
                            shorten_from="left", color=theme.MUTED)
         self.body.add_widget(self.file_lbl)
 
+        adv = self.advanced = Advanced()
         cut = BoxLayout(size_hint_y=None, height=dp(36), spacing=theme.PAD["s"])
+        rate = BoxLayout(size_hint_y=None, height=dp(36), spacing=theme.PAD["s"])
         self.inputs = {}
         for key, text, value in (("start", "Start (s)", "0"), ("length", "Length (s)", "3"),
-                                 ("fps", "Per second", "10")):
-            cut.add_widget(_label(text))
+                                 ("fps", "Pictures per second", "10")):
+            into = rate if key == "fps" else cut
+            into.add_widget(_label(text))
             box = TextInput(text=value, multiline=False, font_size=sp(13), size_hint_x=None,
                             width=dp(46))
             self.inputs[key] = box
-            cut.add_widget(box)
+            into.add_widget(box)
         self.body.add_widget(cut)
+        adv.add(rate)
 
         choices = BoxLayout(size_hint_y=None, height=dp(40), spacing=theme.PAD["s"])
         self.kind_sp = Spinner(text="GIF", values=list(KINDS), font_size=sp(13))
@@ -87,16 +92,19 @@ class StickerScreen(ToolScreen):
         self._retry = Clock.create_trigger(lambda dt: self._auto_preview(), 0.6)
         self.strength.bind(value=lambda *a: self._retry())
 
-        go = BoxLayout(size_hint_y=None, height=dp(46), spacing=theme.PAD["s"])
-        look = Button(text="Preview first frame", font_size=sp(13))
+        go = BoxLayout(size_hint_y=None, height=dp(56), spacing=theme.PAD["s"])
+        look = Button(text="Preview first frame", font_size=sp(13), size_hint_y=None,
+                      height=dp(42))
         look.bind(on_release=lambda *a: self.run(preview=True))
-        make = Button(text="Make it", font_size=sp(15), background_color=(0.25, 0.6, 0.35, 1))
+        make = Button(text="Make it", font_size=sp(17), background_color=(0.25, 0.6, 0.35, 1))
         make.bind(on_release=lambda *a: self.run())
-        go.add_widget(look)
         go.add_widget(make)
         self.body.add_widget(go)
+        adv.add(look)
+        self.body.add_widget(adv)
 
-        self.preview = Image(fit_mode="contain")
+        self.preview = Image(fit_mode="contain", opacity=0)     # no white box before a picture
+        self.preview.bind(texture=lambda w, t: setattr(w, "opacity", 1 if t else 0))
         self.preview.bind(pos=self._checker, size=self._checker)
         self.body.add_widget(self.preview)
         self.status = Label(size_hint_y=None, height=dp(56), font_size=sp(12), color=theme.MUTED,
@@ -105,6 +113,7 @@ class StickerScreen(ToolScreen):
         self.body.add_widget(self.status)
         self.say("A black background also takes dark parts of the subject with it."
                  if not core.on_android() else "Keep videos short: a phone takes a while per frame.")
+        self._show_tune()          # the hidden slider row starts hidden, not drawn over things
 
     def _checker(self, w, *a):
         """Squares behind the picture, so see-through parts can be told apart."""

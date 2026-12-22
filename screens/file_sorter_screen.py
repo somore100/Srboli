@@ -24,7 +24,6 @@
 import os, json, time, threading
 from core.jsonio import read_json, write_json_atomic
 
-from kivy.uix.screenmanager import Screen
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.gridlayout import GridLayout
 from kivy.uix.scrollview import ScrollView
@@ -57,6 +56,13 @@ from core.file_sorter_core import (
     keep_root, sidecars,
 )
 from core import file_safety
+
+
+from core import theme
+
+
+from core.advanced import Advanced
+from screens.scaffold import ToolScreen
 
 
 class ConditionRow(BoxLayout):
@@ -504,7 +510,9 @@ class RuleEditorPopup(Popup):
 
 
 # ── main screen ──────────────────────────────────────────────────────────
-class FileSorterScreen(Screen):
+class FileSorterScreen(ToolScreen):
+    title = "File Rules"
+
     def __init__(self, **kw):
         super().__init__(**kw)
         self._rules = []
@@ -516,9 +524,7 @@ class FileSorterScreen(Screen):
         self._busy = False
         self._stop_requested = False
 
-        outer = BoxLayout(orientation="vertical", padding=8, spacing=6)
-        outer.add_widget(Label(text="[b]File Rules[/b]  (sort + rename)", markup=True, font_size=sp(18),
-                               size_hint_y=None, height=dp(30)))
+        outer = self.body
         tabs = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(4))
         self._tab_btns = {}
         for key, text in (("sort", "Sort (rules)"), ("rename", "Rename")):
@@ -534,9 +540,21 @@ class FileSorterScreen(Screen):
 
         root = BoxLayout(orientation="vertical", spacing=6)
         self._sort_root = root
+        adv = self.advanced = Advanced()
 
-        # rules list
-        root.add_widget(Label(text="Rules (evaluated top to bottom):",
+        # 1. the folder
+        src_row = BoxLayout(size_hint_y=None, height=dp(44), spacing=4)
+        self._src_lbl = Label(text="(no source folder chosen)", font_size=sp(11),
+                              halign="left", valign="middle", color=(0.7, 0.9, 0.7, 1))
+        self._src_lbl.bind(size=self._src_lbl.setter("text_size"))
+        pick_src_btn = Button(text="1. Folder to sort", size_hint_x=None, width=dp(140))
+        pick_src_btn.bind(on_release=self._pick_source)
+        src_row.add_widget(pick_src_btn)
+        src_row.add_widget(self._src_lbl)
+        root.add_widget(src_row)
+
+        # 2. the rules, checked from the top down
+        root.add_widget(Label(text="2. Rules (the first that fits wins):",
                               size_hint_y=None, height=dp(20), font_size=sp(12)))
 
         filter_row = BoxLayout(size_hint_y=None, height=dp(32), spacing=6)
@@ -546,7 +564,7 @@ class FileSorterScreen(Screen):
                                         font_size=sp(11))
         self._group_filter_sp.bind(text=lambda *a: self._refresh_rules_list())
         filter_row.add_widget(self._group_filter_sp)
-        root.add_widget(filter_row)
+        adv.add(filter_row)
 
         rules_sv = ScrollView(do_scroll_x=False, bar_width=dp(8),
                               scroll_type=["bars", "content"], scroll_wheel_distance=dp(60))
@@ -573,18 +591,6 @@ class FileSorterScreen(Screen):
         self._ai_btn.bind(on_release=lambda *a: self._ai_rule())
         root.add_widget(self._ai_btn)
 
-        # source folder
-        src_row = BoxLayout(size_hint_y=None, height=dp(38), spacing=4)
-        self._src_lbl = Label(text="(no source folder chosen)", font_size=sp(11),
-                              halign="left", color=(0.7, 0.9, 0.7, 1))
-        self._src_lbl.bind(size=self._src_lbl.setter("text_size"))
-        pick_src_btn = Button(text="Pick Source Folder", size_hint_x=None,
-                              width=dp(160))
-        pick_src_btn.bind(on_release=self._pick_source)
-        src_row.add_widget(pick_src_btn)
-        src_row.add_widget(self._src_lbl)
-        root.add_widget(src_row)
-
         self._recursive_cb = CheckBox(active=True, size_hint=(None, None),
                                       size=(dp(24), dp(24)))
         self._recursive_cb.bind(active=lambda *a: self._mark_stale())
@@ -598,7 +604,7 @@ class FileSorterScreen(Screen):
                                     input_filter="float", font_size=sp(13),
                                     size_hint_x=None, width=dp(56))
         opt_row.add_widget(self._settle_in)
-        root.add_widget(opt_row)
+        adv.add(opt_row)
 
         # Background watching (desktop): the Background service applies the
         # saved rules to this folder every ~20 s, even with the app closed.
@@ -611,11 +617,12 @@ class FileSorterScreen(Screen):
             watch_row.add_widget(self._watch_cb)
             watch_row.add_widget(self._left_label(
                 "Auto-apply in background: runs the folder and rules shown now"))
-            root.add_widget(watch_row)
+            adv.add(watch_row)
 
+        # 3. look, then apply
         # actions: Preview opens the plan; applying happens from there
         act_row = BoxLayout(size_hint_y=None, height=dp(48), spacing=6)
-        self._preview_btn = Button(text="Preview")
+        self._preview_btn = Button(text="3. Preview", background_color=theme.ACCENT)
         self._preview_btn.bind(on_release=self._run_preview)
         self._pick_btn = Button(text="Show plan", disabled=True)
         self._pick_btn.bind(on_release=lambda *a: self._choose_files())
@@ -642,13 +649,8 @@ class FileSorterScreen(Screen):
             b = Button(text=text, font_size=sp(13))
             b.bind(on_release=call)
             io_row.add_widget(b)
-        root.add_widget(io_row)
-
-        back = Button(text="< Back", size_hint_y=None, height=dp(40))
-        back.bind(on_release=self._go_back)
-        outer.add_widget(back)
-
-        self.add_widget(outer)
+        adv.add(io_row)
+        root.add_widget(adv)
         self._load_last_used()
         self.show_tab("sort")
 
