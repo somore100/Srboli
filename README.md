@@ -112,9 +112,9 @@ Good to know:
 
 ## Status and roadmap
 
-Latest release: **5.90**.
+Latest release: **5.91**.
 
-**Not released yet**
+**New in 5.91**
 
 - **Vault**: an encrypted gallery and file store (AES-256-GCM), with a recovery key, fingerprint unlock on phones, encrypted backups, and a password for single files. Videos are stored but not played inside it.
 - **Screen recording** from the floating button or its screen (Android), saved to Movies/Srboli, microphone optional. Not yet tried on a phone.
