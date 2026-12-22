@@ -32,6 +32,7 @@ from core import voice_prefs
 from app_data import get_data_dir
 from core.keyboard_inset import KeyboardLift, PopupLift
 from screens.learn_map import KnowledgeMap
+from screens.learn_path import Connectors, PathRow
 
 BG_BTN = (0.17, 0.18, 0.21, 1)
 GOOD = (0.25, 0.65, 0.35, 1)
@@ -492,14 +493,7 @@ class LearnScreen(Screen):
                 "copy the prompt.\n2. Paste it into any AI chat.\n3. Copy "
                 "the JSON it answers with, tap [Import course] and paste it.",
                 14, color=(0.75, 0.75, 0.75, 1)))
-        for p in plans:
-            done, total = L.plan_counts(st, p)
-            col.add_widget(_btn(
-                f"{p['title']}\n{done}/{total} lessons"
-                + (f"  -  {p['level'] if len(p['level']) <= 40 else p['level'][:37] + '...'}"
-                   if p["level"] else ""),
-                lambda p=p: self._show_plan(p), h=64, color=BG_BTN,
-                halign="center"))
+        self._course_path(col, st, L.ordered_plans(st, plans))
         if not any(p["title"] == demo_course.TITLE for p in plans):
             col.add_widget(_btn("Add demo course (try every feature)", self._add_demo,
                                 h=48, color=BG_BTN, halign="center"))
@@ -724,6 +718,43 @@ class LearnScreen(Screen):
         p.open()
 
     # ---- course view -----------------------------------------------------
+    def _course_path(self, col, st, plans):
+        """The courses joined one to the next; "^" moves one earlier on the path."""
+        lines = self._lines = Connectors(col)
+        previous, before_done, next_shown = None, False, False
+        for i, p in enumerate(plans):
+            done, total = L.plan_counts(st, p)
+            finished = bool(total) and done == total
+            here = not finished and not next_shown          # the first one still open
+            next_shown = next_shown or here
+            open_it = lambda p=p: self._show_plan(p)
+            row = BoxLayout(size_hint_y=None, height=dp(78), spacing=dp(8))
+            holder = AnchorLayout(size_hint_x=None, width=dp(44))
+            badge = _btn(str(i + 1), open_it, h=44, size_hint_x=None, width=dp(44),
+                         color=GOOD if finished else ACCENT if here else LOCKED)
+            holder.add_widget(badge)
+            row.add_widget(holder)
+            row.add_widget(_btn(
+                f"{p['title']}\n{done}/{total} lessons"
+                + (f"  -  {p['level'] if len(p['level']) <= 40 else p['level'][:37] + '...'}"
+                   if p["level"] else ""),
+                open_it, h=78, color=BG_BTN, halign="center"))
+            if len(plans) > 1:
+                up = _btn("^", lambda p=p: self._move_course(plans, p["id"]), h=78,
+                          color=BG_BTN, size_hint_x=None, width=dp(36))
+                up.disabled, up.opacity = i == 0, 1 if i else 0
+                row.add_widget(up)
+            col.add_widget(row)
+            if previous is not None:
+                lines.add(previous, badge, before_done)
+            previous, before_done = badge, finished
+
+    def _move_course(self, plans, pid):
+        st = L.load_progress()
+        L.move_course_up(st, plans, pid)
+        L.save_progress(st)
+        self._show_home()
+
     def _show_plan(self, plan):
         self._plan = plan
         self._clear()
@@ -774,7 +805,9 @@ class LearnScreen(Screen):
         if plan.get("mode") == "map":
             self._add_map(plan, st)
         col = None if plan.get("mode") == "map" else self._scroll()
-        current_row = None
+        current_row = previous = None
+        walked = False
+        lines = self._lines = Connectors(col) if col is not None else None
         for n in L.path_nodes(st, plan) if col is not None else ():
             if n["kind"] == "unit":
                 banner = _wrap_label(
@@ -782,11 +815,15 @@ class LearnScreen(Screen):
                     markup=True, color=(0.95, 0.9, 0.65, 1))
                 banner.halign = "center"
                 col.add_widget(banner)
+                previous = None                     # a unit is its own stretch of path
                 continue
             row = self._path_row(plan, n)
             col.bind(width=lambda w, v, r=row: setattr(r, "width", min(v, PATH_W)))
             row.width = min(col.width, PATH_W)
             col.add_widget(row)
+            if previous is not None:
+                lines.add(previous, row.node, walked)
+            previous, walked = row.node, n["state"] == "done"
             if n["kind"] == "lesson" and n["state"] == "current":
                 current_row = row
         if current_row is not None:
@@ -1027,8 +1064,7 @@ class LearnScreen(Screen):
         self._sv = sv
 
     def _path_row(self, plan, n):
-        """One step of the winding path: a round node in one of five sideways slots."""
-        slots = [Widget() for _ in range(5)]
+        """One step of the winding path: a node in one of five sideways places."""
         if n["kind"] == "milestone":
             done = n["state"] == "done"
             btn = _btn("UNIT\nDONE" if done else "UNIT", lambda: self._milestone_info(plan, n),
@@ -1053,20 +1089,10 @@ class LearnScreen(Screen):
             elif state == "locked":
                 btn.color = (0.55, 0.57, 0.62, 1)
             title = n["title"]
-        cell = BoxLayout(orientation="vertical", spacing=dp(2))
-        anchor = AnchorLayout(anchor_x="center", anchor_y="center")
-        anchor.add_widget(btn)
-        cell.add_widget(anchor)
-        lbl = Label(text=title, font_size=sp(11), size_hint_y=None, height=dp(32),
-                    shorten=True, shorten_from="right", max_lines=2, halign="center",
-                    valign="top", color=(0.75, 0.77, 0.84, 1))
-        lbl.bind(size=lambda w, v: setattr(w, "text_size", v))
-        cell.add_widget(lbl)
-        row = BoxLayout(size_hint=(None, None), height=dp(118), pos_hint={"center_x": 0.5})
-        slots[2 + n["col"]] = cell
-        for w in slots:
-            row.add_widget(w)
-        return row
+        lbl = Label(text=title, font_size=sp(12), size_hint=(None, None), shorten=True,
+                    shorten_from="right", max_lines=3, valign="middle",
+                    color=(0.75, 0.77, 0.84, 1))
+        return PathRow(btn, lbl, n["col"])
 
     def _node_tapped(self, n):
         if n["state"] == "locked":

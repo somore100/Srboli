@@ -1149,6 +1149,21 @@ def list_plans():
     return out
 
 
+def ordered_plans(st, plans):
+    """The courses in the order of the path: the chosen order, newer ones at the end."""
+    place = {pid: i for i, pid in enumerate(st.get("course_order") or [])}
+    return sorted(plans, key=lambda p: place.get(p["id"], len(place)))
+
+
+def move_course_up(st, plans, pid):
+    """Swap a course with the one before it on the path."""
+    ids = [p["id"] for p in ordered_plans(st, plans)]
+    i = ids.index(pid)
+    if i:
+        ids[i - 1], ids[i] = ids[i], ids[i - 1]
+    st["course_order"] = ids
+
+
 def delete_plan(pid):
     try:
         os.remove(os.path.join(_plans_dir(), pid + ".json"))
