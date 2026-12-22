@@ -106,8 +106,15 @@ def run(root, screens=None, sandboxed=True, open_screens=True, log=None):
     from core.checks import tools  # noqa: F401  (registers the checks)
     if screens is None:
         from screens.registry import SCREENS as screens
+    from screens.registry import not_here
     results = []
     for route, module, cls in screens:
+        why = not_here(route)
+        if why:                              # a tool this device cannot run is not a failure
+            results.append((route, "SKIP", f"not on this device ({why})"))
+            if log:
+                log(f"SKIP  {route}: not on this device ({why})")
+            continue
         ctx = Context(os.path.join(root, "test", route))
         os.makedirs(ctx.folder, exist_ok=True)
         done = []
@@ -183,7 +190,10 @@ def speed():
         return (time.perf_counter() - start) * 1000
 
     took, broken = [], []
+    from screens.registry import not_here
     for route, module, cls in SCREENS:
+        if not_here(route):
+            continue
         try:
             took.append((timed(module, cls, route), route))
         except Exception as e:

@@ -20,6 +20,8 @@ from core import theme
 from core.checks import layout, runner
 from screens.registry import LABELS, SCREENS
 
+from screens.registry import not_here
+
 SETTLE = 0.3            # for a screen to lay itself out before it is looked at
 
 
@@ -51,7 +53,7 @@ class Walk:
 
     def __init__(self, kind, done, screens=SCREENS, settle=SETTLE):
         self.kind, self.done, self.settle = kind, done, settle
-        self.queue = list(screens)
+        self.queue = [s for s in screens if not not_here(s[0])]   # what cannot run here is no fault
         self.total = len(self.queue)
         self.took, self.broken, self.found, self.seen = [], [], {}, 0
         self.running = False

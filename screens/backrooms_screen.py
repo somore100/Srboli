@@ -4,7 +4,7 @@
 import os
 import json
 
-from kivy.metrics import sp
+from kivy.metrics import dp, sp
 from kivy.uix.screenmanager import Screen
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
@@ -69,9 +69,9 @@ class BackroomsScreen(Screen):
         self.search_input = TextInput(
             hint_text="Level number or nickname", multiline=False
         )
-        search_btn = Button(text="Search", size_hint_x=None, width=110)
+        search_btn = Button(text="Search", size_hint_x=None, width=dp(90))
         search_btn.bind(on_release=self.perform_search)
-        locate_btn = Button(text=" Locate JSON", size_hint_x=None, width=130)
+        locate_btn = Button(text="Locate JSON", size_hint_x=None, width=dp(120))
         locate_btn.bind(on_release=self.open_file_chooser)
         top.add_widget(self.search_input)
         top.add_widget(search_btn)

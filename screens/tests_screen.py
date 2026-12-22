@@ -14,7 +14,7 @@ from kivy.uix.scrollview import ScrollView
 from kivy.uix.textinput import TextInput
 
 from core import checks
-from screens.registry import LABELS, SCREENS
+from screens.registry import LABELS, SCREENS, not_here
 from screens.scaffold import ToolScreen
 
 
@@ -46,6 +46,8 @@ class TestsScreen(ToolScreen):
         grid.bind(minimum_height=grid.setter("height"))
         self.buttons = {}
         for route, _module, _cls in SCREENS:
+            if not_here(route):
+                continue
             b = Button(text=LABELS.get(route, route), size_hint_y=None, height=dp(36), font_size=sp(12))
             b.bind(on_release=lambda w, r=route: self.run_tools(r))
             self.buttons[route] = b
