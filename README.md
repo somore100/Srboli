@@ -89,6 +89,7 @@ fails with "Failed to load Python DLL".
 - **Global Hotkeys**: Keyboard shortcuts for anything
 - **Privacy Cover**: Hide parts of the screen
 - **Cursor Overlay**: Highlight the mouse pointer
+- **Screen & Keyboard Test**: Dead pixels, keys held together
 - **Desktop Shortcut Maker**: Make app menu launchers
 
 ### Fun

@@ -496,6 +496,16 @@ def cursor_overlay(ctx):
     assert c.canvas_size(c.clean({})) > 0
 
 
+@check("hardware_test")
+def hardware_test(ctx):
+    from core import hardware_core as h
+    keys = h.Keys()
+    for name in ("a", "s", "a", "d"):
+        keys.down(name)
+    keys.up("s")
+    assert keys.held == ["a", "d"] and keys.most == 3 and keys.seen == ["a", "s", "d"]
+
+
 @check("shortcut", home=True)
 def shortcut(ctx):
     from core import desktop_entry as d
