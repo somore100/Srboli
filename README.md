@@ -115,6 +115,10 @@ Good to know:
 
 Latest release: **5.93**.
 
+**Not released yet**
+
+- Linux: phones and network folders open in the file picker and File Explorer: paste an `mtp://` address, or press the device's button.
+
 **New in 5.93** (some of it still being tried on real devices)
 
 - **Updates from inside the app** (Settings, Updates): see what is new and get it with one button. On phones Android asks you to confirm; the Linux AppImage replaces itself; other computers get the checked file to install. Looking once a day is optional and off by default. New, and not yet tried on a phone.

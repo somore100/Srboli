@@ -2,7 +2,7 @@
 import os
 import shutil
 
-from core import video_player_core
+from core import locations, video_player_core
 
 LIMIT = 300                 # rows drawn at once; searching narrows a bigger folder
 DELETED_DIR = "Deleted files"
@@ -90,6 +90,19 @@ def rename(path, name):
     return target
 
 
+def _copy_plain(source, target):
+    """Contents only, in order: phones refuse dates, permissions and writing out of order."""
+    if os.path.isdir(source):
+        os.mkdir(target)
+        for name in os.listdir(source):
+            _copy_plain(os.path.join(source, name), os.path.join(target, name))
+    else:
+        with open(source, "rb") as src, open(target, "wb") as dst:
+            shutil.copyfileobj(src, dst, 1 << 20)
+        if os.path.getsize(target) != os.path.getsize(source):
+            raise OSError("the copy is not complete")
+
+
 def paste(source, folder, move=False):
     """Copy or move a file or folder into `folder`. Returns the new path."""
     if not os.path.lexists(source):
@@ -100,6 +113,11 @@ def paste(source, folder, move=False):
     if move and os.path.dirname(os.path.abspath(source)) == os.path.abspath(folder):
         return source
     target = free_name(folder, os.path.basename(source.rstrip("/\\")))
+    if locations.is_remote(source) or locations.is_remote(folder):
+        _copy_plain(source, target)
+        if move:                            # only after everything arrived
+            shutil.rmtree(source) if os.path.isdir(source) else os.remove(source)
+        return target
     if move:
         shutil.move(source, target)
     elif os.path.isdir(source):

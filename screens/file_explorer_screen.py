@@ -22,6 +22,7 @@ from kivy.uix.textinput import TextInput
 from kivy.utils import platform
 
 from core import explorer_core as core
+from core import locations
 from core import folder_icons_core as icons
 from core import theme
 from core.android_storage import shared_storage_root
@@ -109,7 +110,7 @@ class FileExplorerScreen(ToolScreen):
         self.path_in.bind(on_text_validate=lambda *a: self.go(self.path_in.text))
         nav.add_widget(self.path_in)
         self.places = Spinner(text="Places", size_hint_x=None, width=dp(96), font_size=sp(12),
-                              values=[n for n, _p in core.places(self.folder)])
+                              values=[n for n, _p in self._places()])
         self.places.bind(text=self._place)
         nav.add_widget(self.places)
         self.body.add_widget(nav)
@@ -150,6 +151,7 @@ class FileExplorerScreen(ToolScreen):
         self.body.add_widget(bar)
 
     def on_pre_enter(self, *a):
+        self.places.values = [n for n, _p in self._places()]   # something may be plugged in
         self.refresh()
 
     def on_enter(self, *a):
@@ -224,8 +226,15 @@ class FileExplorerScreen(ToolScreen):
             self.toggle(path)
 
     # ── moving around ────────────────────────────────────────────────────
+    def _places(self):
+        return core.places(shared_storage_root()) + locations.devices()
+
     def go(self, folder):
-        folder = os.path.abspath(os.path.expanduser(folder.strip() or "~"))
+        local = locations.resolve(folder)
+        if local is None:
+            self.status.text = locations.why_not(folder.strip())
+            return
+        folder = os.path.abspath(os.path.expanduser(local or "~"))
         if not os.path.isdir(folder):
             self.status.text = "That folder isn't there."
             return
@@ -246,7 +255,7 @@ class FileExplorerScreen(ToolScreen):
         self.go(os.path.dirname(self.folder))
 
     def _place(self, spinner, name):
-        path = dict(core.places(shared_storage_root())).get(name)
+        path = dict(self._places()).get(name)
         if path:
             spinner.text = "Places"
             self.go(path)

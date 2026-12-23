@@ -29,6 +29,7 @@ from kivy.uix.popup import Popup
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.textinput import TextInput
 
+from core import locations
 from core.android_storage import shared_storage_root
 
 _installed = False
@@ -83,6 +84,10 @@ def _clean(text):
     t = (text or "").strip().strip("\"'")
     if not t:
         return ""
+    local = locations.resolve(t)            # mtp://, smb://... from the file manager
+    if local is None:
+        return t
+    t = local
     return os.path.abspath(os.path.expandvars(os.path.expanduser(t)))
 
 
@@ -370,7 +375,11 @@ class PathBar(BoxLayout):
             p = os.path.join(home, name)
             if os.path.isdir(p):
                 targets.append((name, p))
-        for label, p in targets[:5]:
+        targets = targets[:5]
+        phones = [] if ON_ANDROID else locations.devices()
+        if phones:                          # they come first: that is why one is plugged in
+            targets = targets[:2] + phones[:2] + targets[2:]
+        for label, p in targets:
             b = Button(text=label, font_size=sp(12), shorten=True,
                        background_color=QUIET)
             b.folder = os.path.abspath(p)
@@ -414,6 +423,9 @@ class PathBar(BoxLayout):
     def _go(self):
         p = _clean(self._input.text)
         if not p:
+            return
+        if locations.ADDRESS.match(p):
+            self._say(locations.why_not(p))
             return
         if os.path.isfile(p):
             folder = os.path.dirname(p)
@@ -577,7 +589,7 @@ class PreviewBar(BoxLayout):
 
     def _update(self):
         sel = self._chooser.selection
-        if not PREVIEW_ON() or not sel:
+        if not PREVIEW_ON() or not sel or locations.is_remote(sel[-1]):
             self._shown = None
             self.height = 0
             return
@@ -688,6 +700,7 @@ class IconEntry(Widget):
         self._token += 1
         token = self._token
         if (ctrl is not None and not isdir and not up and THUMBS_ON()
+                and not locations.is_remote(self.path)
                 and file_icons.can_thumb(self.kind)):
             gen = ctrl._gen
             _thumbs().request(self.path, self.kind, 160, lambda png: self._arrived(png, token),
