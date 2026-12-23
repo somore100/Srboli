@@ -79,6 +79,25 @@ sc.select_all()
 sc.delete_many(list(sc.selected))
 assert os.listdir(out) == [] and "Moved 2" in sc.status.text
 
+for p_ in paths:
+    with open(p_, "w") as f:
+        f.write("x")
+sc.go(d)
+sc.toggle(paths[0])
+sc.toggle(paths[1])
+pop = sc.rename_selected()
+row = pop.panel.rules_box.children[0]
+row.a.text, row.b.text = "f", "trip"
+pop.panel.refresh()
+assert [x["new"] for x in pop.panel.plan] == ["trip0.txt", "trip1.txt"]   # only the picked
+pop.panel.do_rename()
+assert sorted(os.listdir(d)) == ["f2.txt", "f3.txt", "f4.txt", "f5.txt", "trip0.txt", "trip1.txt"]
+assert [x["old"] for x in pop.panel.plan] == ["trip0.txt", "trip1.txt"]
+pop.panel.undo()
+assert sorted(os.listdir(d)) == names and [x["old"] for x in pop.panel.plan] == names[:2]
+pop.dismiss()
+assert not sc.selected
+
 
 class Touch:
     profile = ["button"]

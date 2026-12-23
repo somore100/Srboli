@@ -24,6 +24,7 @@ from kivy.metrics import dp, sp
 from core.seekbar import SeekBar
 from core.android_player import AndroidPlayer
 from core.sliders import typable
+from core import music_speed
 
 try:
     import pygame
@@ -119,7 +120,9 @@ class MusicScreen(Screen):
         self.playing       = False
         self.paused        = False
         self.repeat        = "all"  # "all" loops the list, "one" repeats a track, "off" stops at the end
-        self._current_start_pos = 0.0
+        self._current_start_pos = 0.0    # where this stretch began, in the song's own time
+        self.speed = 1.0
+        self._source = None              # the file pygame has loaded (a copy unless 1x)
         self._durations    = {}
         self._update_ev    = None
         self._current_playlist_name = None
@@ -188,6 +191,10 @@ class MusicScreen(Screen):
         typable(self.vol_label, self.vol_slider, "Volume (%)", scale=100,
                 after=lambda v: self._set_volume(self.vol_slider, v))
         vol_row.add_widget(self.vol_label)
+        self.speed_btn = Button(text=music_speed.label(self.speed), size_hint_x=None,
+                                width=dp(52), font_size=sp(12))
+        self.speed_btn.bind(on_release=lambda *a: self.cycle_speed())
+        vol_row.add_widget(self.speed_btn)
         layout.add_widget(vol_row)
 
         # ── track list ──
@@ -451,6 +458,7 @@ class MusicScreen(Screen):
         if self._android:
             if self._ap.play(self.playlist, self.current_index, self.repeat,
                              self.vol_slider.value):
+                self._ap.set_speed(self.speed)
                 self.playing = True
                 self._android_seen = False
                 self.track_label.text = os.path.basename(track)
@@ -465,7 +473,14 @@ class MusicScreen(Screen):
             # Load in background thread to avoid UI freeze
             def _load():
                 try:
-                    pygame.mixer.music.load(track)
+                    speed = self.speed
+                    try:
+                        source = music_speed.render(track, speed)
+                    except RuntimeError as e:
+                        source, speed = track, 1.0
+                        Clock.schedule_once(lambda dt, why=str(e): self._no_speed(why), 0.3)
+                    pygame.mixer.music.load(source)
+                    self._source = source
                     dur = self._get_duration(track)
                     def _on_main(dt):
                         try:
@@ -568,9 +583,7 @@ class MusicScreen(Screen):
             return
 
         try:
-            pos_ms = pygame.mixer.music.get_pos()
-            pos = (pos_ms / 1000.0) if pos_ms >= 0 else 0.0
-            absolute = self._current_start_pos + pos
+            absolute = self._position()
             if not self.timeline.scrubbing:      # don't fight the finger
                 self.timeline.value = min(absolute, self.timeline.max)
                 self.time_label.text = self._fmt(absolute)
@@ -626,12 +639,7 @@ class MusicScreen(Screen):
             if st and st["playing"]:
                 self._ap.seek(st["pos"] + seconds)
             return
-        try:
-            pos_ms = pygame.mixer.music.get_pos()
-            pos = (pos_ms / 1000.0) if pos_ms >= 0 else 0.0
-        except Exception:
-            pos = 0.0
-        self._seek_to(self._current_start_pos + pos + seconds)
+        self._seek_to(self._position() + seconds)
 
     def _seek_to(self, position):
         if self._android:
@@ -644,8 +652,10 @@ class MusicScreen(Screen):
         track = self.playlist[self.current_index]
         try:
             pygame.mixer.music.stop()
-            pygame.mixer.music.load(track)
-            pygame.mixer.music.play(start=position)
+            source = music_speed.render(track, self.speed)
+            pygame.mixer.music.load(source)
+            self._source = source
+            pygame.mixer.music.play(start=position / self.speed)
             pygame.mixer.music.set_volume(self.vol_slider.value)
             self._current_start_pos = position
             self.playing = True
@@ -653,6 +663,60 @@ class MusicScreen(Screen):
             self._restart_update()
         except Exception:
             pass
+
+    def _position(self):
+        """Where we are in the song, in its own seconds whatever the speed."""
+        try:
+            pos_ms = pygame.mixer.music.get_pos()
+        except Exception:
+            pos_ms = 0
+        return self._current_start_pos + max(0, pos_ms) / 1000.0 * self.speed
+
+    def _no_speed(self, why):
+        self.speed = 1.0
+        self.speed_btn.text = music_speed.label(self.speed)
+        self._popup("Speed", why)
+
+    def cycle_speed(self):
+        new = music_speed.following(self.speed)
+        if self._android:
+            self.speed = new
+            self.speed_btn.text = music_speed.label(new)
+            self._ap.set_speed(new)
+            return
+        if not (HAS_PYGAME and self.playing and self.current_index is not None):
+            self.speed = new
+            self.speed_btn.text = music_speed.label(new)
+            return
+        track = self.playlist[self.current_index]
+        self.speed_btn.text = "..."
+        self.speed_btn.disabled = True
+
+        def work():
+            try:
+                music_speed.render(track, new)
+                error = None
+            except RuntimeError as e:
+                error = str(e)
+            Clock.schedule_once(lambda dt: self._speed_ready(track, new, error), 0)
+
+        import threading as _th
+        _th.Thread(target=work, daemon=True).start()
+
+    def _speed_ready(self, track, new, error):
+        self.speed_btn.disabled = False
+        if error:
+            self.speed_btn.text = music_speed.label(self.speed)
+            self._popup("Speed", error)
+            return
+        where, paused = self._position(), self.paused      # measured at the old speed
+        self.speed = new
+        self.speed_btn.text = music_speed.label(new)
+        if (self.playing and self.current_index is not None
+                and self.playlist[self.current_index] == track):
+            self._seek_to(where)
+            if paused:
+                self._toggle_pause()
 
     def _prev_track(self, *a):
         if not self.playlist:

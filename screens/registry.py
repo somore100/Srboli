@@ -72,6 +72,7 @@ SCREENS = [
     ("cursor_overlay", "screens.cursor_overlay_screen",   "CursorOverlayScreen"),
     ("hardware_test",  "screens.hardware_test_screen",    "HardwareTestScreen"),
     ("floating_button", "screens.floating_button_screen", "FloatingButtonScreen"),
+    ("calm_games",     "screens.calm_games_screen",       "CalmGamesScreen"),
     ("addons",         "screens.addons_screen",           "AddonsScreen"),
 ]
 
@@ -106,6 +107,7 @@ LABELS = {
     "quickswitcher":  "Global Hotkeys",
     "minesweeper":    "Minesweeper",
     "untangle":       "Untangle",
+    "calm_games":     "Little Games",
     "chess":          "Chess",
     "converter":      "File Converter",
     "text_workbench": "Text Workbench",
@@ -197,6 +199,7 @@ DESCRIPTIONS = {
     "cleanup":        "Free space and memory",
     "cursor_overlay": "Highlight the mouse pointer",
     "hardware_test":  "Dead pixels, keys held together",
+    "calm_games":     "Dig a path, squish, wipe clean",
     "floating_button": "A button over other apps (Android)",
     "addons":         "Screens for other people's programs",
 }
@@ -212,6 +215,7 @@ ALIASES = {
     "disk_space":     ["disk", "space", "storage", "largest", "big files", "folder size", "treemap", "free space", "analyzer"],
     "cursor_overlay": ["cursor", "mouse", "pointer", "highlight", "presentation", "recording", "ring", "crosshair"],
     "hardware_test":  ["keyboard", "ghosting", "anti ghosting", "rollover", "key test", "dead pixel", "stuck pixel", "screen test", "monitor"],
+    "calm_games":     ["game", "relax", "calm", "squishy", "toy", "sand", "dig", "cleaning", "fidget"],
     "floating_button": ["overlay", "bubble", "floating ball", "on top", "android", "record", "screen recorder"],
     "cleanup":        ["clean","junk", "cache", "temp", "trash", "free space", "ram", "memory", "processes", "tidy", "refresh", "unload", "boost", "speed up", "lag"],
     "pomodoro":       ["focus", "timer", "break", "work", "study", "productivity", "tomato"],
@@ -318,6 +322,7 @@ _TASK_WORDS = {
     "folder_colors":  ["colour a folder", "folder icon", "change folder icon", "mark folders"],
     "cursor_overlay": ["highlight mouse", "show cursor", "mouse ring", "presentation pointer", "screen recording cursor"],
     "hardware_test":  ["test my keyboard", "check dead pixels", "keys not working", "test my screen"],
+    "calm_games":     ["something relaxing", "play a small game", "squish a toy"],
     "floating_button": ["floating ball", "bubble over apps", "quick launcher", "always on top button", "overlay button", "record my screen", "screen recording"],
     "random_tools":   ["roll dice", "flip a coin", "random number", "pick a name", "wheel", "make a password", "random picker"],
     "morse":          ["morse code", "dots and dashes", "sos"],
@@ -409,8 +414,8 @@ GROUPS = [
      ["system_stats", "cleanup", "disk_space", "startup", "quickswitcher", "cover",
       "cursor_overlay", "hardware_test", "floating_button",
       "shortcut"]),
-    ("fun", "Fun",
-     ["minesweeper", "untangle", "chess", "random_tools", "backrooms", "unhelpful_calc", "draw_guess"]),
+    ("fun", "Games",
+     ["calm_games", "minesweeper", "untangle", "chess", "random_tools", "backrooms", "unhelpful_calc", "draw_guess"]),
 ]
 
 

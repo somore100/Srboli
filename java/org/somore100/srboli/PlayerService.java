@@ -43,6 +43,7 @@ public class PlayerService extends Service {
     public static final String ACTION_PREV = "org.somore100.srboli.PREV";
     public static final String ACTION_SEEK = "org.somore100.srboli.SEEK";
     public static final String ACTION_VOLUME = "org.somore100.srboli.VOLUME";
+    public static final String ACTION_SPEED = "org.somore100.srboli.SPEED";
     public static final String PREFS = "srboli_player";
 
     // the Music Player's playlist (null for a single file from the overlay player)
@@ -59,6 +60,7 @@ public class PlayerService extends Service {
     public static String title = "";
     public static boolean looping = false;
     public static float volume = 0.8f;
+    public static float speed = 1f;
 
     private static final String CHANNEL = "srboli_player";
     private static final int NOTIFICATION_ID = 4711;
@@ -138,6 +140,7 @@ public class PlayerService extends Service {
             String t = intent.getStringExtra("title");
             title = (t == null) ? "" : t;
             queue = null;                                  // a single file
+            speed = 1f;
             lastSingle = intent.getData();
             SharedPreferences sp = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
             volume = sp.getFloat("volume", 0.8f);
@@ -157,6 +160,12 @@ public class PlayerService extends Service {
             advance(-1, false);
         } else if (ACTION_SEEK.equals(a)) {
             seek(value);
+        } else if (ACTION_SPEED.equals(a)) {
+            speed = Math.max(0.5f, Math.min(2f, value / 100f));
+            if (!paused) {
+                applySpeed(player);                        // setting it on a paused one starts it
+            }
+            refresh();
         } else if (ACTION_VOLUME.equals(a)) {
             volume = Math.max(0f, Math.min(1f, value / 100f));
             try {
@@ -207,6 +216,16 @@ public class PlayerService extends Service {
         playIndex();
     }
 
+    private static void applySpeed(MediaPlayer p) {
+        if (p == null || Build.VERSION.SDK_INT < 23) {
+            return;
+        }
+        try {
+            p.setPlaybackParams(p.getPlaybackParams().setSpeed(speed));
+        } catch (Exception ignored) {                      // some formats refuse; play as is
+        }
+    }
+
     private void toggle() {
         MediaPlayer p = player;
         if (p == null) {
@@ -215,6 +234,7 @@ public class PlayerService extends Service {
         try {
             if (paused) {
                 p.start();
+                applySpeed(p);
                 paused = false;
             } else {
                 p.pause();
@@ -402,6 +422,7 @@ public class PlayerService extends Service {
             });
             mp.prepare();
             mp.start();
+            applySpeed(mp);
             player = mp;
             current = uri;
             paused = false;

@@ -84,6 +84,7 @@ class BulkRenamePanel(BoxLayout):
         kw.setdefault("spacing", theme.PAD["s"])
         super().__init__(**kw)
         self.folder = ""
+        self.only = None                  # just these names (files picked elsewhere)
         self.plan = []
         self._ev = None
         root = self
@@ -169,9 +170,10 @@ class BulkRenamePanel(BoxLayout):
         return [w.rule() for w in reversed(self.rules_box.children)]
 
     # ── preview ─────────────────────────────────────────────────────────
-    def set_folder(self, folder):
+    def set_folder(self, folder, only=None):
         self.folder = folder
-        self.folder_lbl.text = folder
+        self.only = set(only) if only else None
+        self.folder_lbl.text = (f"{len(self.only)} picked in {folder}" if self.only else folder)
         self.refresh()
 
     def changed(self):
@@ -194,7 +196,7 @@ class BulkRenamePanel(BoxLayout):
         rules = [r for r in self.rules() if self._complete(r)]
         try:
             self.plan = core.build_plan(self.folder, rules, self.pattern.text,
-                                        self._sort_key())
+                                        self._sort_key(), only=self.only)
         except core.RenameError as e:
             self.preview.text = ""
             self.status.text = str(e)
@@ -251,8 +253,11 @@ class BulkRenamePanel(BoxLayout):
             # rebuild so nothing that changed since the preview is trusted
             rules = [r for r in self.rules() if self._complete(r)]
             plan = core.build_plan(self.folder, rules, self.pattern.text,
-                                   self._sort_key())
+                                   self._sort_key(), only=self.only)
             n = core.apply_plan(plan, undo_path())
+            if self.only:                 # keep following the same files by their new names
+                renamed = {p["old"]: p["new"] for p in plan if p["status"] == "ok"}
+                self.only = {renamed.get(name, name) for name in self.only}
         except core.RenameError as e:
             self.status.text = str(e)
             self.refresh()
@@ -263,6 +268,11 @@ class BulkRenamePanel(BoxLayout):
 
     def undo(self):
         try:
+            if self.only:
+                data = core.jsonio.read_json(undo_path(), {"batches": []})
+                last = (data.get("batches") or [{"pairs": []}])[-1]["pairs"]
+                back = {os.path.basename(new): os.path.basename(old) for old, new in last}
+                self.only = {back.get(name, name) for name in self.only}
             n = core.undo_last(undo_path())
         except core.RenameError as e:
             self.status.text = str(e)

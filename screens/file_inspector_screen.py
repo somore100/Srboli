@@ -20,6 +20,7 @@ from kivy.uix.progressbar import ProgressBar
 from kivy.uix.textinput import TextInput
 
 from core import file_inspect_core as core
+from core import integrity
 from core import theme
 from screens.scaffold import ToolScreen
 
@@ -86,6 +87,16 @@ class FileInspectorScreen(ToolScreen):
         self.expected.bind(text=lambda *a: self._auto_verify())
         self.verify_row.add_widget(self.expected)
         self.bar = ProgressBar(max=100, value=0, size_hint_y=None, height=dp(8))
+
+        self.damage_row = _row(40)
+        self.damage_btn = Button(text="Check for damage", font_size=sp(12),
+                                 background_color=GREEN)
+        self.damage_btn.bind(on_release=lambda *a: self.check_damage())
+        self.damage_stop = Button(text="Stop", font_size=sp(12), disabled=True,
+                                  size_hint_x=None, width=dp(80))
+        self.damage_stop.bind(on_release=lambda *a: setattr(self, "_cancel", True))
+        self.damage_row.add_widget(self.damage_btn)
+        self.damage_row.add_widget(self.damage_stop)
 
         self.prev_row = _row(40)
         for text, mode in (("Text", "text"), ("Hex", "hex")):
@@ -184,7 +195,7 @@ class FileInspectorScreen(ToolScreen):
             b.background_color = ON if k == key else OFF
         holder = self.opt_holder
         holder.clear_widgets()
-        rows = {"info": [], "hash": [self.hash_row, self.bar, self.verify_row],
+        rows = {"info": [self.damage_row], "hash": [self.hash_row, self.bar, self.verify_row],
                 "preview": [self.prev_row], "media": []}[key]
         for r in rows:
             holder.add_widget(r)
@@ -226,6 +237,46 @@ class FileInspectorScreen(ToolScreen):
         except core.InspectError as e:
             self.output.text = ""
             self.status.text = str(e)
+
+    # ── damage ──────────────────────────────────────────────────────────
+    def check_damage(self):
+        if self._busy:
+            return
+        if not self.info:
+            self.status.text = "Choose a file or folder first."
+            return
+        self._busy, self._cancel = True, False
+        path, folder = self.path, self.info.get("kind") != "File"
+        self.damage_btn.disabled, self.damage_stop.disabled = True, False
+        self.status.text = "Reading it through..."
+
+        def progress(done, total):
+            Clock.schedule_once(lambda dt: setattr(
+                self.status, "text", f"Checked {done} of {total} files..."))
+
+        def run():
+            try:
+                if folder:
+                    text = integrity.check_folder(path, progress, lambda: self._cancel)
+                else:
+                    state, why = integrity.check(path, lambda: self._cancel)
+                    head = {integrity.OK: "Sound", integrity.DAMAGED: "DAMAGED",
+                            integrity.UNKNOWN: "Not tested"}[state]
+                    text = f"{head}\n{why}"
+            except OSError as e:
+                text = str(e)
+            Clock.schedule_once(lambda dt: self._damage_done(path, text))
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def _damage_done(self, path, text):
+        self._busy = False
+        self.damage_btn.disabled, self.damage_stop.disabled = False, True
+        if path != self.path:
+            return
+        self.status.text = "Done. Nothing was changed."
+        if self.tab == "info":
+            self.output.text = text + "\n\n" + core.report(self.info)
 
     # ── checksums ───────────────────────────────────────────────────────
     def calculate(self):

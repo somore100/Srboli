@@ -110,6 +110,9 @@ class AndroidPlayer:
     def set_volume(self, volume):
         return self._send("ACTION_VOLUME", to_percent(volume))
 
+    def set_speed(self, speed):
+        return self._send("ACTION_SPEED", int(round(speed * 100)))
+
     def set_repeat(self, repeat):
         return self._call(lambda s: s.setRepeat(repeat if repeat in REPEATS else "all"))
 

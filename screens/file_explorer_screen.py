@@ -133,6 +133,7 @@ class FileExplorerScreen(ToolScreen):
         self.pick_bar.add_widget(self.pick_label)
         for text, cb in (("All", self.select_all), ("Copy", lambda: self.hold_selected(False)),
                          ("Move", lambda: self.hold_selected(True)),
+                         ("Rename", self.rename_selected),
                          ("Delete", self._ask_delete_selected), ("Cancel", self.clear_selection)):
             self.pick_bar.add_widget(_btn(text, cb, font_size=sp(12)))
 
@@ -435,6 +436,26 @@ class FileExplorerScreen(ToolScreen):
 
     def _ask_delete(self, path):
         confirm_popup("Delete", f"Delete {os.path.basename(path)}?", lambda: self.delete(path))
+
+    def rename_selected(self):
+        """Search and replace, numbering and more for the picked files, with a preview."""
+        names = [os.path.basename(p) for p in self.selected if os.path.isfile(p)]
+        if not names:
+            self.status.text = "Renaming several at once works on files, not folders."
+            return None
+        from screens.bulk_rename_screen import BulkRenamePanel
+        panel = BulkRenamePanel()
+        panel.set_folder(self.folder, only=names)
+        box = BoxLayout(orientation="vertical", spacing=dp(6), padding=dp(6))
+        box.add_widget(panel)
+        close = Button(text="Close", size_hint_y=None, height=dp(42))
+        box.add_widget(close)
+        pop = Popup(title="Rename picked files", content=box, size_hint=(0.96, 0.96))
+        close.bind(on_release=lambda *a: pop.dismiss())
+        pop.bind(on_dismiss=lambda *a: (self.clear_selection(), self.refresh()))
+        pop.panel = panel
+        pop.open()
+        return pop
 
     def _ask_delete_selected(self):
         chosen = list(self.selected)

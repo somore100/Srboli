@@ -506,6 +506,17 @@ def hardware_test(ctx):
     assert keys.held == ["a", "d"] and keys.most == 3 and keys.seen == ["a", "s", "d"]
 
 
+@check("calm_games")
+def calm_games(ctx):
+    import random
+    from core import calm_core as c
+    assert c.Sand(rng=random.Random(3)).solvable()
+    w = c.Wipe(cols=4, rows=4)
+    for _ in range(2):
+        w.rub(2, 2, radius=4)
+    assert w.clean() == 1
+
+
 @check("shortcut", home=True)
 def shortcut(ctx):
     from core import desktop_entry as d

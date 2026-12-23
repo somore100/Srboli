@@ -163,7 +163,7 @@ def apply_rules(rules, filename, index, mtime, parent=""):
     return stem + ext
 
 
-def list_files(folder, pattern="", sort="name", reverse=False):
+def list_files(folder, pattern="", sort="name", reverse=False, only=None):
     """Files (not folders) directly inside `folder`, sorted. `pattern` is a
     glob like '*.jpg' (several separated by spaces or commas; case-insensitive)."""
     if not os.path.isdir(folder):
@@ -176,6 +176,8 @@ def list_files(folder, pattern="", sort="name", reverse=False):
         raise RenameError(f"Can't read that folder: {e}")
     for name in names:
         path = os.path.join(folder, name)
+        if only is not None and name not in only:
+            continue
         if (name.startswith(".srboli-") or not os.path.isfile(path)
                 or os.path.islink(path)):
             continue
@@ -207,11 +209,11 @@ def problem_with(name):
     return ""
 
 
-def build_plan(folder, rules, pattern="", sort="name", reverse=False):
+def build_plan(folder, rules, pattern="", sort="name", reverse=False, only=None):
     """List of dicts: src, dst (full paths), old, new, status, why.
     status: ok | same | conflict | invalid. Nothing is changed on disk."""
     check_rules(rules)
-    files = list_files(folder, pattern, sort, reverse)
+    files = list_files(folder, pattern, sort, reverse, only)
     parent = os.path.basename(os.path.abspath(folder))
     plan = []
     for i, (name, mtime, _size) in enumerate(files):

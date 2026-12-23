@@ -117,6 +117,10 @@ Latest release: **5.93**.
 
 **Not released yet**
 
+- New tool: **Little Games**: dig a path for a ball, squish a soft toy, wipe a window clean.
+- **Playback speed** in the Music Player, from 0.5x to 2x without changing the pitch (computers need ffmpeg).
+- File Inspector can **check for damaged files**: cut-off pictures, archives, documents, audio and video, one file or a whole folder.
+- **Rename picked files together** in File Explorer (search and replace, numbering), with preview and undo.
 - Linux: phones and network folders open in the file picker and File Explorer: paste an `mtp://` address, or press the device's button.
 
 **New in 5.93** (some of it still being tried on real devices)

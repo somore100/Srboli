@@ -66,7 +66,7 @@ print("recent switch OK")
 # collapse a section: its tools disappear, header flips, state survives a new Dashboard
 d._toggle_section("fun")
 heads = [w.text for w in reversed(d._grid.children) if isinstance(w, Button) and w.text.startswith("[")]
-assert [h for h in heads if "Fun" in h] == ["[+]  Fun  (7)"], heads
+assert [h for h in heads if "Games" in h] == ["[+]  Games  (8)"], heads
 assert "Minesweeper" not in tool_labels(d)
 d2 = Dashboard(name="d2"); d2.manager = MagicMock()
 assert "Minesweeper" not in tool_labels(d2) and "R:Chess" in tool_labels(d2)
@@ -169,7 +169,7 @@ cfg_ = st.load_settings(); cfg_["collapsed"] = []; st.save_settings(cfg_)
 st.update_dashboard_state(collapsed=[])
 d4 = Dashboard(name="d4"); d4.manager = MagicMock()
 heads = [w.text for w in reversed(d4._grid.children) if isinstance(w, Button) and w.text.startswith("[")]
-assert any("Writing  (5)" in h for h in heads) and any("Fun  (6)" in h for h in heads), heads
+assert any("Writing  (5)" in h for h in heads) and any("Games  (7)" in h for h in heads), heads
 cfg_ = st.load_settings(); cfg_["group_overrides"] = {}; cfg_["start_collapsed"] = True; st.save_settings(cfg_)
 d5 = Dashboard(name="d5"); d5.manager = MagicMock()
 heads = [w.text for w in reversed(d5._grid.children) if isinstance(w, Button) and w.text.startswith("[")]
