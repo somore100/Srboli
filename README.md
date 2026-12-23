@@ -116,6 +116,7 @@ Latest release: **5.91**.
 
 **Not released yet**
 
+- Computer builds no longer include `ffpyplayer`, whose FFmpeg is GPL. Videos now play through **ffmpeg** on your computer (sound needs `ffplay`, which comes with it); Settings can download ffmpeg.
 - **Send to** passes what one tool has straight to another: files, text or a folder. Text goes between Picture to Text, Text Editor, Text Workbench, Text Compressor, Studio, Chunk Copy, Speech and Learn; folders between Explorer, Disk Space, File Rules, Backup, Sync, Fast Copy and others. Nothing runs until you press it there.
 
 **New in 5.91**
@@ -267,4 +268,5 @@ packaging improvements are all fair game. Run `./tests.sh` before opening a pull
 This project is source-available software. You are free to view, study,
 modify, fork, and share the project for non-commercial purposes. Addons,
 plugins, extensions, and integrations are also permitted under the license
-terms. See [license.txt](license.txt) for full terms.
+terms. See [license.txt](license.txt) for full terms. Other people's code in the builds is listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

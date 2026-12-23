@@ -1,7 +1,8 @@
 # screens/video_player_screen.py - Video Player: watch a batch of videos one after
 # another, renaming or deleting them as you go. On the desktop the picture is drawn
-# in the tool (ffpyplayer); on Android, where Kivy has no video backend, the videos
-# play in a native full-screen player (java/.../VideoActivity.java).
+# in the tool from the computer's ffmpeg (screens/ffvideo.py); on Android, where Kivy
+# has no video backend, the videos play in a native full-screen player
+# (java/.../VideoActivity.java).
 import os
 
 from kivy.clock import Clock
@@ -202,11 +203,14 @@ class VideoPlayerScreen(ToolScreen):
                 message_popup("Video Player", f"Could not start the player: {e}")
             return
         try:
-            from kivy.uix.video import Video
-            self.video = Video(source=path, state="play", fit_mode="contain")
+            from core import video_stream
+            from screens.ffvideo import Video
+            self.video = Video(path, state="play", fit_mode="contain")
         except Exception as e:
             message_popup("Video Player", f"Could not play this video: {e}")
             return
+        if not video_stream.has_sound():
+            self.now.text += "   (no sound: ffplay not found)"
         self.video.bind(eos=self._ended)
         self.picture.add_widget(self.video)
         self.play_btn.text = "Pause"

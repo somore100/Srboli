@@ -95,10 +95,12 @@ def release_asset(where, ending, opener=urllib.request.urlopen):
     raise FetchError("The release does not have the file for this computer.")
 
 
-def take_programs(archive, folder, names):
-    """Only the files called `names` out of a zip or tar, written straight into `folder`."""
+def take_programs(archive, folder, names, extra=()):
+    """Only the files called `names` out of a zip or tar, written straight into `folder`.
+    The `extra` ones are taken when the download has them."""
     os.makedirs(folder, exist_ok=True)
     wanted = {_exe(n) for n in names}
+    also = {_exe(n) for n in extra}
     got = set()
 
     def put(name, source):
@@ -113,17 +115,17 @@ def take_programs(archive, folder, names):
         with zipfile.ZipFile(archive) as z:
             for info in z.infolist():
                 name = info.filename.rsplit("/", 1)[-1]
-                if name in wanted and not info.is_dir():
+                if name in wanted | also and not info.is_dir():
                     with z.open(info) as source:
                         put(name, source)
     else:
         with tarfile.open(archive) as tar:
             for member in tar:
                 name = member.name.rsplit("/", 1)[-1]
-                if name in wanted and member.isfile():
+                if name in wanted | also and member.isfile():
                     with tar.extractfile(member) as source:
                         put(name, source)
-    if got != wanted:
+    if not wanted <= got:
         raise FetchError("The download does not contain " + ", ".join(sorted(wanted - got)) + ".")
 
 
@@ -137,7 +139,7 @@ def _install_ffmpeg(progress, cancelled):
     part = os.path.join(folder, "ffmpeg.download")
     try:
         fetch(url, part, digest, progress, cancelled)
-        take_programs(part, folder, ("ffmpeg", "ffprobe"))
+        take_programs(part, folder, ("ffmpeg", "ffprobe"), extra=("ffplay",))
     finally:
         if os.path.exists(part):
             os.remove(part)
@@ -170,7 +172,7 @@ def install(name, progress=None, cancelled=lambda: False):
 
 def remove(name):
     """Delete Srboli's own copy. A copy the computer has is never touched."""
-    files = ("ffmpeg", "ffprobe") if name == "ffmpeg" else (name,)
+    files = ("ffmpeg", "ffprobe", "ffplay") if name == "ffmpeg" else (name,)
     for n in files:
         path = os.path.join(tools_dir(), _exe(n))
         if os.path.isfile(path):

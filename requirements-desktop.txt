@@ -3,7 +3,8 @@ pygame>=2.5.0
 Pillow>=10.0.0
 psutil>=5.9.0
 opencv-python
-ffpyplayer
+# No ffpyplayer: its wheels carry a GPL (and partly non-redistributable) FFmpeg. Videos
+# play through the computer's own ffmpeg instead (core/video_stream.py).
 Send2Trash>=1.8.0
 pypdf>=4.0
 # The Vault screen's encryption (phones use Android's own instead)

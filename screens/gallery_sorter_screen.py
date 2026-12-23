@@ -25,11 +25,8 @@ from kivy.clock import Clock
 from kivy.metrics import dp, sp
 from kivy.core.window import Window
 
-try:
-    from kivy.uix.video import Video as KivyVideo
-    HAS_KIVY_VIDEO = True
-except Exception:
-    HAS_KIVY_VIDEO = False
+from core import video_stream
+from screens.ffvideo import Video
 
 try:
     from PIL import Image as PILImage
@@ -194,14 +191,17 @@ class VideoPlayerPopup(Popup):
         super().__init__(title=os.path.basename(path),
                          content=layout, size_hint=(0.96, 0.94), **kw)
 
-        if HAS_KIVY_VIDEO:
+        video, problem = None, video_stream.missing()
+        if not problem:
+            try:
+                video = Video(path, state="play", fit_mode="contain",
+                              size_hint=(1, 1), pos_hint={"x": 0, "y": 0})
+            except video_stream.VideoError as e:
+                problem = str(e)
+        if video is not None:
             self._vf = FloatLayout(size_hint_y=0.88)
 
-            self._vid = KivyVideo(
-                source=path, state="play",
-                fit_mode="contain",
-                size_hint=(1, 1), pos_hint={"x": 0, "y": 0}
-            )
+            self._vid = video
             self._vf.add_widget(self._vid)
 
             # Control overlay at bottom
@@ -273,9 +273,9 @@ class VideoPlayerPopup(Popup):
             self._fade_ev   = None
             self._schedule_fade()
         else:
-            layout.add_widget(Label(
-                text="ffpyplayer not installed.\nRun: python3 -m pip install ffpyplayer",
-                halign="center", font_size=sp(14)))
+            words = Label(text=problem, halign="center", valign="middle", font_size=sp(14))
+            words.bind(size=lambda w, v: setattr(w, "text_size", v))
+            layout.add_widget(words)
             fb = Button(text="Open in system player",
                         size_hint_y=None, height=dp(46))
             fb.bind(on_release=lambda *a: (_open_ext(path), self.dismiss()))

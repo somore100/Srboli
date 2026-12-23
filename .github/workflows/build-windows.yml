@@ -33,6 +33,9 @@ jobs:
           KIVY_GL_BACKEND: angle_sdl2
         run: |
           pyinstaller srboli.spec --clean
+      - name: No GPL code in the build
+        shell: bash
+        run: python ci/check_licences.py dist/Srboli
       - name: Self-test (every tool loads)
         shell: bash
         run: |

@@ -10,12 +10,6 @@ from screens.video_player_screen import VideoPlayerScreen
 if not shutil.which("ffmpeg"):
     print("video player screen SKIPPED (no ffmpeg to make test videos)")
     raise SystemExit(0)
-try:
-    import ffpyplayer                                            # noqa: F401
-except ImportError:
-    print("video player screen SKIPPED (no ffpyplayer)")
-    raise SystemExit(0)
-
 d = tempfile.mkdtemp()
 for name, secs in (("one.mp4", 1), ("two.mp4", 6)):
     subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",

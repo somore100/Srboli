@@ -12,7 +12,9 @@ Optional, per feature — install only what you need:
 - `Pillow` — image thumbnails, EXIF read/write, image previews
 - `opencv-python` — video thumbnails, frame strips, video metadata
 - `pygame` — Music Player playback
-- `ffpyplayer` — in-app video playback (Gallery Sorter)
+- the `ffmpeg`, `ffprobe` and `ffplay` programs — in-app video playback (not Python packages; see
+  `core/video_stream.py`). Don't add `ffpyplayer`: its FFmpeg is GPL, and `ci/check_licences.py`
+  fails a build that contains it
 - `psutil` — System Stats (Linux/Windows; Android uses a bundled fallback)
 - `GPUtil` or `nvidia-smi` — GPU stats
 - `ping3` — ping without shelling out to the system `ping`

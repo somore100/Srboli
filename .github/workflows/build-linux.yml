@@ -35,6 +35,9 @@ jobs:
           KIVY_NO_CONSOLELOG: "1"
         run: |
           xvfb-run -a pyinstaller srboli.spec
+      - name: No GPL code in the build
+        shell: bash
+        run: python ci/check_licences.py dist/Srboli
       - name: Self-test (every tool loads)
         shell: bash
         run: |

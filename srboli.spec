@@ -1,5 +1,6 @@
 # srboli.spec
 import os
+from importlib.metadata import PackageNotFoundError, distribution
 from PyInstaller.utils.hooks import collect_data_files, collect_all
 # Screens are loaded with importlib (main.try_import), so PyInstaller's import
 # scan never sees them or the core.* modules only they use. List every module
@@ -26,7 +27,17 @@ datas = [
     ('voice_samples', 'voice_samples'),
 ]
 datas += collect_data_files('kivy')
-datas += collect_data_files('ffpyplayer')
+# the licence texts of what is bundled travel with the build
+datas += [('THIRD_PARTY_NOTICES.md', '.'), ('license.txt', '.')]
+for _name in ('kivy', 'pillow', 'filetype', 'pypdf', 'opencv-python', 'numpy', 'psutil',
+              'pygame', 'send2trash', 'cryptography', 'vosk', 'certifi', 'sounddevice'):
+    try:
+        _dist = distribution(_name)
+    except PackageNotFoundError:
+        continue
+    for _file in _dist.files or []:
+        if _file.name.upper().startswith(('LICENSE', 'LICENCE', 'COPYING', 'NOTICE')):
+            datas.append((str(_file.locate()), 'licenses/' + _name))
 # Speech to text: vosk loads its own library, which PyInstaller cannot see
 vosk_datas, vosk_binaries, vosk_hidden = collect_all('vosk')
 datas += vosk_datas
@@ -34,9 +45,6 @@ hiddenimports = ['screens', 'core', 'feedback_kit'] + _modules('screens') + _mod
     'kivy',
     'kivy.core.window',
     'kivy.core.text.markup',
-    'kivy.uix.video',
-    'ffpyplayer',
-    'ffpyplayer.player',
     'PIL',
     'PIL.Image',
     'cv2',
@@ -68,6 +76,11 @@ a = Analysis(
     excludes=[
         'pytest',
         'kivy.tests',
+        # GPL: must never end up in a build (ci/check_licences.py fails if it does)
+        'ffpyplayer',
+        'readline',
+        '_gdbm',
+        'mutagen',
     ],
     noarchive=False,
 )
