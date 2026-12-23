@@ -6,11 +6,13 @@
 import os
 
 from kivy.clock import Clock
+from kivy.core.window import Window
 from kivy.metrics import dp, sp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
 from kivy.uix.filechooser import FileChooserListView
 from kivy.uix.label import Label
+from kivy.uix.modalview import ModalView
 from kivy.uix.popup import Popup
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.slider import Slider
@@ -65,6 +67,8 @@ class VideoPlayerScreen(ToolScreen):
         self.video = None
         self._tick_ev = None
         self._seeking = False
+        self._full = None                   # the full-screen view while it is open
+        self._list_wanted = False           # "List" was pressed: keep it beside the video
 
         adds = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(6))
         adds.add_widget(_btn("+ Videos", lambda: self._choose(folder=False)))
@@ -78,10 +82,11 @@ class VideoPlayerScreen(ToolScreen):
         self.now.bind(size=lambda w, v: setattr(w, "text_size", v))
         self.body.add_widget(self.now)
 
-        self.picture = BoxLayout(size_hint_y=1.4)
+        self.picture = BoxLayout()
         if not ANDROID:
             self.body.add_widget(self.picture)
-            bar = BoxLayout(size_hint_y=None, height=dp(30), spacing=dp(6))
+            bar = self.bar = BoxLayout(size_hint_y=None, height=dp(30), spacing=dp(6))
+            self.picture.bind(on_touch_down=self._picture_touch)
             self.pos_label = Label(text="0:00", size_hint_x=None, width=dp(58), font_size=sp(12))
             self.seek = Slider(min=0, max=1, value=0)
             self.seek.bubble = lambda share: sliders.clock(share * (getattr(self.video, "duration", 0) or 0))
@@ -91,7 +96,7 @@ class VideoPlayerScreen(ToolScreen):
                 bar.add_widget(w)
             self.body.add_widget(bar)
 
-        ctl = BoxLayout(size_hint_y=None, height=dp(46), spacing=dp(6))
+        ctl = self.ctl = BoxLayout(size_hint_y=None, height=dp(46), spacing=dp(6))
         ctl.add_widget(_btn("|< Previous", lambda: self.step(-1)))
         if not ANDROID:
             ctl.add_widget(_btn("-10s", lambda: self.jump(-10), size_hint_x=0.6))
@@ -100,6 +105,9 @@ class VideoPlayerScreen(ToolScreen):
         if not ANDROID:
             ctl.add_widget(_btn("+10s", lambda: self.jump(10), size_hint_x=0.6))
         ctl.add_widget(_btn("Next >|", lambda: self.step(1)))
+        if not ANDROID:
+            self.full_btn = _btn("Full screen", lambda: self.full_screen(self._full is None))
+            ctl.add_widget(self.full_btn)
         self.body.add_widget(ctl)
 
         acts = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(6))
@@ -110,13 +118,83 @@ class VideoPlayerScreen(ToolScreen):
             acts.add_widget(self.auto)
         acts.add_widget(_btn("Rename", self._ask_rename))
         acts.add_widget(_btn("Delete", self._ask_delete))
+        if not ANDROID:
+            self.list_btn = _btn("List", self.toggle_list)
+            self._plain = list(self.list_btn.background_color)
+            acts.add_widget(self.list_btn)
         self.body.add_widget(acts)
 
-        sv = ScrollView(do_scroll_x=False)
+        sv = self.sv = ScrollView(do_scroll_x=False)
         self.list_box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(3))
         self.list_box.bind(minimum_height=self.list_box.setter("height"))
         sv.add_widget(self.list_box)
         self.body.add_widget(sv)
+        self._layout()
+
+    # ── room for the picture ─────────────────────────────────────────────
+    def _layout(self):
+        """While something plays, the picture gets all the room; otherwise the list does."""
+        if ANDROID:
+            return
+        playing = self.video is not None
+        if self._full is None:
+            self.picture.size_hint_y = 1 if playing else None
+            if not playing:
+                self.picture.height = 0
+        show = not playing or self._list_wanted
+        self.sv.size_hint_y = None if playing else 1
+        self.sv.height = dp(150) if playing and show else 0
+        self.sv.opacity, self.sv.disabled = (1, False) if show else (0, True)
+
+    def toggle_list(self):
+        self._list_wanted = not self._list_wanted
+        self.list_btn.background_color = theme.ACCENT if self._list_wanted else self._plain
+        self._layout()
+
+    def full_screen(self, on):
+        """Only the picture and its controls, over the whole display."""
+        if ANDROID or on == (self._full is not None) or (on and self.video is None):
+            return
+        parts = (self.picture, self.bar, self.ctl)
+        if on:
+            self._places = [self.body.children.index(w) for w in parts]
+            self._was_full = Window.fullscreen
+            view = self._full = ModalView(size_hint=(1, 1), auto_dismiss=False)
+            box = BoxLayout(orientation="vertical", spacing=dp(6), padding=dp(6))
+            for w in parts:
+                self.body.remove_widget(w)
+                box.add_widget(w)
+            self.picture.size_hint_y = 1
+            view.add_widget(box)
+            view.open(animation=False)
+            Window.fullscreen = "auto"
+            Window.bind(on_key_down=self._full_key)
+            self.full_btn.text = "Exit full"
+        else:
+            view, self._full = self._full, None
+            Window.unbind(on_key_down=self._full_key)
+            box = self.picture.parent
+            for w, place in sorted(zip(parts, self._places), key=lambda p: p[1]):
+                box.remove_widget(w)
+                self.body.add_widget(w, index=place)
+            view.dismiss(animation=False)
+            Window.fullscreen = self._was_full
+            self.full_btn.text = "Full screen"
+            self._layout()
+
+    def _full_key(self, window, code, *a):
+        action = {27: lambda: self.full_screen(False), ord("f"): lambda: self.full_screen(False),
+                  32: self.toggle, 276: lambda: self.jump(-10), 275: lambda: self.jump(10),
+                  ord("n"): lambda: self.step(1), ord("p"): lambda: self.step(-1)}.get(code)
+        if action:
+            action()
+        return True
+
+    def _picture_touch(self, widget, touch):
+        if getattr(touch, "is_double_tap", False) and widget.collide_point(*touch.pos):
+            self.full_screen(self._full is None)
+            return True
+        return False
 
     # ── the list ─────────────────────────────────────────────────────────
     def add(self, paths):
@@ -215,6 +293,7 @@ class VideoPlayerScreen(ToolScreen):
         self.picture.add_widget(self.video)
         self.play_btn.text = "Pause"
         self._tick_ev = Clock.schedule_interval(self._tick, 0.25)
+        self._layout()
 
     def _unload(self):
         if self._tick_ev is not None:
@@ -230,6 +309,7 @@ class VideoPlayerScreen(ToolScreen):
             self.play_btn.text = "Play"
             self.pos_label.text = self.dur_label.text = "0:00"
             self.seek.value = 0
+        self._layout()
 
     def _ended(self, video, eos):
         if eos and self.auto.state == "down":
@@ -310,4 +390,5 @@ class VideoPlayerScreen(ToolScreen):
             self.now.text = msg if self.queue.current is None else self.now.text
 
     def on_leave(self, *a):
+        self.full_screen(False)
         self._unload()

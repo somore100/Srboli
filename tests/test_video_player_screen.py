@@ -34,6 +34,20 @@ assert run(8, lambda: sc.video is not None and sc.video.duration > 0)
 assert run(8, lambda: sc.queue.index == 1), "the next video did not start by itself"
 assert run(8, lambda: sc.video is not None and sc.video.position > 0.5 and sc.dur_label.text == "0:06")
 assert 0 < sc.seek.value < 1
+run(0.3)
+assert sc.picture.height > sc.height * 0.4 and sc.sv.height == 0, (sc.picture.height, sc.height)
+sc.toggle_list(); run(0.3)
+assert sc.sv.height > 0 and not sc.sv.disabled
+sc.toggle_list()
+order = list(sc.body.children)
+sc.full_screen(True); run(0.5)
+assert sc.full_btn.text == "Exit full" and sc.picture.height > Window.height * 0.7
+Window.dispatch("on_key_down", 32, 0, None, [])
+assert sc.video.state == "pause"
+Window.dispatch("on_key_down", 32, 0, None, [])
+Window.dispatch("on_key_down", 27, 0, None, [])
+run(0.3)
+assert sc._full is None and list(sc.body.children) == order
 sc.toggle(); assert sc.video.state == "pause" and sc.play_btn.text == "Play"
 sc.toggle(); assert sc.video.state == "play"
 before = sc.video.position
