@@ -32,7 +32,7 @@ except ImportError:
     HAS_CV2 = False
 
 import app_data
-from core import safe_write
+from core import metadata_strip, safe_write
 from core.jsonio import read_json, write_json_atomic
 
 
@@ -570,10 +570,13 @@ class MetadataPanel(BoxLayout):
 
     def _confirm_strip_all(self, edit_popup):
         layout = BoxLayout(orientation="vertical", padding=10, spacing=10)
-        layout.add_widget(Label(
-            text="This permanently removes ALL metadata (EXIF, ICC "
-                 "profile, everything) from this file. There is no undo.",
-            halign="center"))
+        warn = Label(
+            text="This removes the hidden data from the file: place, camera, "
+                 "date, comments. The picture and its colours stay exactly "
+                 "as they are. There is no undo.",
+            halign="center", valign="middle")
+        warn.bind(size=warn.setter("text_size"))
+        layout.add_widget(warn)
         row = BoxLayout(size_hint_y=None, height=dp(44), spacing=6)
         yes = Button(text="Strip everything", background_color=(0.5,0.2,0.2,1))
         no = Button(text="Cancel")
@@ -634,14 +637,7 @@ class MetadataPanel(BoxLayout):
     def _strip_all_metadata(self, path, callback):
         def worker():
             try:
-                img = PILImage.open(path)
-                img.load()
-                # Rebuilding the image from raw pixel bytes (rather than
-                # re-saving the original) drops EXIF, ICC profile, XMP -
-                # everything, not just the fields this screen knows about.
-                clean = PILImage.frombytes(img.mode, img.size, img.tobytes())
-                kw = {"quality": 95} if (img.format or "") == "JPEG" else {}
-                safe_write.save_image_atomic(clean, path, format_hint=img.format, **kw)
+                metadata_strip.strip_file(path)     # no re-compression
                 Clock.schedule_once(lambda dt: callback(True, None))
             except Exception as e:
                 Clock.schedule_once(lambda dt: callback(False, str(e)))
