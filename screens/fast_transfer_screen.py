@@ -10,8 +10,10 @@
 # discrete batches - as soon as one finishes, the next one starts,
 # rather than waiting for a whole group of N to complete first).
 #
-# The engine (file collection, the parallel copy/move, the "is it finished?"
-# check, auto-tune and the scope note about when this helps and when it hurts)
+# Files already there are compared by contents and handled by the rules under
+# "Rules and settings", and everything copied or moved is read back and checked.
+#
+# The engine (file collection, planning, the parallel copy/move, the check, auto-tune and the scope note about when this helps and when it hurts)
 # lives in core/transfer_core.py, Kivy-free and tested. This screen is only
 # the buttons.
 
@@ -31,17 +33,33 @@ from kivy.uix.popup import Popup
 from kivy.clock import Clock
 from kivy.metrics import dp, sp
 
+import app_data
 from core import theme
 from core.advanced import Advanced
+from core.jsonio import read_json, write_json_atomic
 from screens.scaffold import ToolScreen
 
 from core.file_sorter_core import _fmt_size
 from core.transfer_core import (
     collect_files_with_relpaths, detect_rotational, recommend_concurrency,
-    run_transfer, autotune, clamp_workers,
+    run_transfer, autotune, clamp_workers, plan, space_needed, nesting_problem,
+    empty_folders, tidy_source, Rules,
 )
 
 MODES = ["Copy", "Move"]
+# what each choice says on screen -> what the engine calls it
+SAME = {"Skip it": "skip", "Replace it": "replace", "Keep both": "both"}
+DIFFERENT = {"Keep both": "both", "Replace": "replace", "Newer one wins": "newer", "Skip": "skip"}
+ORIGINALS = {"Leave the original": False, "Delete the original": True}
+SHOWN = 200                     # lines of the report on screen
+
+
+def _settings_path():
+    return os.path.join(app_data.subdir("config"), "fast_copy.json")
+
+
+def _word(choices, value, default):
+    return next((word for word, v in choices.items() if v == value), default)
 
 
 class FastTransferScreen(ToolScreen):
@@ -56,17 +74,24 @@ class FastTransferScreen(ToolScreen):
         self._stop_requested = False
         self._transferred_bytes = 0
         self._done_count = 0
-        self._error_lines = []
         self._go = False            # start copying once the folder has been looked at
         self._asked_move = False
+        self._skip_check = False
+        self._checking = False
+        self._recommended = 4
+        self._problems, self._empty = [], []
+        saved = read_json(_settings_path(), {})
 
         root = self.body
         root.add_widget(self._line("Copies a folder, several files at once. Best for lots of "
                                    "small files.", 40))
 
+        self._folder_btns = []
+
         def folder(number, text, which):
             b = Button(text=f"{number}. {text}", size_hint_y=None, height=dp(48))
             b.bind(on_release=lambda *a: self._pick_folder(which))
+            self._folder_btns.append(b)
             root.add_widget(b)
             lbl = self._line("(none chosen)", 22, color=(0.7, 0.9, 0.7, 1))
             lbl.shorten, lbl.shorten_from = True, "left"
@@ -87,32 +112,54 @@ class FastTransferScreen(ToolScreen):
 
         self._status = self._line("", 40, color=(0.6, 0.8, 1, 1))
         root.add_widget(self._status)
+        self._summary = self._line("", 22, color=(0.65, 0.68, 0.75, 1))
+        self._summary.shorten, self._summary.shorten_from = True, "right"
+        root.add_widget(self._summary)
 
-        adv = self.advanced = Advanced()
+        adv = self.advanced = Advanced("Rules and settings")
         opt_row = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(8))
         self._mode_spinner = Spinner(text="Copy", values=MODES, size_hint_x=None, width=dp(100))
         self._mode_spinner.bind(text=lambda *a: self._mark_stale())
         opt_row.add_widget(Label(text="Do:", font_size=sp(12), size_hint_x=None, width=dp(30)))
         opt_row.add_widget(self._mode_spinner)
-        self._overwrite_cb = CheckBox(active=False, size_hint=(None, None), size=(dp(24), dp(40)))
-        opt_row.add_widget(self._overwrite_cb)
-        opt_row.add_widget(self._line("Overwrite files already there", 40))
+        self._recursive_cb = CheckBox(active=saved.get("recursive", True), size_hint=(None, None),
+                                      size=(dp(24), dp(40)))
+        self._recursive_cb.bind(active=lambda *a: (self._mark_stale(), self._remember()))
+        opt_row.add_widget(self._recursive_cb)
+        opt_row.add_widget(self._line("Include subfolders", 40))
         adv.add(opt_row)
 
-        sub_row = BoxLayout(size_hint_y=None, height=dp(36), spacing=dp(8))
-        self._recursive_cb = CheckBox(active=True, size_hint=(None, None), size=(dp(24), dp(36)))
-        self._recursive_cb.bind(active=lambda *a: self._mark_stale())
-        sub_row.add_widget(self._recursive_cb)
-        sub_row.add_widget(self._line("Include subfolders", 36))
-        adv.add(sub_row)
+        def rule(text, choices, value):
+            row = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(8))
+            row.add_widget(self._line(text, 40))
+            pick = Spinner(text=_word(choices, value, next(iter(choices))), values=list(choices),
+                           font_size=sp(12), size_hint_x=None, width=dp(150))
+            pick.bind(text=lambda *a: self._remember())
+            row.add_widget(pick)
+            adv.add(row)
+            return pick
+
+        self._same_pick = rule("Identical file already there", SAME, saved.get("same"))
+        self._diff_pick = rule("Same name, different contents", DIFFERENT, saved.get("different"))
+        self._orig_pick = rule("Moving an identical file", ORIGINALS, saved.get("drop_same"))
+
+        other_row = BoxLayout(size_hint_y=None, height=dp(36), spacing=dp(8))
+        self._other_cb = CheckBox(active=bool(saved.get("other_names")), size_hint=(None, None),
+                                  size=(dp(24), dp(36)))
+        self._other_cb.bind(active=lambda *a: self._remember())
+        other_row.add_widget(self._other_cb)
+        other_row.add_widget(self._line("Skip files that are there under another name", 36))
+        adv.add(other_row)
 
         conc_row = BoxLayout(size_hint_y=None, height=dp(36), spacing=dp(8))
-        conc_row.add_widget(self._line("Files at once", 36))
-        self._concurrency_input = TextInput(text="4", multiline=False, input_filter="int",
-                                            font_size=sp(13), size_hint_x=None, width=dp(60))
+        conc_row.add_widget(self._line("Split into (files at once)", 36))
+        self._concurrency_input = TextInput(text=str(saved.get("workers") or ""), multiline=False,
+                                            input_filter="int", hint_text="auto",
+                                            font_size=sp(13), size_hint_x=None, width=dp(70))
+        self._concurrency_input.bind(text=lambda *a: self._remember())
         conc_row.add_widget(self._concurrency_input)
         adv.add(conc_row)
-        self._recommend_lbl = self._line("Analyze suggests how many at once; Auto-tune measures it.",
+        self._recommend_lbl = self._line("Empty means automatic. Auto-tune measures what is best.",
                                          40, color=(0.8, 0.8, 0.5, 1))
         adv.add(self._recommend_lbl)
 
@@ -124,17 +171,50 @@ class FastTransferScreen(ToolScreen):
         tune_row.add_widget(self._analyze_btn)
         tune_row.add_widget(self._tune_btn)
         adv.add(tune_row)
-        root.add_widget(adv)
 
-        log_sv = ScrollView()
+        # settings and the report scroll together, so a small screen loses nothing
+        log_sv = ScrollView(do_scroll_x=False)
+        below = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(6))
+        below.bind(minimum_height=below.setter("height"))
+        below.add_widget(adv)
         self._log_lbl = Label(text="", font_size=sp(11), halign="left",
                               valign="top", size_hint_y=None, markup=False)
         self._log_lbl.bind(texture_size=lambda *a: setattr(
             self._log_lbl, "height", self._log_lbl.texture_size[1]))
         self._log_lbl.bind(width=lambda *a: setattr(
             self._log_lbl, "text_size", (self._log_lbl.width, None)))
-        log_sv.add_widget(self._log_lbl)
+        below.add_widget(self._log_lbl)
+        log_sv.add_widget(below)
         root.add_widget(log_sv)
+        self._say_rules()
+
+    # ── rules ───────────────────────────────────────────────────────────
+    def rules(self):
+        return Rules(SAME[self._same_pick.text], DIFFERENT[self._diff_pick.text],
+                     self._other_cb.active, ORIGINALS[self._orig_pick.text])
+
+    def _say_rules(self):
+        r = self.rules()
+        self._summary.text = (f"Identical: {self._same_pick.text.lower()}.  Same name: "
+                              f"{self._diff_pick.text.lower()}.  At once: "
+                              f"{self._concurrency_input.text or 'auto'}."
+                              + ("  Originals of identical files are deleted."
+                                 if r.drop_same else ""))
+
+    def _remember(self):
+        if not hasattr(self, "_log_lbl"):
+            return                      # still being built
+        self._say_rules()
+        data = self.rules()._asdict()
+        data.update(workers=self._concurrency_input.text,
+                    recursive=self._recursive_cb.active)
+        try:
+            write_json_atomic(_settings_path(), data)
+        except OSError:
+            pass
+
+    def _workers(self):
+        return clamp_workers(self._concurrency_input.text or self._recommended)
 
     @staticmethod
     def _line(text, height, **kw):
@@ -150,15 +230,16 @@ class FastTransferScreen(ToolScreen):
         """The one big button: look at the folder, then copy (a move asks once more)."""
         if self._busy:
             return
-        moving = self._mode_spinner.text == "Move"
-        if self._pairs is None:
+        if self._mode_spinner.text == "Move" and self._asked_move and self._pairs:
+            self._run_transfer()
+        else:                           # always look again: the folder may have changed
             self._go = True
             self._run_analyze()
-        elif self._pairs and (not moving or self._asked_move):
-            self._run_transfer()
 
     # ── folder picking ──────────────────────────────────────────────────
     def _pick_folder(self, which):
+        if self._busy:
+            return
         chooser = FileChooserIconView(path=shared_storage_root(),
                                       dirselect=True)
         popup = Popup(title="Choose a folder", content=BoxLayout(),
@@ -205,25 +286,31 @@ class FastTransferScreen(ToolScreen):
             self._go = False
             self._status.text = "Choose what to copy and where to, first."
             return
-        if os.path.abspath(self._source) == os.path.abspath(self._dest):
+        problem = nesting_problem(self._source, self._dest, self._recursive_cb.active)
+        if not problem and not os.path.isdir(self._source):
+            problem = "The folder to copy is no longer there."
+        if problem:
             self._go = False
-            self._status.text = "Source and destination can't be the same folder."
+            self._status.text = problem
             return
 
-        self._busy = True
-        self._analyze_btn.disabled = True
-        self._start_btn.disabled = True
-        self._tune_btn.disabled = True
+        self._set_busy(True)
         self._status.text = "Analyzing..."
         self._log_lbl.text = ""
         recursive = self._recursive_cb.active
         source, dest = self._source, self._dest
 
         def worker():
-            pairs = collect_files_with_relpaths(source, recursive)
-            total_size = sum(
-                (os.path.getsize(p) for p, _ in pairs if os.path.exists(p)),
-                0)
+            problems = []
+            pairs = collect_files_with_relpaths(source, recursive, problems)
+            self._problems = problems
+            self._empty = empty_folders(source) if recursive else []
+            total_size = 0
+            for p, _ in pairs:
+                try:
+                    total_size += os.path.getsize(p)
+                except OSError:
+                    pass
             avg_size = (total_size / len(pairs)) if pairs else 0
             rotational = detect_rotational(dest)
             concurrency, reason = recommend_concurrency(
@@ -235,24 +322,23 @@ class FastTransferScreen(ToolScreen):
 
     def _on_analyze_done(self, pairs, total_size, avg_size, rotational,
                           concurrency, reason):
-        self._busy = False
-        self._analyze_btn.disabled = False
+        self._set_busy(False)
         self._pairs = pairs
-        self._start_btn.disabled = (len(pairs) == 0)
-        self._tune_btn.disabled = (len(pairs) == 0)
-        self._concurrency_input.text = str(concurrency)
+        self._recommended = concurrency
+        self._tune_btn.disabled = not pairs
 
         disk_note = {True: "spinning hard drive (or reports as one)",
                      False: "SSD/NVMe-like (non-rotational)",
                      None: "couldn't determine"}[rotational]
-        self._recommend_lbl.text = (
-            f"Recommended: {concurrency} - {reason}")
+        self._recommend_lbl.text = f"Recommended: {concurrency} - {reason}"
         self._status.text = (
             f"{len(pairs)} files, {_fmt_size(total_size)} total, "
             f"avg {_fmt_size(avg_size)}/file. Destination: {disk_note}.")
-        self._log_lbl.text = "" if pairs else "No files found in the source folder."
+        nothing = not pairs and not self._empty
+        self._log_lbl.text = "\n".join((["No files found in the source folder."] if nothing else [])
+                                       + self._problems[:SHOWN])
         go, self._go = self._go, False
-        if not go or not pairs:
+        if not go or nothing:
             return
         if self._mode_spinner.text == "Move":
             self._asked_move = True
@@ -261,14 +347,18 @@ class FastTransferScreen(ToolScreen):
         else:
             self._run_transfer()
 
+    def _set_busy(self, busy):
+        self._busy = busy
+        for b in [self._analyze_btn, self._start_btn, self._tune_btn] + self._folder_btns:
+            b.disabled = busy
+        self._stop_btn.disabled = True
+
     # ── auto-tune ────────────────────────────────────────────────────────
     def _run_tune(self, *a):
         if self._busy or not self._pairs:
             return
-        self._busy = True
+        self._set_busy(True)
         self._stop_requested = False
-        for b in (self._analyze_btn, self._tune_btn, self._start_btn):
-            b.disabled = True
         self._stop_btn.disabled = False
         self._log_lbl.text = ""
         pairs, dest = self._pairs, self._dest
@@ -290,11 +380,7 @@ class FastTransferScreen(ToolScreen):
         threading.Thread(target=worker, daemon=True).start()
 
     def _on_tune_done(self, out, err):
-        self._busy = False
-        self._analyze_btn.disabled = False
-        self._tune_btn.disabled = False
-        self._start_btn.disabled = not self._pairs
-        self._stop_btn.disabled = True
+        self._set_busy(False)
         if err:
             self._status.text = f"Auto-tune failed: {err}"
             return
@@ -313,71 +399,110 @@ class FastTransferScreen(ToolScreen):
 
     # ── transfer ─────────────────────────────────────────────────────────
     def _run_transfer(self, *a):
-        if self._busy or not self._pairs:
+        if self._busy or self._pairs is None:
             return
-        concurrency, warning = clamp_workers(self._concurrency_input.text or "1")
-        self._concurrency_input.text = str(concurrency)
-
-        self._busy = True
-        self._stop_requested = False
-        self._analyze_btn.disabled = True
-        self._tune_btn.disabled = True
-        self._start_btn.disabled = True
+        concurrency, warning = self._workers()
+        self._set_busy(True)
+        self._stop_requested = self._skip_check = self._checking = False
+        self._stop_btn.text = "Stop"
         self._stop_btn.disabled = False
         self._transferred_bytes = 0
         self._done_count = 0
-        self._error_lines = []
         self._log_lbl.text = warning or ""
 
-        pairs = self._pairs
-        dest = self._dest
+        pairs, source, dest = self._pairs, self._source, self._dest
         mode = "move" if self._mode_spinner.text == "Move" else "copy"
-        overwrite = self._overwrite_cb.active
+        rules, recursive, empty = self.rules(), self._recursive_cb.active, self._empty
         total = len(pairs)
         t_start = time.time()
 
-        def log(msg):
-            pass  # per-file waiting chatter isn't shown live; errors and
-                  # skipped files are surfaced via on_result below instead
+        def say(text):
+            Clock.schedule_once(lambda dt: setattr(self._status, "text", text))
 
         def on_result(status, abs_path, dest_path, extra):
+            self._done_count += 1
             if status == "done":
-                self._done_count += 1
                 self._transferred_bytes += (extra or 0)
-            elif status == "error":
-                self._error_lines.append(f"ERROR {abs_path}: {extra}")
-            elif status == "skipped":
-                self._error_lines.append(f"SKIPPED {abs_path}: {extra}")
-            elapsed = max(time.time() - t_start, 1e-6)
-            speed = (self._transferred_bytes / elapsed) / (1024 * 1024)
-            Clock.schedule_once(lambda dt: setattr(
-                self._status, "text",
-                f"Transferring... {self._done_count}/{total} files, "
-                f"{speed:.1f} MB/s"))
+            speed = self._transferred_bytes / max(time.time() - t_start, 1e-6) / (1024 * 1024)
+            say(f"{'Moving' if mode == 'move' else 'Copying'}... {self._done_count}/{total} "
+                f"files, {speed:.1f} MB/s, {concurrency} at once")
+
+        def progress(stage, done, count):
+            if stage == "compare":
+                say(f"Looking at what is already there... {done}/{count}")
+            else:
+                if not self._checking:
+                    self._checking = True
+                    Clock.schedule_once(lambda dt: setattr(self._stop_btn, "text", "Skip check"))
+                    Clock.schedule_once(lambda dt: setattr(self._stop_btn, "disabled", False))
+                say(f"Checking every file against its original... {done}/{count}")
 
         def worker():
-            run_transfer(pairs, dest, mode, concurrency, overwrite=overwrite,
-                        stop_check=lambda: self._stop_requested,
-                        log=log, on_result=on_result)
-            Clock.schedule_once(lambda dt: self._on_transfer_done())
+            results, error = None, None
+            try:
+                stop = lambda: self._stop_requested
+                items = plan(pairs, dest, rules, concurrency, stop,
+                             lambda i, n: progress("compare", i, n))
+                need, free = space_needed(items, mode, dest)
+                if free is not None and need > free:
+                    error = (f"Not enough room there: {_fmt_size(need)} needed, "
+                             f"{_fmt_size(free)} free. Nothing was copied.")
+                else:
+                    results = run_transfer(
+                        pairs, dest, mode, concurrency, rules=rules, items=items,
+                        stop_check=stop, on_result=on_result, progress=progress,
+                        skip_check=lambda: self._skip_check)
+                    if recursive and not self._stop_requested:
+                        for folder in empty:
+                            try:
+                                os.makedirs(os.path.join(dest, folder), exist_ok=True)
+                            except OSError as e:
+                                self._problems.append(f"{folder}: {e}")
+                        if mode == "move":
+                            tidy_source(source)
+            except Exception as e:                  # never leave the screen stuck
+                error = f"It stopped on a problem: {e}"
+            Clock.schedule_once(lambda dt: self._on_transfer_done(results, mode, error))
 
         threading.Thread(target=worker, daemon=True).start()
 
     def _request_stop(self, *a):
-        self._stop_requested = True
+        if self._checking:
+            self._skip_check = True
+            self._status.text = "Leaving out the rest of the check..."
+        else:
+            self._stop_requested = True
+            self._status.text = "Stopping... (finishing files already in flight)"
         self._stop_btn.disabled = True
-        self._status.text = "Stopping... (finishing files already in flight)"
 
-    def _on_transfer_done(self):
-        self._busy = False
-        self._analyze_btn.disabled = False
-        self._stop_btn.disabled = True
+    def _on_transfer_done(self, results, mode, error):
+        self._set_busy(False)
+        self._stop_btn.text = "Stop"
         self._pairs = None
-        self._start_btn.disabled = True
-        n_errors = len(self._error_lines)
-        self._status.text = (
-            f"Done. {self._done_count} transferred"
-            f"{f', {n_errors} error/skipped' if n_errors else ''}.")
         self._asked_move = False
-        self._log_lbl.text = ("\n".join(self._error_lines) if self._error_lines
-                              else "All files transferred with no errors.")
+        self._checking = False
+        if results is None:
+            self._status.text = error or "Nothing was done."
+            return
+        count = {}
+        for status, *_rest in results:
+            count[status] = count.get(status, 0) + 1
+        moved = "moved" if mode == "move" else "copied"
+        parts = [f"{count.get('done', 0)} {moved} and checked"]
+        for status, words in (("same", "already there"), ("kept", "left by your rules"),
+                              ("unchecked", f"{moved} but not checked"), ("skipped", "in use"),
+                              ("stopped", "not started"), ("error", "with a problem"),
+                              ("bad", "failed the check")):
+            if count.get(status):
+                parts.append(f"{count[status]} {words}")
+        head = "Stopped" if self._stop_requested else "Done"
+        self._status.text = f"{head}. " + ", ".join(parts) + "."
+
+        order = {"bad": 0, "error": 1, "skipped": 2, "unchecked": 3, "kept": 4, "same": 5}
+        lines = [f"{status.upper()} {src}: {extra}" for status, src, _dst, extra in
+                 sorted((r for r in results if r[0] in order), key=lambda r: order[r[0]])]
+        lines = self._problems + lines
+        if not lines:
+            lines = ["Every file was read back and matches its original."]
+        more = len(lines) - SHOWN
+        self._log_lbl.text = "\n".join(lines[:SHOWN]) + (f"\n... and {more} more" if more > 0 else "")

@@ -117,6 +117,8 @@ Latest release: **5.94**.
 
 **Not released yet**
 
+- **Fast Copy, fixed**: with several files at once, **Move could lose a file** when two ended up with the same name. Unreadable folders are now named instead of silently left out, empty folders come along, and a destination inside the source is refused.
+- Fast Copy: files already there are **compared by contents** (identical ones are skipped), with rules for what to do, a choice of how many files at once, and at the end **every copy is read back and checked**. A move to another drive removes an original only after its copy passed.
 - The Video Player opens downloaded stream files (`.ts`, `.m2ts`, `.mts`, `.mpg`).
 - Video Player: **speed** from 0.25x to 2x, **frame by frame**, a frames-per-second limit and a choice of sharpness, with a line showing what is really being drawn. Large videos are cheaper to play. On phones: speed and frame by frame.
 - **Vault, safer**: a damaged list of files falls back to its spare copy, files missing from the list can be brought back, the key file is kept twice, and a new vault never writes over an old one.

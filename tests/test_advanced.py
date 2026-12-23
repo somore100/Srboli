@@ -52,7 +52,7 @@ assert "a.txt" in found and os.path.exists(os.path.join(src, "a.txt"))
 
 sc._mode_spinner.text = "Move"                           # moving asks for a second press
 assert sc._start_btn.text == "Move"
-sc._overwrite_cb.active = True
+sc._orig_pick.text = "Delete the original"              # a.txt is already there, identical
 sc.start()
 assert wait(lambda: not sc._busy and "Press Move again" in sc._status.text), sc._status.text
 assert os.path.exists(os.path.join(src, "a.txt"))

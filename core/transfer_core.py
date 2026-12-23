@@ -21,15 +21,21 @@
 # not touched for a while (nearly all of them) pass with one stat() and no
 # sleeping; before this, every file paid ~0.45 s of sleeping, which made
 # "more workers" look like a big win only because they overlapped the sleeps.
-# Copies and moves go through file_safety.safe_copy / safe_move: the destination
-# only appears once complete and verified, and a cross-disk move deletes the
-# original last.
+# A run has three steps:
+#   1. plan(): decide every destination name before anything is written, so no two
+#      files can land on one, and apply the rules for files that are already there
+#      (compared by contents, not only by name);
+#   2. copy (or rename, for a move on one disk), several files at once;
+#   3. check(): read every copy back from the disk and compare it with the original.
+#      A move across disks removes an original only after its copy passed.
 
+import errno
 import os
 import platform
 import shutil
 import tempfile
 import time
+from collections import namedtuple
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from core import file_safety
@@ -46,6 +52,14 @@ TUNE_MAX_BYTES = 64 * 1024 * 1024
 TUNE_MIN_FILES = 8            # fewer than this and the result means nothing
 TUNE_TOLERANCE = 0.10         # "as fast as the best" = within 10 %
 TUNE_REPEATS = 2              # best of two runs per setting
+
+# what to do about files that are already at the destination
+SAME = ("skip", "replace", "both")                 # same name, same contents
+DIFFERENT = ("both", "replace", "newer", "skip")   # same name, other contents
+# other_names: also skip a file whose contents are there under another name
+# drop_same:   when moving, remove the original of a file that is already there
+Rules = namedtuple("Rules", "same different other_names drop_same",
+                   defaults=("skip", "both", False, False))
 
 
 def clamp_workers(value):
@@ -66,24 +80,211 @@ def clamp_workers(value):
 
 
 # ── finding the files ────────────────────────────────────────────────────────
-def collect_files_with_relpaths(source, recursive=True):
+def collect_files_with_relpaths(source, recursive=True, problems=None):
     """[(abs_path, rel_path), ...] for every regular file under `source`
     (rel_path rebuilds the folder structure under the destination). Temporary
-    files left by an interrupted safe copy are skipped."""
+    files left by an interrupted safe copy are skipped. What can't be looked at
+    is named in `problems`, so it is never silently missing."""
+    problems = [] if problems is None else problems
+
+    def unreadable(e):
+        problems.append(f"{e.filename}: could not be read ({e.strerror or e})")
+
     pairs = []
     if recursive:
-        for root, _dirs, files in os.walk(source):
+        for root, dirs, files in os.walk(source, onerror=unreadable):
+            for name in dirs:
+                if os.path.islink(os.path.join(root, name)):
+                    problems.append(f"{os.path.join(root, name)}: a link to a folder, "
+                                    "not followed")
             for name in files:
                 if TEMP_MARK in name:
                     continue
                 abs_path = os.path.join(root, name)
                 pairs.append((abs_path, os.path.relpath(abs_path, source)))
     else:
-        for name in os.listdir(source):
+        try:
+            names = os.listdir(source)
+        except OSError as e:
+            unreadable(e)
+            return pairs
+        for name in names:
             abs_path = os.path.join(source, name)
             if TEMP_MARK not in name and os.path.isfile(abs_path):
                 pairs.append((abs_path, name))
     return pairs
+
+
+def empty_folders(source):
+    """Folders with nothing in them, relative to source (they would be forgotten)."""
+    return [os.path.relpath(root, source) for root, dirs, files in os.walk(source)
+            if not dirs and not files and root != source]
+
+
+def tidy_source(source):
+    """After a move: remove the folders inside source that are now empty."""
+    for root, _dirs, _files in os.walk(source, topdown=False):
+        if root != source:
+            try:
+                os.rmdir(root)                  # only works on an empty one
+            except OSError:
+                pass
+
+
+def nesting_problem(source, dest, recursive=True):
+    """'' when source and dest can be used together, else why not."""
+    a, b = os.path.realpath(source), os.path.realpath(dest)
+    if os.path.normcase(a) == os.path.normcase(b):
+        return "Source and destination can't be the same folder."
+    if recursive and os.path.normcase(b).startswith(os.path.normcase(a.rstrip(os.sep)) + os.sep):
+        return "The destination is inside what you are copying. Choose a folder outside it."
+    return ""
+
+
+def space_needed(items, mode, dest_root):
+    """(bytes to be written, bytes free there or None) for a planned run."""
+    folder = os.path.abspath(dest_root)
+    while not os.path.isdir(folder) and os.path.dirname(folder) != folder:
+        folder = os.path.dirname(folder)
+    total = 0
+    for item in items:
+        if item["action"] in ("skip", "error"):
+            continue
+        # a move within one disk writes nothing
+        if not (mode == "move" and file_safety._same_device(item["src"], os.path.join(folder, "x"))):
+            total += item["size"]
+    try:
+        return total, shutil.disk_usage(folder).free
+    except OSError:
+        return total, None
+
+
+# ── planning: every name decided before anything is written ──────────────────
+def same_content(a, b):
+    return (os.path.getsize(a) == os.path.getsize(b)
+            and file_safety.disk_hash(a) == file_safety.disk_hash(b))
+
+
+def _by_size(folder):
+    found = {}
+    for root, _dirs, files in os.walk(folder):
+        for name in files:
+            if TEMP_MARK not in name:
+                path = os.path.join(root, name)
+                try:
+                    found.setdefault(os.path.getsize(path), []).append(path)
+                except OSError:
+                    pass
+    return found
+
+
+def plan(pairs, dest_root, rules=Rules(), workers=4, stop_check=None, progress=None):
+    """[item] in the order of pairs: {"src", "rel", "dst", "size", "action": "copy" |
+    "replace" | "skip" | "error", "why", "same": it is already there, identical}."""
+    stopped = lambda: bool(stop_check and stop_check())
+
+    def look(pair):
+        src, dst = pair[0], os.path.join(dest_root, pair[1])
+        try:
+            size = os.path.getsize(src)
+            if stopped():
+                return size, "stopped"
+            if os.path.isfile(dst):
+                if os.path.samefile(src, dst):
+                    return size, "itself"
+                return size, "same" if same_content(src, dst) else "differs"
+            return size, "blocked" if os.path.lexists(dst) else "free"
+        except OSError as e:
+            return 0, f"error: {e}"
+
+    looked = []
+    with ThreadPoolExecutor(max_workers=clamp_workers(workers)[0]) as pool:
+        for found in pool.map(look, pairs):
+            looked.append(found)
+            if progress:
+                progress(len(looked), len(pairs))
+
+    def newer(src, dst):
+        try:
+            return os.path.getmtime(src) > os.path.getmtime(dst) + 1
+        except OSError:
+            return False
+
+    # a file that is about to be overwritten with something else proves nothing
+    changing = {os.path.realpath(os.path.join(dest_root, rel))
+                for (src, rel), (_size, found) in zip(pairs, looked)
+                if found == "differs" and (rules.different == "replace" or (
+                    rules.different == "newer" and newer(src, os.path.join(dest_root, rel))))}
+    there = _by_size(dest_root) if rules.other_names else {}
+    hashes, sources = {}, {os.path.realpath(a) for a, _r in pairs}
+    taken, items = set(), []
+
+    def hash_of(path):
+        if path not in hashes:
+            hashes[path] = file_safety.disk_hash(path)
+        return hashes[path]
+
+    def free_name(path):
+        base, ext = os.path.splitext(path)
+        name, n = path, 0
+        while os.path.lexists(name) or name.casefold() in taken:
+            n += 1
+            name = f"{base} ({n}){ext}"
+        return name
+
+    def elsewhere(src, size):
+        for other in there.get(size, []):
+            try:
+                real = os.path.realpath(other)
+                if real not in sources and real not in changing and hash_of(other) == hash_of(src):
+                    return other
+            except OSError:
+                pass
+        return None
+
+    for (src, rel), (size, found) in zip(pairs, looked):
+        wanted = os.path.join(dest_root, rel)
+        item = {"src": src, "rel": rel, "dst": wanted, "size": size, "action": "copy",
+                "why": "", "same": False}
+        items.append(item)
+        if found == "stopped":
+            item.update(action="skip", why="stopped")
+            continue
+        if found.startswith("error"):
+            item.update(action="error", why=found[7:])
+            continue
+        if found == "itself":
+            item.update(action="skip", why="it is the same file")
+        elif found == "same":
+            if rules.same == "skip":
+                item.update(action="skip", why="already there, identical", same=True)
+            elif rules.same == "replace":
+                item["action"] = "replace"
+        elif found == "differs":
+            if rules.different == "replace":
+                item["action"] = "replace"
+            elif rules.different == "newer":
+                if newer(src, wanted):
+                    item["action"] = "replace"
+                else:
+                    item.update(action="skip", why="the one there is as new or newer")
+            elif rules.different == "skip":
+                item.update(action="skip", why="a different file has that name")
+        elif found == "free" and rules.other_names:
+            twin = elsewhere(src, size)
+            if twin:
+                item.update(action="skip", same=True, dst=twin,
+                            why=f"already there as {os.path.relpath(twin, dest_root)}")
+        if item["action"] == "skip":
+            continue
+        # never two files to one name, and never over something still to be copied
+        if item["action"] == "replace" and (wanted.casefold() in taken
+                                            or os.path.realpath(wanted) in sources):
+            item["action"] = "copy"
+        if item["action"] == "copy":
+            item["dst"] = free_name(wanted)
+        taken.add(item["dst"].casefold())
+    return items
 
 
 def detect_rotational(path):
@@ -139,68 +340,127 @@ def recommend_concurrency(file_count, avg_size_bytes, rotational):
     return min(6, file_count), reason
 
 
-# ── one file, and the whole run ──────────────────────────────────────────────
-def unique_dest_path(path):
-    if not os.path.exists(path):
-        return path
-    base, ext = os.path.splitext(path)
-    n = 1
-    while os.path.exists(f"{base} ({n}){ext}"):
-        n += 1
-    return f"{base} ({n}){ext}"
-
-
-def transfer_one(abs_path, rel_path, dest_root, mode, overwrite, stop_check,
-                 log, settle=TRANSFER_SETTLE_SECONDS, max_wait=TRANSFER_MAX_WAIT):
-    """-> (status, abs_path, dest_path, size_or_message); status is "done",
-    "error", "stopped" or "skipped" (still in use after max_wait: left alone)."""
+# ── copying ──────────────────────────────────────────────────────────────────
+def transfer_one(item, mode, stop_check, log, settle=TRANSFER_SETTLE_SECONDS,
+                 max_wait=TRANSFER_MAX_WAIT):
+    """Carry out one planned item. -> (status, src, dst, size_or_message); status is
+    "done", "same" (an identical one is there), "kept" (left because of a rule),
+    "skipped" (still in use after max_wait), "stopped" or "error"."""
+    src, dst = item["src"], item["dst"]
+    if item["action"] == "error":
+        return ("error", src, None, item["why"])
+    if item["action"] == "skip":
+        if item["why"] == "stopped":
+            return ("stopped", src, None, None)
+        return ("same" if item["same"] else "kept", src, dst, item["why"])
     if stop_check and stop_check():
-        return ("stopped", abs_path, None, None)
-    dest_path = os.path.join(dest_root, rel_path)
+        return ("stopped", src, None, None)
     try:
-        os.makedirs(os.path.dirname(dest_path), exist_ok=True)
-    except Exception as e:
-        return ("error", abs_path, None, str(e))
-    if not overwrite:
-        dest_path = unique_dest_path(dest_path)
-
-    if not file_safety.wait_until_ready(abs_path, settle=settle,
-                                        poll_interval=0.25, max_wait=max_wait,
-                                        log=log, stop_check=stop_check):
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+    except OSError as e:
+        return ("error", src, None, str(e))
+    if not file_safety.wait_until_ready(src, settle=settle, poll_interval=0.25,
+                                        max_wait=max_wait, log=log, stop_check=stop_check):
         if stop_check and stop_check():
-            return ("stopped", abs_path, None, None)
-        if os.path.exists(abs_path):
-            return ("skipped", abs_path, None,
+            return ("stopped", src, None, None)
+        if os.path.exists(src):
+            return ("skipped", src, None,
                     f"still in use after {int(max_wait)}s - left where it is")
-        return ("error", abs_path, None, "file disappeared while waiting for it")
+        return ("error", src, None, "file disappeared while waiting for it")
+    replace = item["action"] == "replace"
     try:
-        size = os.path.getsize(abs_path)
-        if mode == "move":
-            file_safety.safe_move(abs_path, dest_path, overwrite=overwrite)
-        else:
-            file_safety.safe_copy(abs_path, dest_path, overwrite=overwrite)
-        return ("done", abs_path, dest_path, size)
+        item["size"] = os.path.getsize(src)
+        if not replace and os.path.lexists(dst):
+            raise FileExistsError(f"{dst} appeared meanwhile; nothing was written over")
+        if mode == "move" and file_safety._same_device(src, dst):
+            try:
+                os.replace(src, dst)            # the data does not move at all
+                item["how"] = "renamed"
+                return ("done", src, dst, item["size"])
+            except OSError as e:
+                if e.errno != errno.EXDEV:
+                    raise
+        item["before"] = file_safety._sig(src)
+        item["digest"] = file_safety.safe_copy(src, dst, overwrite=replace, hashed=True,
+                                               proven=replace)
+        item["how"] = "copied"
+        return ("done", src, dst, item["size"])
     except Exception as e:
-        return ("error", abs_path, None, str(e))
+        return ("error", src, None, str(e))
+
+
+# ── checking ─────────────────────────────────────────────────────────────────
+def check_one(item, mode, rules):
+    """After the copying. -> (status, src, dst, size_or_message) replacing the earlier
+    one: "done" (checked), "bad" (does not match), "same" or "error"."""
+    src, dst = item["src"], item["dst"]
+    try:
+        if item.get("how") == "renamed":
+            if not os.path.isfile(dst) or os.path.getsize(dst) != item["size"]:
+                return ("bad", src, dst, "not found where it was moved to")
+            return ("done", src, dst, item["size"])
+        if item.get("how") == "copied":
+            if file_safety.disk_hash(dst) != item["digest"]:
+                os.remove(dst)
+                return ("bad", src, dst, "the copy did not match and was removed; "
+                                         "the original is untouched")
+            if mode == "move":
+                if file_safety._sig(src) != item["before"]:
+                    return ("error", src, dst, "the original changed after it was copied, "
+                                               "so it was kept")
+                os.remove(src)
+            return ("done", src, dst, item["size"])
+        # an identical file was already there and the rule says the original may go
+        if os.path.samefile(src, dst) or not same_content(src, dst):
+            return ("error", src, dst, "no longer identical; the original was kept")
+        os.remove(src)
+        return ("same", src, dst, "original removed, an identical copy is there")
+    except OSError as e:
+        return ("error", src, dst, f"could not be checked: {e}")
 
 
 def run_transfer(pairs, dest_root, mode, concurrency, overwrite=False,
                  stop_check=None, log=None, on_result=None,
-                 settle=TRANSFER_SETTLE_SECONDS, max_wait=TRANSFER_MAX_WAIT):
-    """Run the transfer with up to `concurrency` files in flight. on_result(
-    status, abs_path, dest_path, size_or_message) is called from a worker
-    thread as each file finishes."""
+                 settle=TRANSFER_SETTLE_SECONDS, max_wait=TRANSFER_MAX_WAIT,
+                 rules=None, items=None, progress=None, skip_check=None):
+    """Plan, copy with up to `concurrency` files in flight, then check. Returns one
+    (status, src, dst, size_or_message) per file; see transfer_one and check_one.
+    A file whose check was skipped (skip_check) is "unchecked".
+
+    on_result(...) is called as each file is copied, progress(stage, done, total) for
+    the stages "compare" and "check". `overwrite` is short for replacing everything."""
     concurrency, _warning = clamp_workers(concurrency)
-    results = []
+    if rules is None:
+        rules = Rules("replace", "replace") if overwrite else Rules()
+    if items is None:
+        items = plan(pairs, dest_root, rules, concurrency, stop_check,
+                     progress=progress and (lambda i, n: progress("compare", i, n)))
+    results = [None] * len(items)
     with ThreadPoolExecutor(max_workers=concurrency) as pool:
-        futures = [pool.submit(transfer_one, a, r, dest_root, mode, overwrite,
-                               stop_check, log, settle, max_wait)
-                   for a, r in pairs]
+        futures = {pool.submit(transfer_one, item, mode, stop_check, log, settle,
+                               max_wait): i for i, item in enumerate(items)}
         for future in as_completed(futures):
-            result = future.result()
-            results.append(result)
+            results[futures[future]] = result = future.result()
             if on_result:
                 on_result(*result)
+
+    due = [i for i, (item, result) in enumerate(zip(items, results))
+           if result[0] == "done"
+           or (mode == "move" and rules.drop_same and result[0] == "same")]
+
+    def check(i):
+        if skip_check and skip_check():
+            item = items[i]
+            return i, ("unchecked", item["src"], item["dst"],
+                       "not checked" + ("; the original was kept" if mode == "move"
+                                        and item.get("how") != "renamed" else ""))
+        return i, check_one(items[i], mode, rules)
+
+    with ThreadPoolExecutor(max_workers=concurrency) as pool:
+        for n, (i, result) in enumerate(pool.map(check, due), 1):
+            results[i] = result
+            if progress:
+                progress("check", n, len(due))
     return results
 
 

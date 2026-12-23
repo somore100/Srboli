@@ -138,30 +138,30 @@ F.safe_copy(src2, d, overwrite=True)
 check("overwrite=True replaces", open(d, "rb").read(), b"new")
 
 # source changes DURING the copy -> abort, nothing at the destination, source intact
-real_copy2 = shutil.copy2
+real_copy2 = shutil.copyfile
 def copy_then_change(s, t):
     real_copy2(s, t)
     with open(s, "ab") as f: f.write(b"more")
-shutil.copy2 = copy_then_change
+shutil.copyfile = copy_then_change
 src3 = make("c3.bin", b"abc")
 try:
     F.safe_copy(src3, os.path.join(dst_dir, "c3.bin")); check("detects change", False, True)
 except F.FileChangedError:
     check("detects change", True, True)
 finally:
-    shutil.copy2 = real_copy2
+    shutil.copyfile = real_copy2
 check("changed copy leaves no file or temp", sorted(os.listdir(dst_dir)), ["c.bin"])
 check("source untouched", os.path.exists(src3), True)
 # copy that fails halfway leaves no temp
 def boom(s, t):
     open(t, "wb").write(b"half"); raise OSError("disk full")
-shutil.copy2 = boom
+shutil.copyfile = boom
 try:
     F.safe_copy(src3, os.path.join(dst_dir, "c4.bin")); check("failure raised", False, True)
 except OSError:
     check("failure raised", True, True)
 finally:
-    shutil.copy2 = real_copy2
+    shutil.copyfile = real_copy2
 check("failed copy cleaned up", sorted(os.listdir(dst_dir)), ["c.bin"])
 
 # move: same disk = rename; other disk = verified copy then delete
@@ -172,14 +172,14 @@ F._same_device = lambda s, d: False                       # force the cross-disk
 b = make("m2.bin", b"2" * 50)
 F.safe_move(b, os.path.join(dst_dir, "m2.bin"))
 check("cross-disk move done", (os.path.exists(b), open(os.path.join(dst_dir, "m2.bin"), "rb").read()), (False, b"2" * 50))
-shutil.copy2 = copy_then_change
+shutil.copyfile = copy_then_change
 b3 = make("m3.bin", b"3" * 50)
 try:
     F.safe_move(b3, os.path.join(dst_dir, "m3.bin")); check("changed source: move aborted", False, True)
 except F.FileChangedError:
     check("changed source: move aborted", True, True)
 finally:
-    shutil.copy2 = real_copy2
+    shutil.copyfile = real_copy2
 check("original kept when the copy is bad", (os.path.exists(b3), os.path.exists(os.path.join(dst_dir, "m3.bin"))), (True, False))
 try:
     F.safe_move(make("m4.bin"), os.path.join(dst_dir, "m2.bin")); check("move won't overwrite", False, True)

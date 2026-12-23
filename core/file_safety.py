@@ -22,7 +22,9 @@
 # and the sizes match. A move onto the same disk is a plain atomic rename; across
 # disks the original is deleted only after the verified copy is in place.
 
+import hashlib
 import os
+import shutil
 import stat
 import sys
 import threading
@@ -214,16 +216,50 @@ def _temp_name(dst):
     return tmp
 
 
-def safe_copy(src, dst, overwrite=False):
+def disk_hash(path):
+    """SHA-256 of what is on the disk: the file is written out and dropped from memory
+    first (where the system allows), so a copy is not just compared with itself in RAM."""
+    seen = hashlib.sha256()
+    with open(path, "rb") as f:
+        try:
+            os.fsync(f.fileno())
+            if hasattr(os, "posix_fadvise"):
+                os.posix_fadvise(f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+        except OSError:
+            pass                        # Windows, or a drive that cannot say
+        for block in iter(lambda: f.read(1 << 20), b""):
+            seen.update(block)
+    return seen.hexdigest()
+
+
+def _write_copy(src, tmp, seen):
+    if seen is None:
+        shutil.copyfile(src, tmp)
+    else:
+        with open(src, "rb") as source, open(tmp, "wb") as target:
+            for block in iter(lambda: source.read(1 << 20), b""):
+                seen.update(block)
+                target.write(block)
+    try:
+        shutil.copystat(src, tmp)
+    except OSError:
+        pass                            # phones and some shares refuse dates: the data counts
+
+
+def safe_copy(src, dst, overwrite=False, hashed=False, proven=False):
     """Copy src to dst; dst appears only once the copy is complete and the
-    source is verified unchanged. Raises (and cleans up) otherwise."""
-    import shutil
+    source is verified unchanged. Raises (and cleans up) otherwise.
+    hashed: return the SHA-256 of what was read. proven: also read the copy back and
+    compare before it takes dst's place (for replacing a file that is there)."""
     if not overwrite and os.path.lexists(dst):
         raise FileExistsError(f"{dst} already exists")
     before = _sig(src)
     tmp = _temp_name(dst)
     try:
-        shutil.copy2(src, tmp)
+        seen = hashlib.sha256() if hashed or proven else None
+        _write_copy(src, tmp, seen)
+        if proven and disk_hash(tmp) != seen.hexdigest():
+            raise OSError("the copy does not match the original")
         if _sig(src) != before:
             raise FileChangedError("the file changed while it was being copied")
         if os.path.getsize(tmp) != before[0]:
@@ -235,6 +271,7 @@ def safe_copy(src, dst, overwrite=False):
         # move never deletes the original of a file that did not arrive.
         if not os.path.isfile(dst) or os.path.getsize(dst) != before[0]:
             raise OSError(f"the copy is not there after saving it ({dst})")
+        return seen.hexdigest() if seen is not None else None
     except BaseException:
         try:
             os.remove(tmp)
