@@ -96,4 +96,17 @@ for w in [w for w in pop.walk() if hasattr(w, "hint_text")]:
 press(pop, "Lock it")
 tick(sc)
 assert os.path.exists(send + ".srbx"), sc.status.text
+
+# a vault kept inside Srboli's data follows that data when it is moved
+from screens import vault_screen as vs_                  # noqa: E402
+data = app_data.get_data_dir()
+vs_.remember_folder(os.path.join(data, "Srboli Vault"))
+moved = app_data.set_data_dir(tempfile.mkdtemp())
+assert moved != data and vs_.saved_folder() == os.path.join(moved, "Srboli Vault")
+vs_.remember_folder(tmp)
+assert vs_.saved_folder() == tmp
+assert not vs_.goes_with_the_app(tmp)
+os.environ["ANDROID_PRIVATE"] = tmp
+assert vs_.goes_with_the_app(os.path.join(tmp, "data", "Srboli Vault"))
+del os.environ["ANDROID_PRIVATE"]
 print("vault screen: OK")

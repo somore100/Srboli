@@ -12,6 +12,7 @@ import json
 import os
 import shutil
 import struct
+import threading
 import time
 import unicodedata
 
@@ -179,18 +180,67 @@ def check_password(password):
 
 
 # ── the vault ───────────────────────────────────────────────────────────────
+HEADERS = ("vault.json", "vault.bak")       # the same twice: without it nothing opens
+_LOCKS, _GUARD = {}, threading.Lock()
+_ADDING = set()                             # ids being written right now
+
+
+def _lock_for(folder):
+    """One at a time per vault, even after the screen locked and opened it again while
+    an earlier job was still adding files."""
+    with _GUARD:
+        return _LOCKS.setdefault(os.path.realpath(folder), threading.RLock())
+
+
 def exists(folder):
-    return os.path.isfile(os.path.join(folder, "vault.json"))
+    return any(os.path.isfile(os.path.join(folder, n)) for n in HEADERS)
+
+
+def holds_data(folder):
+    """Anything a new vault would write over, or bury."""
+    if any(os.path.exists(os.path.join(folder, n)) for n in HEADERS + ("index.bin", "index.bak")):
+        return True
+    try:
+        return any(n.endswith(".bin") for n in os.listdir(os.path.join(folder, "files")))
+    except OSError:
+        return False
 
 
 def _read_header(folder):
-    try:
-        with open(os.path.join(folder, "vault.json"), encoding="utf-8") as f:
-            head = json.load(f)
-        head["password"], head["recovery"], head["id"]
-    except (OSError, ValueError, KeyError, TypeError):
-        raise VaultError("No vault can be read in that folder.") from None
-    return head
+    for name in HEADERS:
+        try:
+            with open(os.path.join(folder, name), encoding="utf-8") as f:
+                head = json.load(f)
+            head["password"], head["recovery"], head["id"]
+            return head
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    raise VaultError("No vault can be read in that folder.")
+
+
+def _kind(data):
+    """An ending for a file whose name was lost, from how it starts."""
+    for start, ending in ((b"\xff\xd8", ".jpg"), (b"\x89PNG", ".png"), (b"GIF8", ".gif"),
+                          (b"%PDF", ".pdf"), (b"PK\x03\x04", ".zip"), (b"ID3", ".mp3")):
+        if data.startswith(start):
+            return ending
+    if data[4:8] == b"ftyp":
+        return ".mp4"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ".webp"
+    return ".bin"
+
+
+class _Peek:
+    """Takes a decrypted stream, keeping only its start and its length."""
+
+    def __init__(self):
+        self.head, self.size = b"", 0
+
+    def write(self, data):
+        if len(self.head) < 16:
+            self.head += data[:16]
+        self.size += len(data)
 
 
 class Vault:
@@ -198,7 +248,10 @@ class Vault:
 
     def __init__(self, folder, head, master):
         self.folder, self.head, self.master = folder, head, master
-        self._index = self._load_index()
+        with _lock_for(folder):
+            index, self.notice = self._read_index()
+        self.readable = index is not None
+        self._index = index or {}
 
     # opening
     @classmethod
@@ -207,6 +260,9 @@ class Vault:
         check_password(password)
         if exists(folder):
             raise VaultError("There is already a vault in that folder.")
+        if holds_data(folder):
+            raise VaultError("That folder holds files of an earlier vault. Choose another, "
+                             "so nothing there is written over.")
         os.makedirs(os.path.join(folder, "files"), exist_ok=True)
         master, recovery = os.urandom(32), new_recovery_key()
         head = {"v": 1, "id": os.urandom(8).hex(),
@@ -220,21 +276,39 @@ class Vault:
     @classmethod
     def unlock(cls, folder, password):
         head = _read_header(folder)
-        return cls(folder, head, _open_key(head["password"], password))
+        return cls(folder, head, _open_key(head["password"], password))._mend_header()
 
     @classmethod
     def unlock_recovery(cls, folder, recovery):
         head = _read_header(folder)
-        return cls(folder, head, _open_key(head["recovery"], clean_recovery_key(recovery)))
+        return cls(folder, head,
+                   _open_key(head["recovery"], clean_recovery_key(recovery)))._mend_header()
 
     @classmethod
     def unlock_key(cls, folder, master):
         """With the copy of the key the phone's fingerprint reader guards."""
         head = _read_header(folder)
         vault = cls(folder, head, master)
-        if not os.path.exists(vault._path("index.bin")):
+        stored = [vault._path(n) for n in ("index.bin", "index.bak")]
+        if not vault.readable or not any(map(os.path.exists, stored)):
             raise WrongKey()
-        return vault
+        return vault._mend_header()
+
+    def _mend_header(self):
+        """Opening worked: make both copies of the header good (older vaults have one)."""
+        try:
+            data = json.dumps(self.head, indent=1).encode("ascii")
+            for name in HEADERS:
+                try:
+                    with open(self._path(name), "rb") as f:
+                        if json.load(f) == self.head:
+                            continue
+                except (OSError, ValueError):
+                    pass
+                _write_whole(self._path(name), lambda f: f.write(data))
+        except OSError:
+            pass                        # a read-only copy still opens
+        return self
 
     # secrets
     def set_password(self, password):
@@ -255,24 +329,89 @@ class Vault:
 
     def _save_header(self):
         data = json.dumps(self.head, indent=1).encode("ascii")
-        _write_whole(self._path("vault.json"), lambda f: f.write(data))
+        with _lock_for(self.folder):
+            for name in HEADERS:
+                _write_whole(self._path(name), lambda f: f.write(data))
 
-    def _load_index(self):
+    def _open_index(self, name):
+        """(the list, its bytes) of one copy, or (None, None) when it is damaged.
+        FileNotFoundError when there is none."""
+        with open(self._path(name), "rb") as f:
+            blob = f.read()
+        try:
+            data = json.loads(vc.unseal(self.master, blob[:12], blob[12:], b"index"))
+        except (WrongKey, ValueError):
+            return None, None
+        return data, blob
+
+    def _read_index(self):
+        """(the list of names or None if it can't be read, what to tell the person)."""
+        found = False
         for name in ("index.bin", "index.bak"):
             try:
-                with open(self._path(name), "rb") as f:
-                    blob = f.read()
+                data = self._open_index(name)[0]
             except FileNotFoundError:
                 continue
-            return json.loads(vc.unseal(self.master, blob[:12], blob[12:], b"index"))
-        return {}
+            found = True
+            if data is not None:
+                said = "" if name == "index.bin" else (
+                    "The list of files was damaged; the copy from before was used.")
+                return data, said
+        if found or self._stored():
+            return None, "The list of files is damaged."
+        return {}, ""
 
     def _save_index(self):
         nonce = os.urandom(12)
         blob = nonce + vc.seal(self.master, nonce, json.dumps(self._index).encode(), b"index")
-        if os.path.exists(self._path("index.bin")):
-            shutil.copyfile(self._path("index.bin"), self._path("index.bak"))
-        _write_whole(self._path("index.bin"), lambda f: f.write(blob))
+        now = self._path("index.bin")
+        if os.path.exists(now):
+            good = self._open_index("index.bin")[1]
+            if good is not None:        # only a sound list may become the spare
+                _write_whole(self._path("index.bak"), lambda f: f.write(good))
+            else:                       # keep the damaged one, it may still be of use
+                os.replace(now, free_name(self.folder, "index.damaged"))
+        _write_whole(now, lambda f: f.write(blob))
+
+    def _change(self, change):
+        """change(list) applied to what is on disk now, then saved."""
+        with _lock_for(self.folder):
+            latest = self._read_index()[0]
+            if latest is not None:
+                self._index = latest
+            change(self._index)
+            self._save_index()
+            self.readable = True
+
+    # files that fell off the list (a crash, a damaged list) are still there
+    def _stored(self):
+        try:
+            names = os.listdir(self._path("files"))
+        except OSError:
+            return []
+        return [n[:-4] for n in names if n.endswith(".bin")]
+
+    def unlisted(self):
+        with _lock_for(self.folder):
+            return sorted(f for f in self._stored() if f not in self._index and f not in _ADDING)
+
+    def recover(self):
+        """Put them back on the list. Their names are gone. Returns how many."""
+        found = {}
+        for fid in self.unlisted():
+            peek = _Peek()
+            try:
+                with open(self._file(fid), "rb") as f:
+                    decrypt_stream(f, peek, self.master)
+            except (OSError, WrongKey, VaultError):
+                continue                # damaged or not ours: left where it is
+            ending = _kind(peek.head)
+            found[fid] = {"name": f"recovered {len(found) + 1}{ending}", "size": peek.size,
+                          "added": os.path.getmtime(self._file(fid)),
+                          "picture": ending in IMAGES}
+        if found:
+            self._change(lambda index: index.update(found))
+        return len(found)
 
     def _file(self, fid, suffix=".bin"):
         return self._path("files", fid + suffix)
@@ -295,22 +434,33 @@ class Vault:
         def write(dst):
             with open(path, "rb") as src:
                 wrote.append(encrypt_stream(src, dst, self.master))
-        _write_whole(self._file(fid), write)
-        with open(self._file(fid), "rb") as f:
-            if decrypt_stream(f, None, self.master) != wrote[0]:
+        _ADDING.add(fid)
+        try:
+            before = os.stat(path)
+            _write_whole(self._file(fid), write)
+            after = os.stat(path)
+            # the original may be deleted next, so a half-written one must not pass
+            if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
                 os.remove(self._file(fid))
-                raise VaultError("The encrypted copy did not read back the same.")
-        name = os.path.basename(path)
-        picture = name.lower().endswith(IMAGES)
-        if picture:
-            thumb = make_picture(path, THUMB)
-            if thumb:
-                nonce = os.urandom(12)
-                sealed = nonce + vc.seal(self.master, nonce, thumb, fid.encode())
-                _write_whole(self._file(fid, ".tmb"), lambda f: f.write(sealed))
-        self._index[fid] = {"name": name, "size": os.path.getsize(path),
-                            "added": time.time(), "picture": picture}
-        self._save_index()
+                raise VaultError("The file changed while it was being added (still "
+                                 "downloading or recording?). Add it when it is finished.")
+            with open(self._file(fid), "rb") as f:
+                if decrypt_stream(f, None, self.master) != wrote[0]:
+                    os.remove(self._file(fid))
+                    raise VaultError("The encrypted copy did not read back the same.")
+            name = os.path.basename(path)
+            picture = name.lower().endswith(IMAGES)
+            if picture:
+                thumb = make_picture(path, THUMB)
+                if thumb:
+                    nonce = os.urandom(12)
+                    sealed = nonce + vc.seal(self.master, nonce, thumb, fid.encode())
+                    _write_whole(self._file(fid, ".tmb"), lambda f: f.write(sealed))
+            entry = {"name": name, "size": before.st_size, "added": time.time(),
+                     "picture": picture}
+            self._change(lambda index: index.__setitem__(fid, entry))
+        finally:
+            _ADDING.discard(fid)
         return self.entry(fid)
 
     def thumb(self, fid):
@@ -337,8 +487,7 @@ class Vault:
         return out
 
     def remove(self, fid):
-        self._index.pop(fid)
-        self._save_index()
+        self._change(lambda index: index.pop(fid, None))
         for suffix in (".bin", ".tmb"):
             if os.path.exists(self._file(fid, suffix)):
                 os.remove(self._file(fid, suffix))

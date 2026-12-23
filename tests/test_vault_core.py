@@ -87,4 +87,74 @@ assert refused(lambda: rescued.backup(os.path.join(folder, "files")))
 rescued.remove(a["id"])
 assert len(v.Vault.unlock(folder, "a new password").entries()) == 1
 assert not os.path.exists(os.path.join(folder, "files", a["id"] + ".bin"))
+
+# ── nothing gets lost ──
+def damage(path):
+    with open(path, "r+b") as f:
+        f.seek(20)
+        f.write(b"\x00" * 8)
+
+
+safe = os.path.join(tmp, "safe")
+one_, _key = v.Vault.create(safe, "a long password")
+first, second_ = one_.add(src), one_.add(pic)
+# the list of names is damaged: the spare is used, and saving does not overwrite it with junk
+damage(os.path.join(safe, "index.bin"))
+two = v.Vault.unlock(safe, "a long password")
+assert "copy from before" in two.notice and [e["name"] for e in two.entries()] == ["secret.txt"]
+assert two.unlisted() == [second_["id"]]
+assert two.recover() == 1 and not two.unlisted()
+assert sorted(e["name"] for e in two.entries()) == ["recovered 1.png", "secret.txt"]
+assert any(n.startswith("index.damaged") for n in os.listdir(safe))
+# both copies damaged: it still opens, and every file can be brought back
+damage(os.path.join(safe, "index.bin"))
+damage(os.path.join(safe, "index.bak"))
+three = v.Vault.unlock(safe, "a long password")
+assert "damaged" in three.notice and not three.entries()
+assert refused(lambda: v.Vault.unlock_key(safe, three.master), v.WrongKey)
+assert three.recover() == 2 and three.read(first["id"]) == b"the plan is under the mat"
+assert [e for e in three.entries() if e["picture"]][0]["name"].endswith(".png")
+# the header: a damaged one is not the end, and older vaults get the spare on opening
+os.remove(os.path.join(safe, "vault.bak"))
+v.Vault.unlock(safe, "a long password")
+assert os.path.isfile(os.path.join(safe, "vault.bak"))
+with open(os.path.join(safe, "vault.json"), "w") as f:
+    f.write("{ cut off")
+assert v.exists(safe) and v.Vault.unlock(safe, "a long password").entries()
+with open(os.path.join(safe, "vault.json")) as f:
+    assert f.read().endswith("}")                       # mended
+# a new vault never writes over what is left of an old one
+for name in ("vault.json", "vault.bak"):
+    os.remove(os.path.join(safe, name))
+assert refused(lambda: v.Vault.create(safe, "another password"), v.VaultError)
+# two open copies (the screen locked while one was still adding): neither drops the other's
+pair = os.path.join(tmp, "pair")
+left, _key = v.Vault.create(pair, "a long password")
+right = v.Vault.unlock(pair, "a long password")
+left.add(src)
+right.add(pic)
+assert len(v.Vault.unlock(pair, "a long password").entries()) == 2
+import threading                                          # noqa: E402
+jobs = [threading.Thread(target=vault_.add, args=(src,)) for vault_ in (left, right) * 4]
+for job in jobs:
+    job.start()
+for job in jobs:
+    job.join()
+last = v.Vault.unlock(pair, "a long password")
+assert len(last.entries()) == 10 and not last.unlisted() and not last.notice
+# a file still being written is not taken (its original might be deleted next)
+real = v.encrypt_stream
+
+
+def growing(source, target, key, **kw):
+    out_ = real(source, target, key, **kw)
+    with open(src, "ab") as f:
+        f.write(b"more")
+    return out_
+
+
+v.encrypt_stream = growing
+assert refused(lambda: last.add(src), v.VaultError)
+v.encrypt_stream = real
+assert len(last.entries()) == 10 and not last.unlisted()
 print("vault core: OK")

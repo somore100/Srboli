@@ -51,6 +51,28 @@ def default_folder():
     return os.path.join(base, "Srboli Vault")
 
 
+def saved_folder():
+    """The vault last used. One kept inside Srboli's data moves along with that data."""
+    saved = read_json(_cfg_path(), {})
+    if saved.get("in_data"):
+        return os.path.join(app_data.get_data_dir(), saved["in_data"])
+    return saved.get("folder") or default_folder()
+
+
+def remember_folder(folder):
+    inside = os.path.relpath(os.path.abspath(folder), app_data.get_data_dir())
+    note = {"folder": folder}
+    if not inside.startswith(".."):
+        note["in_data"] = inside
+    write_json_atomic(_cfg_path(), note)
+
+
+def goes_with_the_app(folder):
+    """True on a phone when removing Srboli would remove this folder too."""
+    own = os.environ.get("ANDROID_PRIVATE")
+    return bool(own) and os.path.abspath(folder).startswith(os.path.abspath(own) + os.sep)
+
+
 def _text(text, size=14, height=None, color=None, halign="left"):
     label = Label(text=text, font_size=sp(size), size_hint_y=None, halign=halign, valign="middle")
     if color:
@@ -152,7 +174,7 @@ class VaultScreen(ToolScreen):
         super().__init__(**kw)
         self.vault = None
         self.tab = "vault"
-        self.folder = read_json(_cfg_path(), {}).get("folder") or default_folder()
+        self.folder = saved_folder()
         self.message = ""
         self.busy = False
         self.shown = PAGE
@@ -165,6 +187,12 @@ class VaultScreen(ToolScreen):
         self.draw()
 
     # ── common ──
+    def on_pre_enter(self, *a):
+        folder = saved_folder()                      # the data folder may have moved
+        if folder != self.folder and self.vault is None:
+            self.folder = folder
+            self.draw()
+
     def on_leave(self, *a):
         self.lock()
 
@@ -256,7 +284,7 @@ class VaultScreen(ToolScreen):
         if not V.exists(picked) and os.path.basename(picked) != "Srboli Vault":
             picked = os.path.join(picked, "Srboli Vault")
         self.folder, self.message = picked, ""
-        write_json_atomic(_cfg_path(), {"folder": picked})
+        remember_folder(picked)
         self.draw()
 
     def _draw_new(self):
@@ -280,7 +308,7 @@ class VaultScreen(ToolScreen):
 
         def done(result):
             self.vault, recovery = result
-            write_json_atomic(_cfg_path(), {"folder": self.folder})
+            remember_folder(self.folder)
             self.draw()
             self.show_recovery(recovery)
         self.run("Creating...", lambda: V.Vault.create(self.folder, password), done)
@@ -318,6 +346,7 @@ class VaultScreen(ToolScreen):
     def _draw_locked(self):
         body = self.body
         body.add_widget(_text("The vault is locked."))
+        self._warn_if_it_goes()
         password = _secret("Password", lambda: self.unlock(password.text))
         self.fields = [password]
         body.add_widget(password)
@@ -329,6 +358,12 @@ class VaultScreen(ToolScreen):
         body.add_widget(_btn("I forgot the password", self.ask_recovery, 40))
         body.add_widget(Widget())
         body.add_widget(self._folder_row())
+
+    def _warn_if_it_goes(self):
+        if goes_with_the_app(self.folder):
+            self.body.add_widget(_text(
+                "This vault is inside Srboli's own storage: removing Srboli removes it. "
+                "Advanced, then Back up the vault.", 12, color=(0.95, 0.7, 0.45, 1)))
 
     def _vault_id(self):
         return read_json(os.path.join(self.folder, "vault.json"), {},
@@ -388,6 +423,13 @@ class VaultScreen(ToolScreen):
             f"{len(entries)} file(s), {total / 1e6:.1f} MB" if entries
             else "Nothing here yet. Press Add files.")
         body.add_widget(self.status)
+        if self.vault.notice:
+            body.add_widget(_text(self.vault.notice, 12, color=(0.95, 0.7, 0.45, 1)))
+        lost = len(self.vault.unlisted())
+        if lost and not self.busy:
+            body.add_widget(_btn(f"Bring back {lost} file(s) missing from the list",
+                                 self.recover, 44))
+        self._warn_if_it_goes()
         scroll = ScrollView(do_scroll_x=False)
         grid = GridLayout(size_hint_y=None, spacing=dp(6), cols=3)
         grid.bind(minimum_height=grid.setter("height"),
@@ -417,6 +459,16 @@ class VaultScreen(ToolScreen):
                 del waiting[:4]
                 return bool(waiting)
             self._thumbs = Clock.schedule_interval(some, 0)
+
+    def recover(self):
+        vault = self.vault
+
+        def done(count):
+            vault.notice = ""
+            self.draw()
+            self.say(f"Brought back {count} file(s). Their old names are lost."
+                     if count else "Those files are too damaged to open.")
+        self.run("Looking...", vault.recover, done)
 
     def _stop_thumbs(self):
         if getattr(self, "_thumbs", None):
