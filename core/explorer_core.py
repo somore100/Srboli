@@ -8,6 +8,17 @@ LIMIT = 300                 # rows drawn at once; searching narrows a bigger fol
 DELETED_DIR = "Deleted files"
 
 
+def span(order, anchor, target):
+    """Everything from `anchor` to `target` in `order`, both ends included, whichever comes
+    first. Without a usable anchor: just the target."""
+    if target not in order:
+        return []
+    if anchor not in order:
+        return [target]
+    a, b = sorted((order.index(anchor), order.index(target)))
+    return order[a:b + 1]
+
+
 def places(home=None):
     """[(name, path)] shortcuts that exist on this machine."""
     home = home or os.path.expanduser("~")

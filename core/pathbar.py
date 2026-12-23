@@ -17,6 +17,7 @@ import weakref
 from time import time
 
 from kivy.clock import Clock
+from kivy.core.window import Window
 from kivy.graphics import Color, Rectangle, RoundedRectangle
 from kivy.properties import BooleanProperty, StringProperty
 from kivy.uix.widget import Widget
@@ -1220,6 +1221,22 @@ class _Extras:
         if self._mode == "icon":
             return "Icons"
         return "List (big folder)" if getattr(self.layout, "VIEWNAME", "") == "virtual" else "List"
+
+    def entry_touched(self, entry, touch):
+        # Shift+click where several can be picked: everything from the last click to here
+        if self.multiselect and "button" in touch.profile and touch.button == "left" \
+                and "shift" in (getattr(Window, "modifiers", None) or []):
+            order = list(self.files)
+            if entry.path in order and getattr(self, "_anchor", None) in order:
+                a, b = sorted((order.index(self._anchor), order.index(entry.path)))
+                for path in order[a:b + 1]:
+                    if path not in self.selection and (
+                            self.dirselect or not self.file_system.is_dir(path)):
+                        self.selection.append(path)
+                return None
+        if "button" not in touch.profile or not str(touch.button).startswith("scroll"):
+            self._anchor = entry.path
+        return super().entry_touched(entry, touch)
 
     def _update_item_selection(self, *args):
         super()._update_item_selection(*args)

@@ -9,6 +9,7 @@ import threading
 
 from kivy.app import App
 from kivy.clock import Clock
+from kivy.core.window import Window
 from kivy.metrics import dp, sp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
@@ -45,13 +46,59 @@ def _system_open(path):
         subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", path])
 
 
+HOLD = 0.55                 # press a row this long to start selecting (no keyboard needed)
+
+
+class _Row(Button):
+    """A file's button: a tap, or a long press."""
+
+    def __init__(self, on_tap, on_hold, **kw):
+        super().__init__(**kw)
+        self._on_tap, self._on_hold = on_tap, on_hold
+        self._timer, self._held = None, False
+        self.bind(on_release=self._released)
+
+    def _released(self, *a):
+        if self._held:
+            self._held = False
+        else:
+            self._on_tap()
+
+    def _long(self, dt):
+        self._timer, self._held = None, True
+        self._on_hold()
+
+    def _stop(self):
+        if self._timer is not None:
+            self._timer.cancel()
+            self._timer = None
+
+    def on_touch_down(self, touch):
+        if self.collide_point(*touch.pos) and not getattr(touch, "is_mouse_scrolling", False):
+            self._held = False
+            self._timer = Clock.schedule_once(self._long, HOLD)
+        return super().on_touch_down(touch)
+
+    def on_touch_move(self, touch):
+        if self._timer is not None and (not self.collide_point(*touch.pos)
+                                        or abs(touch.y - touch.oy) > dp(10)):
+            self._stop()
+        return super().on_touch_move(touch)
+
+    def on_touch_up(self, touch):
+        self._stop()
+        return super().on_touch_up(touch)
+
+
 class FileExplorerScreen(ToolScreen):
     title = "File Explorer"
 
     def __init__(self, **kw):
         super().__init__(**kw)
         self.folder = shared_storage_root()
-        self.clip = None                  # (path, move?)
+        self.clip = None                  # (paths, move?)
+        self.selected, self.anchor = [], None
+        self._rows, self._order = {}, []  # path -> its button, and the order shown
         self.hidden = False
         self._busy = False
         self._plain = None
@@ -79,6 +126,15 @@ class FileExplorerScreen(ToolScreen):
         self.sv = sv
         self.body.add_widget(sv)
 
+        # shown only while something is selected
+        self.pick_bar = BoxLayout(size_hint_y=None, height=dp(42), spacing=dp(4))
+        self.pick_label = Label(font_size=sp(12), size_hint_x=None, width=dp(70))
+        self.pick_bar.add_widget(self.pick_label)
+        for text, cb in (("All", self.select_all), ("Copy", lambda: self.hold_selected(False)),
+                         ("Move", lambda: self.hold_selected(True)),
+                         ("Delete", self._ask_delete_selected), ("Cancel", self.clear_selection)):
+            self.pick_bar.add_widget(_btn(text, cb, font_size=sp(12)))
+
         self.status = Label(text="", font_size=sp(11), color=theme.MUTED, size_hint_y=None,
                             height=dp(20), shorten=True, halign="left", valign="middle")
         self.status.bind(size=lambda w, v: setattr(w, "text_size", v))
@@ -96,12 +152,85 @@ class FileExplorerScreen(ToolScreen):
     def on_pre_enter(self, *a):
         self.refresh()
 
+    def on_enter(self, *a):
+        Window.bind(on_key_down=self._key)
+
+    def on_leave(self, *a):
+        Window.unbind(on_key_down=self._key)
+
+    def _key(self, window, key, scancode, codepoint, modifiers):
+        if self.search.focus or self.path_in.focus:
+            return False
+        if key == 97 and ("ctrl" in modifiers or "meta" in modifiers):
+            self.select_all()
+            return True
+        if key == 27 and self.selected:
+            self.clear_selection()
+            return True
+        return False
+
+    # ── several at once ──────────────────────────────────────────────────
+    def toggle(self, path):
+        if path in self.selected:
+            self.selected.remove(path)
+        else:
+            self.selected.append(path)
+        self.anchor = path
+        self._mark_selection()
+
+    def select_range(self, path):
+        """Everything from the last one picked to this one."""
+        for p in core.span(self._order, self.anchor, path):
+            if p not in self.selected:
+                self.selected.append(p)
+        if self.anchor not in self._order:
+            self.anchor = path
+        self._mark_selection()
+
+    def select_all(self):
+        self.selected = list(self._order)
+        self._mark_selection()
+
+    def clear_selection(self):
+        self.selected, self.anchor = [], None
+        self._mark_selection()
+
+    def _mark_selection(self):
+        for path, button in self._rows.items():
+            button.background_color = theme.ACCENT if path in self.selected else self._normal
+        self.pick_label.text = f"{len(self.selected)} picked"
+        if self.selected and self.pick_bar.parent is None:
+            self.body.add_widget(self.pick_bar,
+                                 index=self.body.children.index(self.status) + 1)
+        elif not self.selected and self.pick_bar.parent is not None:
+            self.body.remove_widget(self.pick_bar)
+
+    def press(self, path, is_dir):
+        """A row was tapped: Shift picks a range, Ctrl one more; while picking, a plain
+        tap picks or unpicks; otherwise it opens."""
+        held = getattr(Window, "modifiers", None) or []
+        if "shift" in held:
+            self.select_range(path)
+        elif "ctrl" in held or "meta" in held or self.selected:
+            self.toggle(path)
+        else:
+            self.anchor = path
+            self.tap(path, is_dir)
+
+    def long_press(self, path):
+        if self.selected:
+            self.select_range(path)
+        else:
+            self.toggle(path)
+
     # ── moving around ────────────────────────────────────────────────────
     def go(self, folder):
         folder = os.path.abspath(os.path.expanduser(folder.strip() or "~"))
         if not os.path.isdir(folder):
             self.status.text = "That folder isn't there."
             return
+        if folder != self.folder:
+            self.selected, self.anchor = [], None
         self.folder = folder
         if self.search.text:
             self.search.text = ""          # refreshes
@@ -110,7 +239,8 @@ class FileExplorerScreen(ToolScreen):
         self.sv.scroll_y = 1
 
     def send_out(self):
-        return {"folder": self.folder}
+        files = [p for p in self.selected if os.path.isfile(p)]
+        return {"files": files} if files else {"folder": self.folder}
 
     def up(self):
         self.go(os.path.dirname(self.folder))
@@ -137,6 +267,7 @@ class FileExplorerScreen(ToolScreen):
     def refresh(self):
         self.path_in.text = self.folder
         self.rows.clear_widgets()
+        self._rows, self._order = {}, []
         try:
             entries, total = core.listing(self.folder, self.search.text, self.hidden)
         except OSError as e:
@@ -152,8 +283,12 @@ class FileExplorerScreen(ToolScreen):
                 row.add_widget(Label(text=ext, size_hint_x=None, width=dp(36), font_size=sp(10),
                                      color=theme.MUTED))
             text = name if is_dir else f"{name}    ({core.human(size)})"
-            main = _btn(text, lambda p=path, d=is_dir: self.tap(p, d), halign="left",
-                        valign="middle", shorten=True, shorten_from="right")
+            main = _Row(lambda p=path, d=is_dir: self.press(p, d),
+                        lambda p=path: self.long_press(p), text=text, font_size=sp(13),
+                        halign="left", valign="middle", shorten=True, shorten_from="right")
+            self._normal = list(main.background_color)
+            self._rows[path] = main
+            self._order.append(path)
             main.bind(size=lambda w, v: setattr(w, "text_size", (v[0] - dp(16), v[1])))
             row.add_widget(main)
             row.add_widget(_btn("...", lambda p=path, d=is_dir: self.actions(p, d),
@@ -165,6 +300,9 @@ class FileExplorerScreen(ToolScreen):
             self.status.text = f"Showing {len(entries)} of {total}. Search to find the rest."
         else:
             self.status.text = f"{total} item{'s' if total != 1 else ''}"
+        # never act on something that is no longer in view (searched away, deleted)
+        self.selected = [p for p in self.selected if p in self._rows]
+        self._mark_selection()
 
     # ── one item ─────────────────────────────────────────────────────────
     def tap(self, path, is_dir):
@@ -216,39 +354,48 @@ class FileExplorerScreen(ToolScreen):
         Clock.schedule_once(fill, 0)
 
     # ── changing things ──────────────────────────────────────────────────
-    def hold(self, path, move):
-        self.clip = (path, move)
+    def hold(self, paths, move):
+        paths = [paths] if isinstance(paths, str) else list(paths)
+        self.clip = (paths, move)
         self.paste_btn.disabled = False
-        self.status.text = (f"{'Moving' if move else 'Copying'} {os.path.basename(path)}: "
+        what = os.path.basename(paths[0]) if len(paths) == 1 else f"{len(paths)} items"
+        self.status.text = (f"{'Moving' if move else 'Copying'} {what}: "
                             "go to the folder and press Paste.")
+
+    def hold_selected(self, move):
+        chosen = list(self.selected)
+        self.clear_selection()
+        if chosen:
+            self.hold(chosen, move)
 
     def paste(self):
         if not self.clip or self._busy:
             return
-        (source, move), folder = self.clip, self.folder
+        (sources, move), folder = self.clip, self.folder
         self._busy = True
         self.paste_btn.disabled = True
         self.status.text = "Working..."
 
         def work():
-            try:
-                core.paste(source, folder, move)
-                error = None
-            except (OSError, ValueError) as e:
-                error = str(e)
-            Clock.schedule_once(lambda dt: self._pasted(move, error), 0)
+            failed, errors = [], []
+            for source in sources:
+                try:
+                    core.paste(source, folder, move)
+                except (OSError, ValueError) as e:
+                    failed.append(source)
+                    errors.append(f"{os.path.basename(source)}: {e}")
+            Clock.schedule_once(lambda dt: self._pasted(move, failed, errors), 0)
 
         threading.Thread(target=work, daemon=True).start()
 
-    def _pasted(self, move, error):
+    def _pasted(self, move, failed, errors):
         self._busy = False
-        if error or not move:
-            self.paste_btn.disabled = False
-        else:
-            self.clip = None
+        if move:                            # what could not be moved can be tried again
+            self.clip = (failed, move) if failed else None
+        self.paste_btn.disabled = self.clip is None
         self.refresh()
-        if error:
-            message_popup("Paste", error)
+        if errors:
+            message_popup("Paste", "\n".join(errors[:6]))
 
     def _ask_name(self, title, start, on_ok):
         box = BoxLayout(orientation="vertical", spacing=dp(8), padding=dp(8))
@@ -279,6 +426,27 @@ class FileExplorerScreen(ToolScreen):
 
     def _ask_delete(self, path):
         confirm_popup("Delete", f"Delete {os.path.basename(path)}?", lambda: self.delete(path))
+
+    def _ask_delete_selected(self):
+        chosen = list(self.selected)
+        if chosen:
+            confirm_popup("Delete", f"Delete {len(chosen)} item{'s' if len(chosen) != 1 else ''}?",
+                          lambda: self.delete_many(chosen))
+
+    def delete_many(self, paths):
+        done, errors, where = 0, [], ""
+        for path in paths:
+            try:
+                where = core.delete(path)
+                done += 1
+            except OSError as e:
+                errors.append(f"{os.path.basename(path)}: {e}")
+        self.clear_selection()
+        self.refresh()
+        if done:
+            self.status.text = f"Moved {done} to {where}."
+        if errors:
+            message_popup("Delete", "\n".join(errors[:6]))
 
     def delete(self, path):
         try:
