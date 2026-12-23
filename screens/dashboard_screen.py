@@ -125,6 +125,7 @@ class Dashboard(Screen):
         """welcome: show "Start here" to someone who has not opened anything yet."""
         super().__init__(**kw)
         self._welcome = welcome
+        self._all_shown = False             # "Show all tools" was pressed (until restart)
         self._open_route = open_route
         self._version = version
         self._show_desc = load_settings().get("tile_descriptions", True)
@@ -168,7 +169,9 @@ class Dashboard(Screen):
 
         # search: type a few letters and only matching tools are listed;
         # Enter opens the first hit, Ctrl+K (main.py) focuses this box
-        self._search = TextInput(hint_text="Search tools...  (Ctrl+K)",
+        search_first = load_settings().get("start_search", False)
+        self._search = TextInput(hint_text=("What do you want to do?" if search_first
+                                            else "Search tools...  (Ctrl+K)"),
                                  multiline=False, size_hint_y=None,
                                  height=dp(40), font_size=sp(14))
         # wait for a pause in typing: building the list on every key stalled it
@@ -301,14 +304,15 @@ class Dashboard(Screen):
         pinned = dash.visible_recent(cfg["pinned"], menu, shown=dash.PINNED_KEPT)
         recent = [] if not cfg.get("show_recent", True) else dash.visible_recent(
             cfg["recent"], menu, shown=dash.recent_shown(width, dp(1)))
+        search_first = cfg.get("start_search", False) and not self._all_shown
         new_here = (self._welcome and not cfg["onboarded"] and not cfg["recent"]
-                    and not cfg["pinned"])
-        sig = (new_here, tuple(menu), query, tuple(recent), tuple(pinned),
+                    and not cfg["pinned"] and not search_first)
+        sig = (new_here, search_first, tuple(menu), query, tuple(recent), tuple(pinned),
                tuple(cfg["collapsed"]), cols, tuple(sorted(cfg["group_overrides"].items())))
         if sig == getattr(self, "_list_sig", None) and not force:
             return                      # nothing changed: no flash on Back
         old = getattr(self, "_list_sig", None)
-        if old is None or old[2] != query:
+        if old is None or old[3] != query:
             Clock.schedule_once(lambda dt: self._scroll_top())
         self._list_sig = sig
         grid = self._grid
@@ -340,6 +344,19 @@ class Dashboard(Screen):
         if recent:
             grid.add_widget(self._section_title("Recent"))
             grid.add_widget(self._tiles(recent, len(recent), 12, pin_set, slot="recent"))
+
+        if search_first:                    # nothing else until it is asked for
+            hint = Label(text="Type what you want to do in the box above, for example "
+                              "\"make a photo smaller\".",
+                         size_hint_y=None, height=dp(56), font_size=sp(13), color=theme.MUTED,
+                         halign="center", valign="middle")
+            hint.bind(size=lambda w, v: setattr(w, "text_size", v))
+            grid.add_widget(hint)
+            show = Button(text=f"Show all {len(menu)} tools", size_hint_y=None, height=dp(48),
+                          font_size=sp(14))
+            show.bind(on_release=lambda *a: self.show_all())
+            grid.add_widget(show)
+            return
 
         for key, title, members in dash.group_menu(menu, GROUPS, cfg["group_overrides"]):
             folded = key in cfg["collapsed"]
@@ -380,6 +397,10 @@ class Dashboard(Screen):
         update_dashboard_state(onboarded=True)
         self._fill_list()
 
+    def show_all(self):
+        self._all_shown = True
+        self._fill_list()
+
     def _open_first_hit(self, *a):
         if getattr(self, "_hits", None):
             self._goto(self._hits[0][0])
@@ -403,7 +424,8 @@ class Dashboard(Screen):
 
     def _signature(self):
         self._show_desc = load_settings().get("tile_descriptions", True)
-        return (tuple(effective_menu_order()), app_data.get_data_dir(), self._show_desc)
+        return (tuple(effective_menu_order()), app_data.get_data_dir(), self._show_desc,
+                load_settings().get("start_search", False))
 
     def on_pre_enter(self, *a):
         # (pre_enter: refresh BEFORE the first frame, otherwise Back shows the

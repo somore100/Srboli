@@ -115,6 +115,7 @@ def load_settings():
     data["file_preview"] = bool(data.get("file_preview", True))
     data["file_thumbs"] = bool(data.get("file_thumbs", True))
     data["start_collapsed"] = bool(data.get("start_collapsed", False))
+    data["start_search"] = bool(data.get("start_search", False))
     data["tile_descriptions"] = bool(data.get("tile_descriptions", True))
     data["group_overrides"] = dash.clean_overrides(
         data.get("group_overrides"), known, dash.all_group_keys(GROUPS))
@@ -386,6 +387,9 @@ class SettingsScreen(Screen):
         self._rec_cb = check("Show a \"Recent\" row (the tools you opened last)",
                              self._cfg.get("show_recent", True),
                              self._toggle_recent)
+        self._search_cb = check("Start with just the search box (\"What do you want to do?\")",
+                                self._cfg.get("start_search", False),
+                                self._toggle_start_search)
         self._fold_cb = check("Start with every category folded (tap one to open it)",
                               self._cfg.get("start_collapsed", False),
                               self._toggle_start_collapsed)
@@ -939,6 +943,12 @@ class SettingsScreen(Screen):
         self._cfg["hover_tips"] = active
         save_settings(self._cfg)
         self._status.text = "Hover messages " + ("on." if active else "off.")
+
+    def _toggle_start_search(self, inst, active):
+        self._cfg["start_search"] = active
+        save_settings(self._cfg)
+        self._status.text = ("The home screen now starts with the search box." if active
+                             else "The home screen shows all tools again.")
 
     def _toggle_recent(self, inst, active):
         self._cfg["show_recent"] = active
