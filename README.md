@@ -113,9 +113,9 @@ Good to know:
 
 ## Status and roadmap
 
-Latest release: **5.93**.
+Latest release: **5.94**.
 
-**Not released yet**
+**New in 5.94** (some of it still being tried on real devices)
 
 - New tool: **Little Games**: dig a path for a ball, squish a soft toy, wipe a window clean.
 - **Playback speed** in the Music Player, from 0.5x to 2x without changing the pitch (computers need ffmpeg).
