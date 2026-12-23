@@ -3,7 +3,9 @@ HELP = {
     "drawing": "Draw with a finger or the mouse.\n\nShape assistant: draw a line, arrow, box, "
                "circle, triangle or diamond and HOLD STILL for a moment before lifting; it is "
                "redrawn cleanly. 'Assist' also takes the shake out of lines; switch it off for "
-               "raw strokes.\n\nYour pages are kept when you close Srboli. Save PNG or Save PDF "
+               "raw strokes.\n\n+ Picture puts a copy of a picture on the page: with Move, drag it "
+               "or its corner, then draw on top.\n\nThe > arrow past a used page starts a new one. More opens colours, zoom, "
+               "pages and saving.\n\nYour pages are kept when you close Srboli. Save PNG or Save PDF "
                "makes a copy to share.",
     "fast_transfer": "Choose what to copy and where to, then press Copy.\n\nIt keeps several "
                      "files moving at once, which helps with many small files and not with a few "

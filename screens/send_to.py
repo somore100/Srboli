@@ -42,6 +42,8 @@ def targets(paths, exclude=""):
         out = [c for c in per_file[0] if c[0] == "converter" and all(c in f for f in per_file)]
     if all(p.lower().endswith(PICTURES) for p in paths):
         out = [("image_tools", "add_list", "Shrink, resize or upscale")] + out
+    if len(paths) == 1 and paths[0].lower().endswith(PICTURES):
+        out = out + [("drawing", "add_pictures", "Draw on it")]
     out = out + [("volumes", "add_files", "Split into volumes")]
     gone = _removed()
     return [c for c in out if c[0] != exclude and c[0] not in gone and not not_here(c[0])]

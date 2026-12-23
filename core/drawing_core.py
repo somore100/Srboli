@@ -4,6 +4,8 @@
 # The picture is a list of strokes; undo/redo move strokes between two lists, so
 # "Clear" is just another stroke (a marker) and can be undone too.
 import math
+import os
+import time
 
 from core.jsonio import quarantine, read_json, write_json_atomic
 
@@ -13,6 +15,38 @@ BACKGROUNDS = {"White": (255, 255, 255), "Cream": (250, 244, 225),
 PALETTE = ["#000000", "#FFFFFF", "#E53935", "#FB8C00", "#FDD835", "#43A047",
            "#00ACC1", "#1E88E5", "#8E24AA", "#8D6E63"]
 MIN_WIDTH, MAX_WIDTH = 1, 80
+MIN_PICTURE = 24                    # a picture can't be resized smaller than this
+MAX_PICTURE_SIDE = 2000             # bigger pictures are stored smaller
+
+
+def pictures_dir(notebook):
+    """Where a notebook keeps its own copies of the pictures in it."""
+    return os.path.join(os.path.dirname(os.path.abspath(notebook)), "pictures")
+
+
+def import_picture(source, folder):
+    """A copy of `source` in `folder`, the right way up. -> (file name, (width, height)).
+    The page never depends on the original, which may move or be deleted."""
+    from PIL import Image, ImageOps
+    with Image.open(source) as opened:
+        img = ImageOps.exif_transpose(opened)
+        img.thumbnail((MAX_PICTURE_SIDE, MAX_PICTURE_SIDE))
+        clear = img.mode in ("RGBA", "LA", "PA") or "transparency" in img.info
+        img = img.convert("RGBA" if clear else "RGB")
+    os.makedirs(folder, exist_ok=True)
+    stem, ext, n = time.strftime("pic-%Y%m%d-%H%M%S"), ".png" if clear else ".jpg", 0
+    name = stem + ext
+    while os.path.exists(os.path.join(folder, name)):
+        n += 1
+        name = f"{stem}-{n}{ext}"
+    img.save(os.path.join(folder, name), **({} if clear else {"quality": 92}))
+    return name, img.size
+
+
+def box(points):
+    """(x, y, width, height) of two corners."""
+    (x0, y0), (x1, y1) = points
+    return min(x0, x1), min(y0, y1), abs(x1 - x0), abs(y1 - y0)
 
 
 def hex_rgb(h):
@@ -27,6 +61,7 @@ class Drawing:
         self.strokes = []       # {"tool", "color" (rgb or None), "width", "filled", "points"}
         self.redo_list = []
         self.live = None
+        self.picture_dir = ""   # set by whoever keeps the pictures; not saved with the page
 
     # ----- drawing -----
     def begin(self, tool, color, width, filled, point):
@@ -57,10 +92,53 @@ class Drawing:
         else:                                   # shapes: start point + current end
             s["points"] = [s["points"][0], point]
 
+    # ----- pictures -----
+    def add_picture(self, name, size, centre=None):
+        """Put a picture in the middle of the page (or at `centre`), at most 80% of it."""
+        w, h = self.size
+        k = min(1.0, w * 0.8 / size[0], h * 0.8 / size[1])
+        pw, ph = size[0] * k, size[1] * k
+        cx, cy = centre or (w / 2, h / 2)
+        ident = 1 + max((x["id"] for x in self.strokes if x["tool"] == "image"), default=0)
+        stroke = {"tool": "image", "id": ident, "file": name,
+                  "points": [(cx - pw / 2, cy - ph / 2), (cx + pw / 2, cy + ph / 2)]}
+        self.strokes.append(stroke)
+        self.redo_list = []
+        return ident
+
+    def pictures(self):
+        return [x for x in self.visible() if x["tool"] == "image"]
+
+    def picture(self, ident):
+        return next((x for x in self.pictures() if x["id"] == ident), None)
+
+    def picture_at(self, point):
+        """The id of the topmost picture under `point`, or None."""
+        for s in reversed(self.pictures()):
+            x, y, w, h = box(s["points"])
+            if x <= point[0] <= x + w and y <= point[1] <= y + h:
+                return s["id"]
+        return None
+
+    def place(self, ident, points):
+        """While a picture is dragged; end() keeps it (and undo puts it back)."""
+        self.live = {"tool": "place", "id": ident, "points": [tuple(p) for p in points]}
+
+    def remove_picture(self, ident):
+        if self.picture(ident) is None:
+            return False
+        self.strokes.append({"tool": "remove", "id": ident})
+        self.redo_list = []
+        return True
+
     def end(self):
         s, self.live = self.live, None
         if s is None:
             return None
+        if s["tool"] == "place":
+            now = self.picture(s["id"])
+            if now is None or now["points"] == s["points"]:
+                return None                             # a tap, not a move
         self.strokes.append(s)
         self.redo_list = []
         return s
@@ -81,13 +159,29 @@ class Drawing:
             return True
         return False
 
-    def visible(self):
-        """The strokes after the last Clear."""
+    def visible(self, live=False):
+        """What is on the page: the strokes after the last Clear, with every picture where
+        it was last put. live: include what the finger is doing right now."""
         last = 0
         for i, s in enumerate(self.strokes):
             if s["tool"] == "clear":
                 last = i + 1
-        return self.strokes[last:]
+        part = self.strokes[last:]
+        if live and self.live:
+            part = part + [self.live]
+        places = {s["id"]: s["points"] for s in part if s["tool"] == "place"}
+        gone = {s["id"] for s in part if s["tool"] == "remove"}
+        out = []
+        for s in part:
+            if s["tool"] in ("place", "remove"):
+                continue
+            if s["tool"] == "image":
+                if s["id"] in gone:
+                    continue
+                if s["id"] in places:
+                    s = dict(s, points=places[s["id"]])
+            out.append(s)
+        return out
 
     def is_empty(self):
         return not self.visible()
@@ -110,8 +204,21 @@ class Drawing:
         """ValueError / KeyError / TypeError when it is not a page."""
         page = cls(size=tuple(int(v) for v in data["size"]), bg=tuple(int(v) for v in data["bg"]))
         for x in data["strokes"]:
-            if x["tool"] == "clear":
-                page.strokes.append({"tool": "clear"})
+            if x["tool"] in ("clear", "remove"):
+                page.strokes.append({"tool": x["tool"]} if x["tool"] == "clear"
+                                    else {"tool": "remove", "id": int(x["id"])})
+                continue
+            if x["tool"] in ("image", "place"):
+                stroke = {"tool": x["tool"], "id": int(x["id"]),
+                          "points": [(float(a), float(b)) for a, b in x["points"]]}
+                if len(stroke["points"]) != 2:
+                    raise ValueError("not a box")
+                if x["tool"] == "image":
+                    name = str(x["file"])
+                    if os.path.basename(name) != name or name.startswith("."):
+                        raise ValueError("not a picture of this notebook")
+                    stroke["file"] = name
+                page.strokes.append(stroke)
                 continue
             if x["tool"] not in TOOLS or not x["points"]:
                 raise ValueError("unknown stroke")
@@ -126,7 +233,8 @@ class Drawing:
         w, h = self.size
         for x in self.visible():
             for a, b in x["points"]:
-                w, h = max(w, a + x["width"] / 2), max(h, b + x["width"] / 2)
+                edge = x.get("width", 0) / 2
+                w, h = max(w, a + edge), max(h, b + edge)
         return int(w), int(h)
 
     def render(self):
@@ -136,14 +244,28 @@ class Drawing:
         img = Image.new("RGB", (w, h), self.bg)
         d = ImageDraw.Draw(img)
         for s in self.visible():
-            draw_stroke(d, s, self.bg)
+            if s["tool"] == "image":
+                _paste(img, s, self.picture_dir)
+            else:
+                draw_stroke(d, s, self.bg)
         return img
 
     def save(self, path):
-        import os
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         self.render().save(path)
         return path
+
+
+def _paste(img, s, folder):
+    from PIL import Image, ImageDraw
+    x, y, w, h = (int(round(v)) for v in box(s["points"]))
+    try:
+        with Image.open(os.path.join(folder, s["file"])) as opened:
+            pic = opened.convert("RGBA").resize((max(1, w), max(1, h)))
+    except OSError:                                     # the copy is gone: leave its frame
+        ImageDraw.Draw(img).rectangle((x, y, x + w, y + h), outline=(150, 150, 150), width=2)
+        return
+    img.paste(pic, (x, y), pic)
 
 
 def save_pages(path, pages, current):
@@ -161,6 +283,8 @@ def load_pages(path):
         pages = [Drawing.from_dict(p) for p in data["pages"]]
         if not pages:
             return None
+        for page in pages:
+            page.picture_dir = pictures_dir(path)
         return pages, max(0, min(len(pages) - 1, int(data["current"])))
     except (ValueError, KeyError, TypeError):
         quarantine(path)

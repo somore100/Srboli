@@ -48,6 +48,11 @@ def handle(manager, paths):
             files += sorted(e.path for e in os.scandir(folder) if e.is_file())
     if not files:
         return "nothing"
+    if current == "drawing":                        # pictures go onto the page
+        pictures = [p for p in files if p.lower().endswith(send_to.PICTURES)]
+        if pictures:
+            screen.add_pictures(pictures)
+            return "screen"
     if current == "vault" and screen.vault is not None:     # an open vault takes them in
         screen.add_paths(files)
         return "screen"
