@@ -5,6 +5,7 @@ What has already shipped is in the [README](README.md#status-and-roadmap).
 
 ## Next release
 
+- Updates from inside the app
 - Drawing keeps your pages, tidies shapes, takes pictures and has a compact toolbar
 - Type exact values beside sliders
 - Screen & Keyboard Test (dead pixels, keyboard ghosting)
@@ -13,7 +14,6 @@ What has already shipped is in the [README](README.md#status-and-roadmap).
 
 ## After that
 
-- Updates from inside the app: it tells you about a new release and installs it when you say so
 - Duplicate finder in Disk Space
 - Metadata cleaner for many files at once
 - Drawing layers and text boxes (a notebook)

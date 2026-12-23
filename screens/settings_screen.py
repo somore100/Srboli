@@ -116,6 +116,7 @@ def load_settings():
     data["file_thumbs"] = bool(data.get("file_thumbs", True))
     data["start_collapsed"] = bool(data.get("start_collapsed", False))
     data["start_search"] = bool(data.get("start_search", False))
+    data["update_check"] = bool(data.get("update_check", False))
     data["tile_descriptions"] = bool(data.get("tile_descriptions", True))
     data["group_overrides"] = dash.clean_overrides(
         data.get("group_overrides"), known, dash.all_group_keys(GROUPS))
@@ -465,6 +466,12 @@ class SettingsScreen(Screen):
             from screens.helpers_block import HelpersBlock
             content.add_widget(HelpersBlock(self._cfg.get("helpers_auto", True), self._set_helpers_auto))
 
+        # ══ Updates ══════════════════════════════════════════════════════
+        head("Updates", "Nothing is installed until you press the button.")
+        action("Check for updates", self._check_updates, 42)
+        self._upd_cb = check("Tell me when a new version is out (looks at github.com once a day)",
+                             self._cfg.get("update_check", False), self._toggle_update_check)
+
         # ══ Data, permissions and notifications ══════════════════════════
         head("Your data and permissions")
         from screens.data_location import DataLocation
@@ -810,6 +817,16 @@ class SettingsScreen(Screen):
         self._cfg["preload_bg"] = key == "quiet"
         save_settings(self._cfg)
         self._status.text = "Saved. Restart Srboli to apply."
+
+    def _check_updates(self, *a):
+        from screens import update_popup
+        update_popup.check_now()
+
+    def _toggle_update_check(self, inst, active):
+        self._cfg["update_check"] = active
+        save_settings(self._cfg)
+        self._status.text = ("Srboli will look for a new version once a day." if active
+                             else "Srboli no longer looks for new versions by itself.")
 
     def _set_helpers_auto(self, active):
         self._cfg["helpers_auto"] = bool(active)

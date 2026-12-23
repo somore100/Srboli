@@ -117,6 +117,7 @@ Latest release: **5.92**.
 
 **Not released yet**
 
+- **Updates from inside the app** (Settings, Updates): see what is new and get it with one button. On phones Android asks you to confirm; the Linux AppImage replaces itself; other computers get the checked file to install. Looking once a day is optional and off by default. New, and not yet tried on a phone.
 - **Drawing keeps your pages** when you close Srboli.
 - Drawing: **put pictures on a page**, move and resize them and draw on top; a compact toolbar gives the page more room.
 - New tool: **Screen & Keyboard Test**, for dead pixels and keyboard ghosting.

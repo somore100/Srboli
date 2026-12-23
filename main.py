@@ -570,6 +570,15 @@ class SrboliApp(App):
         except Exception as e:
             print(f"helper programs unavailable: {e}")
 
+        # "Tell me when a new version is out" (Settings, off by default)
+        if settings_cfg.get("update_check") and not os.environ.get("SRBOLI_CONFIG_FILE"):
+            from kivy.clock import Clock as _UClock
+
+            def _look_for_update(dt):
+                from screens import update_popup
+                update_popup.check_quietly()
+            _UClock.schedule_once(_look_for_update, 12)
+
         # Android permissions are no longer requested here: a tool asks the
         # first time it is opened (SrboliApp._ask_permission), with a reason.
 
