@@ -112,9 +112,9 @@ Good to know:
 
 ## Status and roadmap
 
-Latest release: **5.91**.
+Latest release: **5.92**.
 
-**Not released yet**
+**New in 5.92**
 
 - Computer builds no longer include `ffpyplayer`, whose FFmpeg is GPL. Videos now play through **ffmpeg** on your computer (sound needs `ffplay`, which comes with it); Settings can download ffmpeg.
 - **Send to** passes what one tool has straight to another: files, text or a folder. Text goes between Picture to Text, Text Editor, Text Workbench, Text Compressor, Studio, Chunk Copy, Speech and Learn; folders between Explorer, Disk Space, File Rules, Backup, Sync, Fast Copy and others. Nothing runs until you press it there.
