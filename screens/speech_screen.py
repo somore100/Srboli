@@ -29,6 +29,7 @@ from core.jsonio import read_json, write_json_atomic
 from core import voice_prefs
 from core.voice_prefs import KOKORO, SYSTEM as SYSTEM_VOICE
 from core.advanced import Advanced
+from core.sliders import typable
 from screens.scaffold import ToolScreen
 
 
@@ -88,6 +89,7 @@ class SpeechScreen(ToolScreen):
         self.speed.bind(value=self._show_speed)
         speed.add_widget(self.speed_label)
         speed.add_widget(self.speed)
+        typable(self.speed_label, self.speed, "Speed")
         self.advanced.add(speed)
         self._show_speed()
 

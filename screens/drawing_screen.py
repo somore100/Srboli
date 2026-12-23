@@ -27,6 +27,7 @@ from core import color_core
 from core import drawing_core as core
 from core import shape_assist
 from core import theme
+from core.sliders import typable
 from screens.scaffold import ToolScreen
 
 OFF = (0.25, 0.25, 0.25, 1)
@@ -249,6 +250,7 @@ class DrawingScreen(ToolScreen):
         self.bg_sp = Spinner(text="White", values=list(core.BACKGROUNDS), font_size=sp(12),
                              size_hint_x=None, width=dp(90))
         self.bg_sp.bind(text=lambda *a: self.set_bg(self.bg_sp.text))
+        typable(self.size_label, self.size_slider, "Brush size")
         size_row.add_widget(self.size_label)
         size_row.add_widget(self.size_slider)
         size_row.add_widget(self.bg_sp)

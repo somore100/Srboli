@@ -23,6 +23,7 @@ from kivy.metrics import dp, sp
 
 from core.seekbar import SeekBar
 from core.android_player import AndroidPlayer
+from core.sliders import typable
 
 try:
     import pygame
@@ -184,6 +185,8 @@ class MusicScreen(Screen):
         vol_row.add_widget(self.vol_slider)
         self.vol_label = Label(text=f"{int(round(self.vol_slider.value * 100))}%", size_hint_x=None, width=dp(44),
                                font_size=sp(12))
+        typable(self.vol_label, self.vol_slider, "Volume (%)", scale=100,
+                after=lambda v: self._set_volume(self.vol_slider, v))
         vol_row.add_widget(self.vol_label)
         layout.add_widget(vol_row)
 

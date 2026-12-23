@@ -21,6 +21,7 @@ from kivy.uix.textinput import TextInput
 from core import sticker_core as core
 from core import theme
 from core.advanced import Advanced
+from core.sliders import number_label
 from screens.scaffold import ToolScreen
 
 KINDS = {"GIF": "gif", "Sticker (WebP 512x512)": "sticker"}
@@ -81,6 +82,7 @@ class StickerScreen(ToolScreen):
         for text, step in (("Less", -5), (None, 0), ("More", 5)):
             if text is None:
                 tune.add_widget(self.strength)
+                tune.add_widget(number_label(self.strength, "How much to remove", width=36))
                 continue
             b = Button(text=text, font_size=sp(12), size_hint_x=None, width=dp(56))
             b.bind(on_release=lambda w, s=step: self.nudge(s))

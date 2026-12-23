@@ -134,6 +134,8 @@ class MiniPlayer:
         vrow.add_widget(self.vol)
         self.vol_lbl = Label(text="", font_size=sp(12), size_hint_x=None,
                              width=dp(44))
+        from core.sliders import typable
+        typable(self.vol_lbl, self.vol, "Volume (%)", scale=100)
         vrow.add_widget(self.vol_lbl)
         self.body.add_widget(vrow)
 

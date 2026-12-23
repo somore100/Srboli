@@ -12,6 +12,7 @@ from kivy.uix.popup import Popup
 from kivy.uix.slider import Slider
 
 from core import theme
+from core.sliders import number_label
 
 PALETTE = ["#000000", "#14171c", "#21242b", "#30333d", "#6b7280", "#d1d5db", "#edf0f5", "#ffffff",
            "#7f1d1d", "#dc2626", "#f97316", "#facc15", "#fef3c7", "#a16207", "#78350f", "#fcd34d",
@@ -66,6 +67,7 @@ def pick_color(title, current, on_pick):
         sl.bind(value=show)
         sliders[key] = sl
         row.add_widget(sl)
+        row.add_widget(number_label(sl, name))
         box.add_widget(row)
 
     grid = GridLayout(cols=8, spacing=dp(4), size_hint_y=None)

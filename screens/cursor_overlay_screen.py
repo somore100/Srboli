@@ -18,6 +18,7 @@ from core import color_core
 from core import cursor_core as core
 from core import drawing_core
 from core import theme
+from core.sliders import number_label
 from screens.scaffold import ToolScreen
 
 OFF = (0.25, 0.25, 0.25, 1)
@@ -139,6 +140,7 @@ class CursorOverlayScreen(ToolScreen):
             sl.bind(value=lambda *a: self._changed())
             r.add_widget(lb)
             r.add_widget(sl)
+            r.add_widget(number_label(sl, label))
             self.sliders[key] = sl
             self.body.add_widget(r)
         self.status = Label(text="", font_size=sp(11), color=theme.MUTED, size_hint_y=None,

@@ -22,6 +22,7 @@ from kivy.uix.widget import Widget
 from core import image_tools_core as core
 from core import theme
 from core import upscale_core as upscaler
+from core.sliders import typable
 from screens.scaffold import ToolScreen
 from screens.send_to import SendButton
 
@@ -131,6 +132,7 @@ class ImageToolsScreen(ToolScreen):
         self.q_label = Label(text="", font_size=sp(12), size_hint_x=None, width=dp(110))
         self.q_slider = Slider(min=10, max=100, step=1, value=85)
         self.q_slider.bind(value=lambda *a: self._sync_q())
+        typable(self.q_label, self.q_slider, "Value")
 
         self.run_btn = Button(text="Start", size_hint_y=None, height=dp(46), font_size=sp(15))
         self.run_btn.bind(on_release=lambda *a: self.run())

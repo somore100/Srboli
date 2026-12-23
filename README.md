@@ -117,6 +117,7 @@ Latest release: **5.92**.
 **Not released yet**
 
 - **Drawing keeps your pages** when you close Srboli.
+- **Type exact values**: tap the underlined number beside a slider (volume, brush size, zoom, quality, speed and more).
 - **Shape assistant** in Drawing: draw a line, arrow, box, circle, triangle or diamond and hold still for a moment to have it redrawn cleanly. Lines are also smoothed; **Assist** turns both off.
 
 **New in 5.92**

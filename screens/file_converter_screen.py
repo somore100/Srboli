@@ -39,6 +39,7 @@ import core.converter_core as cc
 from core.android_storage import friendly, shared_storage_root
 from screens.send_to import SendButton
 from core import format_picker
+from core.sliders import typable
 
 
 def _human(n):
@@ -124,6 +125,7 @@ class FileConverterScreen(Screen):
         self._quality = Slider(min=10, max=100, value=90, step=1)
         self._quality.bind(value=lambda i, v: setattr(
             self._q_lbl, "text", f"Quality {int(v)}"))
+        typable(self._q_lbl, self._quality, "Quality")
         self._maxside = TextInput(
             multiline=False, hint_text="max px", input_filter="int",
             font_size=sp(13), size_hint_x=None, width=dp(80),

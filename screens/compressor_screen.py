@@ -20,6 +20,7 @@ from kivy.uix.textinput import TextInput
 from core import compress_core as core
 from core import theme
 from core.open_with_core import unique_path
+from core.sliders import typable
 from screens.scaffold import ToolScreen
 
 PREVIEW = 20_000        # a text box with much more than this stalls
@@ -71,6 +72,7 @@ class CompressorScreen(ToolScreen):
         self.alike_label = Label(size_hint_x=None, width=dp(100), font_size=sp(12))
         self.alike = Slider(min=50, max=100, step=5, value=int(core.ALIKE * 100))
         self.alike.bind(value=self._show_alike)
+        typable(self.alike_label, self.alike, "How alike (%)")
         self.alike_row.add_widget(self.alike_label)
         self.alike_row.add_widget(self.alike)
         self.body.add_widget(self.alike_row)

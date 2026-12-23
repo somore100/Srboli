@@ -131,3 +131,89 @@ def install():
 
     Slider.on_touch_down, Slider.on_touch_move, Slider.on_touch_up = \
         on_touch_down, on_touch_move, on_touch_up
+
+
+# ── typing an exact value ───────────────────────────────────────────────────
+def _plain(number):
+    return f"{number:.2f}".rstrip("0").rstrip(".")
+
+
+def ask_number(title, now, low, high, on_number):
+    """A small box near the top (clear of a phone's keyboard) asking for low..high."""
+    from kivy.uix.boxlayout import BoxLayout
+    from kivy.uix.button import Button
+    from kivy.uix.popup import Popup
+    from kivy.uix.textinput import TextInput
+
+    body = BoxLayout(orientation="vertical", spacing=dp(8), padding=dp(6))
+    box = TextInput(text=_plain(now), multiline=False, font_size=sp(18), size_hint_y=None,
+                    height=dp(46), input_type="number")
+    row = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(8))
+    ok, no = Button(text="Set"), Button(text="Cancel")
+    row.add_widget(ok)
+    row.add_widget(no)
+    body.add_widget(box)
+    body.add_widget(row)
+    pop = Popup(title=f"{title}  ({_plain(low)} to {_plain(high)})", content=body,
+                size_hint=(0.86, None), height=dp(180), pos_hint={"top": 0.92})
+
+    def use(*a):
+        try:
+            number = float(box.text.strip().rstrip("%x").replace(",", "."))
+        except ValueError:
+            box.text = ""
+            box.hint_text = "A number, please"
+            return
+        pop.dismiss()
+        on_number(max(low, min(high, number)))
+
+    ok.bind(on_release=use)
+    box.bind(on_text_validate=use)
+    no.bind(on_release=lambda *a: pop.dismiss())
+    pop.bind(on_open=lambda *a: (setattr(box, "focus", True), box.select_all()))
+    pop.open()
+    return pop
+
+
+def typable(label, slider, title, scale=1, after=None):
+    """Tap `label` (the number beside a slider) to type the value. scale: what is shown
+    is value * scale (100 for a percentage). after(value): for a slider whose screen does
+    not watch `value` itself."""
+    label.underline = True                              # the sign that it can be tapped
+
+    def open_box():
+        low, high = sorted((slider.min * scale, slider.max * scale)) \
+            if hasattr(slider, "min") else (0, slider.max * scale)
+
+        def use(number):
+            slider.value = number / scale
+            if after:
+                after(slider.value)
+        return ask_number(title, slider.value * scale, low, high, use)
+
+    def tapped(widget, touch):
+        if widget.disabled or slider.disabled or not widget.opacity \
+                or not widget.collide_point(*touch.pos) or getattr(touch, "button", "") \
+                .startswith("scroll"):
+            return False
+        open_box()
+        return True
+
+    label.bind(on_touch_down=tapped)
+    label.open_box = open_box
+    return label
+
+
+def number_label(slider, title, scale=1, unit="", width=48, after=None):
+    """A tappable number for a slider that had none."""
+    from kivy.uix.label import Label
+
+    def text(*a):
+        shown = slider.value * scale
+        label.text = (f"{shown:.0f}" if abs(shown - round(shown)) < 0.005 or slider.max * scale > 20
+                      else _plain(shown)) + unit
+
+    label = Label(size_hint_x=None, width=dp(width), font_size=sp(12))
+    slider.bind(value=text)
+    text()
+    return typable(label, slider, title, scale, after)

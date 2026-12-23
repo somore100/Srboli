@@ -30,6 +30,7 @@ import app_data
 from core import safe_write
 from core.keyboard_inset import KeyboardLift
 from core.scroll_input import ScrollInput, show_cursor
+from core.sliders import number_label, typable
 
 try:
     from screens.md_view import MarkdownView
@@ -176,6 +177,7 @@ def _color_wheel_popup(on_pick):
                            width=dp(82), font_size=sp(12)))
     v_sl = Slider(min=0.1, max=1.0, value=1.0)
     v_row.add_widget(v_sl)
+    v_row.add_widget(number_label(v_sl, "Brightness (%)", scale=100, unit="%"))
     layout.add_widget(v_row)
 
     a_row = BoxLayout(size_hint_y=None, height=dp(34), spacing=6)
@@ -183,6 +185,7 @@ def _color_wheel_popup(on_pick):
                            width=dp(82), font_size=sp(12)))
     a_sl = Slider(min=0.0, max=1.0, value=1.0)
     a_row.add_widget(a_sl)
+    a_row.add_widget(number_label(a_sl, "Opacity (%)", scale=100, unit="%"))
     layout.add_widget(a_row)
 
     def _upd(*a):
@@ -329,6 +332,7 @@ class TextEditorScreen(Screen):
         self._font_sl = Slider(min=50, max=250, value=100)
         self._font_lbl = Label(text="100%", size_hint_x=None, width=dp(44), font_size=sp(12))
         self._font_sl.bind(value=self._on_zoom)
+        typable(self._font_lbl, self._font_sl, "Zoom (%)")
         v2.add_widget(self._font_sl)
         v2.add_widget(self._font_lbl)
 

@@ -25,6 +25,7 @@ from kivy.metrics import dp, sp
 
 import app_data
 from core import help_texts
+from core.sliders import number_label
 
 STYLES = ["geometric", "organic", "mandala", "circuit"]
 
@@ -376,6 +377,7 @@ class ShapeGeneratorScreen(Screen):
                                width=dp(50), font_size=sp(12)))
         self._complexity = Slider(min=0.1, max=3.0, value=0.5)
         ctrl2.add_widget(self._complexity)
+        ctrl2.add_widget(number_label(self._complexity, "Complexity", width=40))
 
         self._seed_input = TextInput(hint_text="Seed", multiline=False,
                                      input_filter="int", size_hint_x=None,
@@ -393,6 +395,7 @@ class ShapeGeneratorScreen(Screen):
         self._size = Slider(min=0.3, max=3.0, value=1.0)
         self._size.bind(value=lambda w, v: self._canvas_w.set_scale(v))
         ctrl3.add_widget(self._size)
+        ctrl3.add_widget(number_label(self._size, "Size", width=40))
         ask = Button(text="?", size_hint_x=None, width=dp(44))
         ask.bind(on_release=lambda *a: help_texts.show("shape_gen"))
         ctrl3.add_widget(ask)

@@ -24,6 +24,7 @@ from kivy.utils import platform as _platform
 
 from core import color_core as core
 from core import theme
+from core.sliders import number_label
 from screens.scaffold import ToolScreen
 
 OFF = (0.25, 0.25, 0.25, 1)
@@ -140,6 +141,7 @@ class ColorPickerScreen(ToolScreen):
             s = Slider(min=0, max=255, step=1)
             s.bind(value=lambda *a: self._from_sliders())
             r.add_widget(s)
+            r.add_widget(number_label(s, {"R": "Red", "G": "Green", "B": "Blue"}[name]))
             self.sliders.append(s)
             self.body.add_widget(r)
 
