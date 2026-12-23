@@ -5,6 +5,8 @@
 # "Clear" is just another stroke (a marker) and can be undone too.
 import math
 
+from core.jsonio import quarantine, read_json, write_json_atomic
+
 TOOLS = ("brush", "eraser", "line", "rect", "oval")
 BACKGROUNDS = {"White": (255, 255, 255), "Cream": (250, 244, 225),
                "Grey": (60, 63, 70), "Black": (0, 0, 0)}
@@ -94,11 +96,44 @@ class Drawing:
         self.bg = tuple(bg)
 
     # ----- saving -----
+    def to_dict(self):
+        strokes = []
+        for x in self.strokes:
+            x = dict(x)
+            if "points" in x:
+                x["points"] = [[round(a, 1), round(b, 1)] for a, b in x["points"]]
+            strokes.append(x)
+        return {"size": list(self.size), "bg": list(self.bg), "strokes": strokes}
+
+    @classmethod
+    def from_dict(cls, data):
+        """ValueError / KeyError / TypeError when it is not a page."""
+        page = cls(size=tuple(int(v) for v in data["size"]), bg=tuple(int(v) for v in data["bg"]))
+        for x in data["strokes"]:
+            if x["tool"] == "clear":
+                page.strokes.append({"tool": "clear"})
+                continue
+            if x["tool"] not in TOOLS or not x["points"]:
+                raise ValueError("unknown stroke")
+            page.strokes.append({
+                "tool": x["tool"], "filled": bool(x["filled"]), "width": int(x["width"]),
+                "color": None if x["color"] is None else tuple(int(v) for v in x["color"]),
+                "points": [(float(a), float(b)) for a, b in x["points"]]})
+        return page
+
+    def extent(self):
+        """The picture size that leaves nothing out: a page drawn in a bigger window."""
+        w, h = self.size
+        for x in self.visible():
+            for a, b in x["points"]:
+                w, h = max(w, a + x["width"] / 2), max(h, b + x["width"] / 2)
+        return int(w), int(h)
+
     def render(self):
         """The picture as a Pillow image."""
         from PIL import Image, ImageDraw
-        w, h = self.size
-        img = Image.new("RGB", (int(w), int(h)), self.bg)
+        w, h = self.extent()
+        img = Image.new("RGB", (w, h), self.bg)
         d = ImageDraw.Draw(img)
         for s in self.visible():
             draw_stroke(d, s, self.bg)
@@ -109,6 +144,27 @@ class Drawing:
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         self.render().save(path)
         return path
+
+
+def save_pages(path, pages, current):
+    write_json_atomic(path, {"v": 1, "current": current,
+                             "pages": [p.to_dict() for p in pages]}, indent=None)
+
+
+def load_pages(path):
+    """(pages, the one that was open), or None. A file that can't be used is set aside, not
+    written over."""
+    data = read_json(path)
+    if data is None:
+        return None
+    try:
+        pages = [Drawing.from_dict(p) for p in data["pages"]]
+        if not pages:
+            return None
+        return pages, max(0, min(len(pages) - 1, int(data["current"])))
+    except (ValueError, KeyError, TypeError):
+        quarantine(path)
+        return None
 
 
 def draw_stroke(d, s, bg):

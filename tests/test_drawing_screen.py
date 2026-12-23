@@ -1,6 +1,9 @@
 # tests/test_drawing_screen.py - xvfb-run -a python3 tests/test_drawing_screen.py  (kivy screens.)
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import tempfile
+import app_data
+app_data.set_data_dir(tempfile.mkdtemp(), move_old=False)     # pages are kept: not in yours
 from kivy.core.window import Window
 from screens.drawing_screen import DrawingScreen
 

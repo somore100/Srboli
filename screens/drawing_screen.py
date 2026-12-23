@@ -1,9 +1,15 @@
 # screens/drawing_screen.py - Drawing: a simple sketchpad. Brush, eraser, line, rectangle,
 # oval, colours, size, undo/redo, background, pages, save as PNG or PDF. Shift+click (or the
 # Straight button) draws a straight line from the last point; Ctrl keeps it to 15 degree
-# steps (and makes boxes square). Logic: core/drawing_core.py.
+# steps (and makes boxes square). Draw a shape and hold still to have it made clean
+# (core/shape_assist.py). The pages are kept from one start to the next.
+# Logic: core/drawing_core.py.
+import math
+import os
 import time
 
+from kivy.app import App
+from kivy.clock import Clock
 from kivy.core.window import Window
 from kivy.graphics import Color, Ellipse, Line, Rectangle
 from kivy.metrics import dp, sp
@@ -19,10 +25,12 @@ from kivy.uix.textinput import TextInput
 import app_data
 from core import color_core
 from core import drawing_core as core
+from core import shape_assist
 from core import theme
 from screens.scaffold import ToolScreen
 
 OFF = (0.25, 0.25, 0.25, 1)
+HOLD = 0.6              # seconds still at the end of a stroke: "make this a clean shape"
 TOOL_LABELS = {"brush": "Brush", "eraser": "Eraser", "line": "Line", "rect": "Box", "oval": "Oval"}
 
 
@@ -45,6 +53,11 @@ class DrawCanvas(StencilView):
         self._last = None
         self.straight = False           # the button: what Shift does, for touch screens
         self._straight = False          # this stroke is a straight line
+        self.assist = True              # smooth lines, hold to tidy a shape
+        self.on_shape = lambda kind: None
+        self._hold = None               # the pending "held still" timer
+        self._hold_at = (0, 0)
+        self._shaped = False            # this stroke was made into a shape: it is finished
         self.bind(pos=self.redraw, size=self.redraw)
 
     # coordinates: widget (y up) <-> picture (y down from the top), through the zoom view
@@ -118,7 +131,36 @@ class DrawCanvas(StencilView):
         self.drawing.begin(self.tool, self.color, self.brush, self.filled, anchor or point)
         if anchor:
             self._move(point)
+        self._shaped = False
+        self._wait_for_hold(touch.pos)
         self.redraw()
+        return True
+
+    # ----- the shape assistant -----
+    def _wait_for_hold(self, pos):
+        self._stop_waiting()
+        self._hold_at = tuple(pos)
+        if self.assist and self.tool == "brush" and not self._straight:
+            self._hold = Clock.schedule_once(lambda dt: self.tidy_shape(), HOLD)
+
+    def _stop_waiting(self):
+        if self._hold is not None:
+            self._hold.cancel()
+            self._hold = None
+
+    def tidy_shape(self):
+        """Swap the stroke being drawn for the shape it looks like."""
+        live = self.drawing.live
+        if live is None or self._shaped:
+            return False
+        found = shape_assist.recognise(live["points"])
+        if not found:
+            return False
+        live.update(tool=found["tool"], points=found["points"],
+                    filled=self.filled and found["tool"] in ("rect", "oval"))
+        self._shaped = True
+        self.redraw()
+        self.on_shape(found["kind"])
         return True
 
     def on_touch_move(self, touch):
@@ -130,7 +172,11 @@ class DrawCanvas(StencilView):
             self.redraw()
             return True
         if touch is self._touch:
+            if self._shaped:
+                return True
             self._move(self.to_pic(*touch.pos))
+            if math.dist(touch.pos, self._hold_at) > dp(6):
+                self._wait_for_hold(touch.pos)
             self.redraw()
             return True
         return super().on_touch_move(touch)
@@ -154,6 +200,11 @@ class DrawCanvas(StencilView):
             self._touch = None
             if self.hand:
                 return True
+            self._stop_waiting()
+            live = self.drawing.live
+            if (self.assist and live and live["tool"] == "brush" and not self._shaped
+                    and not self._straight):
+                live["points"] = shape_assist.smooth(live["points"])
             self.drawing.end()
             self.redraw()
             self.on_change()
@@ -204,13 +255,13 @@ class DrawingScreen(ToolScreen):
         self.body.add_widget(size_row)
 
         view = BoxLayout(size_hint_y=None, height=dp(34), spacing=dp(3))
-        self.zoom_label = Label(text="Zoom 100%", font_size=sp(12), size_hint_x=None,
-                                width=dp(80))
+        self.zoom_label = Label(text="100%", font_size=sp(12), size_hint_x=None,
+                                width=dp(44))
         view.add_widget(self.zoom_label)
         for text, fn in (("-", lambda: self.zoom_by(1 / core.ZOOM_STEP)),
                          ("+", lambda: self.zoom_by(core.ZOOM_STEP)),
                          ("Fit", lambda: self.zoom_fit())):
-            b = Button(text=text, font_size=sp(13))
+            b = Button(text=text, font_size=sp(13), size_hint_x=0.55)
             b.bind(on_release=lambda *a, f=fn: f())
             view.add_widget(b)
         self.hand_btn = Button(text="Move: off", font_size=sp(12))
@@ -219,6 +270,10 @@ class DrawingScreen(ToolScreen):
         self.straight_btn = Button(text="Straight", font_size=sp(12))
         self.straight_btn.bind(on_release=lambda *a: self.toggle_straight())
         view.add_widget(self.straight_btn)
+        self.assist_btn = Button(text="Assist: on", font_size=sp(12),
+                                 background_color=theme.ACCENT)
+        self.assist_btn.bind(on_release=lambda *a: self.toggle_assist())
+        view.add_widget(self.assist_btn)
         self.body.add_widget(view)
 
         pages = BoxLayout(size_hint_y=None, height=dp(34), spacing=dp(3))
@@ -237,7 +292,16 @@ class DrawingScreen(ToolScreen):
 
         self.canvas_w = DrawCanvas()
         self.canvas_w.on_change = self._changed
-        self.pages, self.page = [self.canvas_w.drawing], 0
+        self.canvas_w.on_shape = lambda kind: setattr(
+            self.status, "text", f"Made a clean {kind}. Lift to keep it; Undo removes it.")
+        kept = core.load_pages(self._file())
+        self.pages, self.page = kept or ([self.canvas_w.drawing], 0)
+        self.canvas_w.drawing = self.pages[self.page]
+        self._dirty = False
+        self._save_soon = Clock.create_trigger(lambda dt: self.keep(), 1.0)
+        app = App.get_running_app()
+        if app is not None:                     # nothing returned: the app carries on
+            app.bind(on_pause=lambda *a: self.keep(), on_stop=lambda *a: self.keep())
         self.body.add_widget(self.canvas_w)
 
         act = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(3))
@@ -256,10 +320,40 @@ class DrawingScreen(ToolScreen):
                             height=dp(30), halign="center", valign="middle")
         self.status.bind(size=lambda w, v: setattr(w, "text_size", v))
         self.body.add_widget(self.status)
-        self.status.text = "Shift+click: straight line from the last point. Ctrl: 15\u00b0 steps."
+        self.status.text = ("Draw a shape and hold still to clean it up. "
+                            "Shift+click: straight line.")
         self.set_tool("brush")
         self._sync_size()
-        self._sync_buttons()
+        self.show_page(self.page)
+        self._dirty = False
+
+    # ----- keeping the pages -----
+    def _file(self):
+        return os.path.join(app_data.subdir("drawings"), "notebook.json")
+
+    def _touched(self):
+        self._dirty = True
+        self._save_soon()
+
+    def keep(self):
+        """Write the pages, if something changed since they were last written."""
+        if not self._dirty:
+            return
+        try:
+            core.save_pages(self._file(), self.pages, self.page)
+            self._dirty = False
+        except (OSError, ValueError) as e:
+            self.status.text = f"Could not keep your pages: {e}"
+            self.status.color = theme.DANGER
+
+    def on_leave(self, *a):
+        self.keep()
+
+    def toggle_assist(self):
+        c = self.canvas_w
+        c.assist = not c.assist
+        self.assist_btn.text = "Assist: on" if c.assist else "Assist: off"
+        self.assist_btn.background_color = theme.ACCENT if c.assist else OFF
 
     # ----- tools -----
     def set_tool(self, t):
@@ -283,6 +377,7 @@ class DrawingScreen(ToolScreen):
         self.bg_sp.text = next(k for k, v in core.BACKGROUNDS.items() if v == d.bg)
         self.canvas_w.redraw()
         self._sync_buttons()
+        self._touched()
 
     def new_page(self):
         """A blank page after this one, with the same background."""
@@ -307,7 +402,6 @@ class DrawingScreen(ToolScreen):
             self.status.text = "Nothing drawn yet."
             return
         try:
-            import os
             path = os.path.join(app_data.subdir("drawings"),
                                 time.strftime("drawing-%Y%m%d-%H%M%S.pdf"))
             first, *rest = [d.render() for d in self.pages]
@@ -332,7 +426,7 @@ class DrawingScreen(ToolScreen):
         self.hand_btn.background_color = theme.ACCENT if self.canvas_w.hand else OFF
 
     def _sync_zoom(self):
-        self.zoom_label.text = f"Zoom {round(self.canvas_w.zoom * 100)}%"
+        self.zoom_label.text = f"{round(self.canvas_w.zoom * 100)}%"
 
     def toggle_fill(self):
         self.canvas_w.filled = not self.canvas_w.filled
@@ -372,17 +466,20 @@ class DrawingScreen(ToolScreen):
     def set_bg(self, name):
         self.canvas_w.drawing.set_background(core.BACKGROUNDS[name])
         self.canvas_w.redraw()
+        self._touched()
 
     # ----- history -----
     def undo(self):
         self.canvas_w.drawing.undo()
         self.canvas_w.redraw()
         self._sync_buttons()
+        self._touched()
 
     def redo(self):
         self.canvas_w.drawing.redo()
         self.canvas_w.redraw()
         self._sync_buttons()
+        self._touched()
 
     def clear(self):
         if not self.canvas_w.drawing.is_empty():
@@ -390,9 +487,11 @@ class DrawingScreen(ToolScreen):
             self.canvas_w.redraw()
             self.status.text = "Cleared. Undo brings it back."
             self._sync_buttons()
+            self._touched()
 
     def _changed(self):
         self._sync_buttons()
+        self._touched()
 
     def _sync_buttons(self):
         d = self.canvas_w.drawing
@@ -405,7 +504,6 @@ class DrawingScreen(ToolScreen):
             self.status.text = "Nothing drawn yet."
             return
         try:
-            import os
             path = d.save(os.path.join(app_data.subdir("drawings"),
                                        time.strftime("drawing-%Y%m%d-%H%M%S.png")))
             self.status.text = f"Saved: {path}"

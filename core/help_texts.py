@@ -1,5 +1,10 @@
 # core/help_texts.py - "how do I use this?", behind the "?" button of a screen. Plain words.
 HELP = {
+    "drawing": "Draw with a finger or the mouse.\n\nShape assistant: draw a line, arrow, box, "
+               "circle, triangle or diamond and HOLD STILL for a moment before lifting; it is "
+               "redrawn cleanly. 'Assist' also takes the shake out of lines; switch it off for "
+               "raw strokes.\n\nYour pages are kept when you close Srboli. Save PNG or Save PDF "
+               "makes a copy to share.",
     "fast_transfer": "Choose what to copy and where to, then press Copy.\n\nIt keeps several "
                      "files moving at once, which helps with many small files and not with a few "
                      "huge ones or a spinning hard drive.\n\nAdvanced: move instead, overwrite, "

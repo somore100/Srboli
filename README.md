@@ -114,6 +114,11 @@ Good to know:
 
 Latest release: **5.92**.
 
+**Not released yet**
+
+- **Drawing keeps your pages** when you close Srboli.
+- **Shape assistant** in Drawing: draw a line, arrow, box, circle, triangle or diamond and hold still for a moment to have it redrawn cleanly. Lines are also smoothed; **Assist** turns both off.
+
 **New in 5.92**
 
 - Computer builds no longer include `ffpyplayer`, whose FFmpeg is GPL. Videos now play through **ffmpeg** on your computer (sound needs `ffplay`, which comes with it); Settings can download ffmpeg.
