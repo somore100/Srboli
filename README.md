@@ -113,9 +113,9 @@ Good to know:
 
 ## Status and roadmap
 
-Latest release: **5.94**.
+Latest release: **5.95**.
 
-**Not released yet**
+**New in 5.95** (some of it still being tried on real devices)
 
 - **Fast Copy, fixed**: with several files at once, **Move could lose a file** when two ended up with the same name. Unreadable folders are now named instead of silently left out, empty folders come along, and a destination inside the source is refused.
 - Fast Copy: files already there are **compared by contents** (identical ones are skipped), with rules for what to do, a choice of how many files at once, and at the end **every copy is read back and checked**. A move to another drive removes an original only after its copy passed.
