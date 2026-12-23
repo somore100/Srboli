@@ -3,16 +3,7 @@
 Where Srboli is heading. These are intentions, not promises, and the order can change.
 What has already shipped is in the [README](README.md#status-and-roadmap).
 
-## Next release
-
-- Updates from inside the app
-- Drawing keeps your pages, tidies shapes, takes pictures and has a compact toolbar
-- Type exact values beside sliders
-- Screen & Keyboard Test (dead pixels, keyboard ghosting)
-- Optional home screen that starts with just the search box
-- Bigger video picture and full screen on computers
-
-## After that
+## Next
 
 - Duplicate finder in Disk Space
 - Metadata cleaner for many files at once

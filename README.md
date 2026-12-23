@@ -113,9 +113,9 @@ Good to know:
 
 ## Status and roadmap
 
-Latest release: **5.92**.
+Latest release: **5.93**.
 
-**Not released yet**
+**New in 5.93** (some of it still being tried on real devices)
 
 - **Updates from inside the app** (Settings, Updates): see what is new and get it with one button. On phones Android asks you to confirm; the Linux AppImage replaces itself; other computers get the checked file to install. Looking once a day is optional and off by default. New, and not yet tried on a phone.
 - **Pick several files** in File Explorer (Shift for a range, Ctrl one by one, long-press on phones) to copy, move, delete or send them together; Shift+click also picks a range in file pickers that take several files.
