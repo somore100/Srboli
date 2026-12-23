@@ -118,6 +118,11 @@ Latest release: **5.92**.
 **Not released yet**
 
 - **Drawing keeps your pages** when you close Srboli.
+- Drawing: **put pictures on a page**, move and resize them and draw on top; a compact toolbar gives the page more room.
+- New tool: **Screen & Keyboard Test**, for dead pixels and keyboard ghosting.
+- The home screen can **start with just the search box** (Settings, Dashboard).
+- Video Player: a much bigger picture while playing, and **full screen** (button or double-click).
+- Fixed: **Strip ALL metadata** re-compressed photos and lost their rotation and colour profile; it now leaves the picture untouched.
 - **Type exact values**: tap the underlined number beside a slider (volume, brush size, zoom, quality, speed and more).
 - **Shape assistant** in Drawing: draw a line, arrow, box, circle, triangle or diamond and hold still for a moment to have it redrawn cleanly. Lines are also smoothed; **Assist** turns both off.
 
@@ -223,21 +228,7 @@ Latest release: **5.92**.
 - [x] File Rules: a "Folder" condition, taking .txt files along, and choosing which files to
       apply after a preview
 
-**Next**
-
-- [ ] Arrange your own home screen (move, hide, rename, resize)
-- [ ] Transcribe: audio or video to text
-- [ ] Photograph a sum in Math and Learn
-- [ ] Home-screen shortcut to a single tool on phones
-
-**Later / ideas**
-
-- [ ] SrboliAI on phones
-- [ ] Add-on screens for command-line tools (computer only)
-- [ ] A "run this server room" game
-- [ ] Teleprompter and batch copier, a companion app for the tap macro
-
-The notes behind these are in [docs/IDEAS.md](docs/IDEAS.md).
+**What's next** is in [ROADMAP.md](ROADMAP.md).
 
 ## Run from source
 
@@ -263,7 +254,7 @@ python3 main.py
 
 - [docs/TOOLS.md](docs/TOOLS.md): every tool in detail
 - [docs/DEVELOPING.md](docs/DEVELOPING.md): building, Android, project layout, logging
-- [docs/IDEAS.md](docs/IDEAS.md) and [TODO.md](TODO.md): what may come next
+- [ROADMAP.md](ROADMAP.md): what may come next
 
 ## Contributing
 
