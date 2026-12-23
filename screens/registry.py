@@ -246,7 +246,7 @@ ALIASES = {
     "converter":      ["pdf", "docx", "convert", "image", "format", "base64", "encode", "decode", "merge", "join", "combine", "split", "extract", "pages", "cut"],
     "gallery":        ["photos", "pictures", "images", "video"],
     "music":          ["audio", "player", "mp3", "playlist"],
-    "video":          ["video", "movie", "watch", "batch", "playlist", "mp4"],
+    "video":          ["video", "movie", "watch", "batch", "playlist", "mp4", "slow motion", "frame by frame", "playback speed", "fps"],
     "volumes":        ["split", "volume", "parts", "zip", "upload", "limit", "join", "attachment"],
     "compressor":     ["compress", "shrink", "shorten", "duplicates", "repeats", "log", "dedupe"],
     "speech":         ["tts", "text to speech", "read aloud", "voice", "speak"],

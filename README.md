@@ -115,6 +115,12 @@ Good to know:
 
 Latest release: **5.94**.
 
+**Not released yet**
+
+- The Video Player opens downloaded stream files (`.ts`, `.m2ts`, `.mts`, `.mpg`).
+- Video Player: **speed** from 0.25x to 2x, **frame by frame**, a frames-per-second limit and a choice of sharpness, with a line showing what is really being drawn. Large videos are cheaper to play. On phones: speed and frame by frame.
+- **Vault, safer**: a damaged list of files falls back to its spare copy, files missing from the list can be brought back, the key file is kept twice, and a new vault never writes over an old one.
+
 **New in 5.94** (some of it still being tried on real devices)
 
 - New tool: **Little Games**: dig a path for a ball, squish a soft toy, wipe a window clean.

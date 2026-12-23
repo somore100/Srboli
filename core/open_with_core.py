@@ -68,7 +68,7 @@ def choices(item, size=None):
         routes = []
         if _ext(name) in AUDIO_EXT or (mime or "").startswith("audio/"):
             routes.append("music")
-        if is_video(name) or (mime or "").startswith("video/"):
+        if is_video(item.get("path") or name) or (mime or "").startswith("video/"):
             routes.append("video")
         if is_texty(name, mime) and (size is None or size <= MAX_TEXT_BYTES):
             routes.append("text_editor")

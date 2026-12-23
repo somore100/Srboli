@@ -16,12 +16,14 @@ from kivy.uix.modalview import ModalView
 from kivy.uix.popup import Popup
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.slider import Slider
+from kivy.uix.spinner import Spinner
 from kivy.uix.textinput import TextInput
 from kivy.uix.togglebutton import ToggleButton
 from kivy.utils import platform
 
 from core import sliders, theme
 from core import video_player_core as core
+from core import video_stream
 from core.android_storage import shared_storage_root
 from screens.dialogs import confirm_popup, message_popup
 from screens.scaffold import ToolScreen
@@ -110,6 +112,9 @@ class VideoPlayerScreen(ToolScreen):
             ctl.add_widget(self.full_btn)
         self.body.add_widget(ctl)
 
+        if not ANDROID:
+            self._build_tuning()
+
         acts = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(6))
         self.auto = ToggleButton(text="Play next: on", state="down", font_size=sp(13))
         self.auto.bind(state=lambda w, s: setattr(
@@ -130,6 +135,59 @@ class VideoPlayerScreen(ToolScreen):
         sv.add_widget(self.list_box)
         self.body.add_widget(sv)
         self._layout()
+
+    # ── speed, frames, sharpness ─────────────────────────────────────────
+    def _build_tuning(self):
+        self.tune = BoxLayout(size_hint_y=None, height=dp(36), spacing=dp(6))
+        self.speed_pick = Spinner(text="Speed 1x", font_size=sp(12),
+                                  values=[f"Speed {x:g}x" for x in video_stream.SPEEDS])
+        self.fps_pick = Spinner(text=f"{video_stream.MAX_FPS} FPS max", font_size=sp(12),
+                                values=[f"{n} FPS max" for n in video_stream.FPS_CHOICES])
+        self.quality_pick = Spinner(text="720p", font_size=sp(12),
+                                    values=list(video_stream.QUALITY))
+        for pick in (self.speed_pick, self.fps_pick, self.quality_pick):
+            pick.bind(text=lambda *a: self._retune())
+            self.tune.add_widget(pick)
+        self.tune.add_widget(_btn("< Frame", lambda: self.frame_step(-1), font_size=sp(12)))
+        self.tune.add_widget(_btn("Frame >", lambda: self.frame_step(1), font_size=sp(12)))
+        self.body.add_widget(self.tune)
+        # what is really being drawn, so a slow video explains itself
+        self.stats = Label(text="", size_hint_y=None, height=dp(18), font_size=sp(11),
+                           color=theme.MUTED, halign="center", valign="middle", shorten=True)
+        self.stats.bind(size=lambda w, v: setattr(w, "text_size", v))
+        self.body.add_widget(self.stats)
+
+    def choices(self):
+        return {"speed": float(self.speed_pick.text.split()[1].rstrip("x")),
+                "max_fps": int(self.fps_pick.text.split()[0]),
+                "quality": self.quality_pick.text}
+
+    def _retune(self):
+        if self.video is not None:
+            self.video.choose(**self.choices())
+
+    def frame_step(self, by):
+        if self.video is not None:
+            self.video.step(by)
+            self.play_btn.text = "Play"
+
+    def faster(self, by):
+        values = self.speed_pick.values
+        at = values.index(self.speed_pick.text) + by
+        self.speed_pick.text = values[max(0, min(len(values) - 1, at))]
+
+    def _say_stats(self):
+        v = self.video
+        source = v.media
+        text = (f"File: {source['source_width']}x{source['source_height']} at "
+                f"{source['source_fps']:.3g} FPS")
+        if v.state != "play":
+            text += f"  -  frame {v.frame + 1}"
+        elif v.behind:
+            text = f"Drawing {v.live_fps} FPS: can't keep up. Try Fast or fewer FPS.  " + text
+        elif v.live_fps:
+            text += f"  -  drawing {v.live_fps} FPS"
+        self.stats.text = text
 
     # ── room for the picture ─────────────────────────────────────────────
     def _layout(self):
@@ -157,6 +215,10 @@ class VideoPlayerScreen(ToolScreen):
             return
         parts = (self.picture, self.bar, self.ctl)
         if on:
+            # a short window keeps the room for the picture; the keys still work there
+            if Window.height >= dp(600):
+                parts += (self.tune,)
+            self._parts = parts
             self._places = [self.body.children.index(w) for w in parts]
             self._was_full = Window.fullscreen
             view = self._full = ModalView(size_hint=(1, 1), auto_dismiss=False)
@@ -172,6 +234,7 @@ class VideoPlayerScreen(ToolScreen):
             self.full_btn.text = "Exit full"
         else:
             view, self._full = self._full, None
+            parts = self._parts
             Window.unbind(on_key_down=self._full_key)
             box = self.picture.parent
             for w, place in sorted(zip(parts, self._places), key=lambda p: p[1]):
@@ -185,7 +248,9 @@ class VideoPlayerScreen(ToolScreen):
     def _full_key(self, window, code, *a):
         action = {27: lambda: self.full_screen(False), ord("f"): lambda: self.full_screen(False),
                   32: self.toggle, 276: lambda: self.jump(-10), 275: lambda: self.jump(10),
-                  ord("n"): lambda: self.step(1), ord("p"): lambda: self.step(-1)}.get(code)
+                  ord("n"): lambda: self.step(1), ord("p"): lambda: self.step(-1),
+                  ord(","): lambda: self.frame_step(-1), ord("."): lambda: self.frame_step(1),
+                  ord("["): lambda: self.faster(-1), ord("]"): lambda: self.faster(1)}.get(code)
         if action:
             action()
         return True
@@ -281,9 +346,8 @@ class VideoPlayerScreen(ToolScreen):
                 message_popup("Video Player", f"Could not start the player: {e}")
             return
         try:
-            from core import video_stream
             from screens.ffvideo import Video
-            self.video = Video(path, state="play", fit_mode="contain")
+            self.video = Video(path, state="play", fit_mode="contain", **self.choices())
         except Exception as e:
             message_popup("Video Player", f"Could not play this video: {e}")
             return
@@ -307,6 +371,7 @@ class VideoPlayerScreen(ToolScreen):
             self.video = None
         if not ANDROID:
             self.play_btn.text = "Play"
+            self.stats.text = ""
             self.pos_label.text = self.dur_label.text = "0:00"
             self.seek.value = 0
         self._layout()
@@ -320,7 +385,10 @@ class VideoPlayerScreen(ToolScreen):
 
     def _tick(self, dt):
         v = self.video
-        if v is None or v.duration <= 0:
+        if v is None:
+            return
+        self._say_stats()
+        if v.duration <= 0:
             return
         self.dur_label.text = _fmt(v.duration)
         self.pos_label.text = _fmt(v.position)

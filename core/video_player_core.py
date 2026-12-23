@@ -2,12 +2,25 @@
 import os
 import shutil
 
-VIDEO_EXTS = (".mp4", ".mkv", ".avi", ".mov", ".wmv", ".flv", ".webm", ".m4v", ".3gp")
+VIDEO_EXTS = (".mp4", ".mkv", ".avi", ".mov", ".wmv", ".flv", ".webm", ".m4v", ".3gp",
+              ".mts", ".m2ts", ".mpg", ".mpeg")
 DELETED_DIR = "Deleted videos"
 
 
+def is_stream(path):
+    """A .ts file is either a video stream or TypeScript source. A stream is cut into
+    188 byte packets that each start with "G"."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(377)
+    except OSError:
+        return False
+    return len(head) == 377 and head[0] == head[188] == head[376] == 0x47
+
+
 def is_video(path):
-    return str(path).lower().endswith(VIDEO_EXTS)
+    name = str(path).lower()
+    return name.endswith(VIDEO_EXTS) or (name.endswith(".ts") and is_stream(path))
 
 
 def videos_in(folder):
@@ -16,8 +29,8 @@ def videos_in(folder):
         names = sorted(os.listdir(folder), key=str.lower)
     except OSError:
         return []
-    return [os.path.join(folder, n) for n in names
-            if is_video(n) and os.path.isfile(os.path.join(folder, n))]
+    paths = [os.path.join(folder, n) for n in names]
+    return [p for p in paths if os.path.isfile(p) and is_video(p)]
 
 
 class Queue:

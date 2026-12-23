@@ -56,6 +56,33 @@ assert run(5, lambda: sc.video.position > before + 2), (before, sc.video.positio
 if len(sys.argv) > 1:
     run(0.5)
     Window.screenshot(name=sys.argv[1])
+# speed, frame limit, sharpness and frame by frame
+sc.speed_pick.text = "Speed 2x"
+sc.fps_pick.text = "15 FPS max"
+sc.quality_pick.text = "Fast"
+assert sc.choices() == {"speed": 2.0, "max_fps": 15, "quality": "Fast"}
+assert sc.video.speed == 2.0 and sc.video.info["fps"] == 15 and sc.video.state == "play"
+sc.video.seek(0.0)
+before = sc.video.position
+run(2.6)                                                  # ends at 3 s: 6 s of video
+assert sc.video.position - before > 3.5, (before, sc.video.position)      # twice as fast
+assert sc.video.live_fps > 8 and "drawing" in sc.stats.text, sc.stats.text
+sc.speed_pick.text = "Speed 0.5x"
+sc.video.seek(0.3)
+sc.frame_step(1)
+assert sc.video.state == "pause" and sc.play_btn.text == "Play"
+assert run(5, lambda: sc.video._wanted is None)
+at = sc.video.frame
+for by in (1, 1, 1, -1):
+    sc.frame_step(by)
+    assert run(5, lambda: sc.video._wanted is None)
+assert sc.video.frame == at + 2 and abs(sc.video.position - (at + 2) / 15) < 0.01
+run(0.4)
+assert f"frame {at + 3}" in sc.stats.text, sc.stats.text
+sc.faster(1)
+assert sc.speed_pick.text == "Speed 1x" and sc.video.speed == 1.0
+sc.toggle()
+assert sc.video.state == "play"
 sc.rename("renamed")
 assert os.path.isfile(os.path.join(d, "renamed.mp4")) and sc.video is None
 sc.step(-1)
