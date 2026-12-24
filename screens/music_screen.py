@@ -24,7 +24,8 @@ from kivy.metrics import dp, sp
 from core.seekbar import SeekBar
 from core.android_player import AndroidPlayer
 from core.sliders import typable
-from core import music_speed
+from core import audio_length, music_speed
+from core import mini_player
 
 try:
     import pygame
@@ -449,6 +450,7 @@ class MusicScreen(Screen):
     # PLAYBACK
     # ═══════════════════════════════════════════════════════════════════════
     def _play_current(self, *a):
+        mini_player.close_open()          # it uses the same channel
         if not self.playlist:
             return
         if self.current_index is None:
@@ -743,10 +745,11 @@ class MusicScreen(Screen):
         if path in self._durations:
             return self._durations[path]
         try:
-            s = pygame.mixer.Sound(path)
-            dur = s.get_length()
+            dur = audio_length.length(path)
+            if not dur and os.path.getsize(path) < 10_000_000:
+                dur = pygame.mixer.Sound(path).get_length()     # decoding this one is cheap
             self._durations[path] = dur
-            return dur
+            return dur or None
         except Exception:
             return None
 

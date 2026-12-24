@@ -51,10 +51,30 @@ def next_sibling(path, loop=False):
     return sib[0] if loop else None
 
 
+def load_sound(path):
+    """Streamed on a computer. Kivy's loader on a phone (it streams there), for WAV (small
+    once decoded, and pygame can't seek in it) and for what pygame can't play."""
+    if "ANDROID_ARGUMENT" not in os.environ and not path.lower().endswith(".wav"):
+        try:
+            from core.stream_sound import StreamSound
+            return StreamSound(path)
+        except Exception as e:
+            print(f"can't stream it, loading it whole: {e}")
+    from kivy.core.audio import SoundLoader
+    return SoundLoader.load(path)
+
+
+def close_open():
+    """Close the small player on screen, if there is one: one song at a time."""
+    if MiniPlayer.current is not None:
+        MiniPlayer.current.close()
+
+
 class MiniPlayer:
+    current = None          # the one on screen
+
     def __init__(self, path, name, on_open_in_app, on_close=None, loader=None):
         from kivy.clock import Clock
-        from kivy.core.audio import SoundLoader
         from kivy.core.window import Window
         from kivy.graphics import Color, RoundedRectangle
         from kivy.metrics import dp, sp
@@ -72,7 +92,7 @@ class MiniPlayer:
         self._autonext = False
         self._paused_at = 0
         self._Clock, self._Window, self._dp = Clock, Window, dp
-        self._loader = loader or SoundLoader.load
+        self._loader = loader or load_sound
         self._sibs = siblings(path)
         self.sound = None
         self._tick_ev = None
@@ -200,6 +220,8 @@ class MiniPlayer:
         self._paused_at = 0
 
     def show(self):
+        close_open()
+        MiniPlayer.current = self
         self._Window.add_widget(self.panel)
         self._open = True
         self._start()
@@ -209,6 +231,7 @@ class MiniPlayer:
         if self.sound:
             self.sound.play()
             self.seek.max = max(1.0, float(self.sound.length or 1))
+            self.seek.disabled = not self.sound.length       # unknown: nothing to seek in
             self.play_btn.text = self.mini_play.text = "Pause"
         else:
             self.time.text = "Can't play this file here"
@@ -262,7 +285,7 @@ class MiniPlayer:
         pos = s.get_pos()
         if not self._seeking:
             self.seek.value = clamp(pos, 0, self.seek.max)
-        self.time.text = f"{fmt_time(pos)} / {fmt_time(length)}"
+        self.time.text = fmt_time(pos) + (f" / {fmt_time(length)}" if length else "")
         if s.state != "play" and self.play_btn.text == "Pause" and not self._loop:
             nxt = next_sibling(self.path) if self._autonext else None
             if nxt:
@@ -289,6 +312,8 @@ class MiniPlayer:
         if self._open:
             self._open = False
             self._Window.remove_widget(self.panel)
+        if MiniPlayer.current is self:
+            MiniPlayer.current = None
 
     def close(self):
         self._stop()

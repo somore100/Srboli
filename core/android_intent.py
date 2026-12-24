@@ -3,7 +3,7 @@
 # on any error) install() does nothing and the app is unaffected.
 #
 # The other app gives us a content:// address, not a file, so the content is
-# copied into the app's cache folder and the tool gets that local copy
+# copied (java/.../SharedCopy.java) into the app's cache folder, the tool gets that copy
 # (the original is never modified). Cache copies are cleared by "Clear cache".
 
 import os
@@ -13,43 +13,25 @@ from core import open_with_core as core
 _MAX_COPY = 200 * 1024 * 1024        # don't copy more than 200 MB
 
 
-def _display_name(resolver, uri):
+def _describe(activity, uri):
+    """(file name, size in bytes or 0) as the app that shares it tells them."""
+    name, size = None, 0
     try:
-        cur = resolver.query(uri, None, None, None, None)
+        cur = activity.getContentResolver().query(uri, None, None, None, None)
         if cur is not None:
             try:
-                idx = cur.getColumnIndex("_display_name")
-                if idx >= 0 and cur.moveToFirst():
-                    return cur.getString(idx)
+                if cur.moveToFirst():
+                    at = cur.getColumnIndex("_display_name")
+                    if at >= 0:
+                        name = cur.getString(at)
+                    at = cur.getColumnIndex("_size")
+                    if at >= 0:
+                        size = int(cur.getLong(at))
             finally:
                 cur.close()
     except Exception:
         pass
-    return None
-
-
-def _copy_uri(activity, uri, mime):
-    import app_data
-    resolver = activity.getContentResolver()
-    name = _display_name(resolver, uri) or (uri.getLastPathSegment() or "shared_file")
-    folder = app_data.subdir(os.path.join("cache", "open_with"))
-    dest = core.unique_path(folder, name)
-    stream = resolver.openInputStream(uri)
-    total = 0
-    try:
-        with open(dest, "wb") as out:
-            buf = bytearray(65536)
-            while True:
-                n = stream.read(buf)
-                if n <= 0:
-                    break
-                total += n
-                if total > _MAX_COPY:
-                    raise OSError("That file is too big to open this way.")
-                out.write(bytes(buf[:n]))
-    finally:
-        stream.close()
-    return {"kind": "file", "path": dest, "name": os.path.basename(dest), "mime": mime or ""}
+    return name or uri.getLastPathSegment() or "shared_file", size
 
 
 def _as_uri(thing):
@@ -61,7 +43,8 @@ def _as_uri(thing):
 
 
 def read_intent(intent, activity):
-    """The item an Android Intent carries, or None."""
+    """What an Android Intent carries, or None. A file behind a content:// address comes
+    back as {"kind": "content", "uri": ..., "mime": ...}: it still has to be copied."""
     if intent is None:
         return None
     action = intent.getAction()
@@ -73,16 +56,16 @@ def read_intent(intent, activity):
         if uri.getScheme() == "file":
             path = uri.getPath()
             return {"kind": "file", "path": path, "name": os.path.basename(path), "mime": mime}
-        item = _copy_uri(activity, uri, mime)
+        found = {"kind": "content", "uri": uri, "mime": mime}
         try:   # set by the overlay player's "Open in Srboli"
-            item["from_overlay"] = bool(intent.getBooleanExtra("srboli_from_overlay", False))
+            found["from_overlay"] = bool(intent.getBooleanExtra("srboli_from_overlay", False))
         except Exception:
             pass
-        return item
+        return found
     if action == "android.intent.action.SEND":
         stream = intent.getParcelableExtra("android.intent.extra.STREAM")
         if stream is not None:
-            return _copy_uri(activity, _as_uri(stream), mime)
+            return {"kind": "content", "uri": _as_uri(stream), "mime": mime}
         text = intent.getStringExtra("android.intent.extra.TEXT")
         if not text:                        # some apps send text with formatting
             styled = intent.getCharSequenceExtra("android.intent.extra.TEXT")
@@ -92,29 +75,72 @@ def read_intent(intent, activity):
     return None
 
 
-def install(callback, on_error=None):
-    """Call callback(item) for the intent that started the app and for every
-    later one. Returns True if hooked up (Android only)."""
+def cancel():
+    """Stop the copy that is going on."""
+    if "ANDROID_ARGUMENT" in os.environ:
+        from jnius import autoclass
+        autoclass("org.somore100.srboli.SharedCopy").stop()
+
+
+def install(callback, on_error=None, on_copy=None):
+    """Call callback(item) for the intent that started the app and for every later one,
+    on Kivy's thread. A shared file is copied on a Java thread of its own, so a long
+    video doesn't freeze the screen: on_copy(name, copied, total) while that goes on,
+    then on_copy(None, 0, 0). Returns True if hooked up (Android only)."""
     if "ANDROID_ARGUMENT" not in os.environ:
         return False
     try:
         from android import activity as android_activity
         from jnius import autoclass
-        PythonActivity = autoclass("org.kivy.android.PythonActivity")
-        act = PythonActivity.mActivity
+        from kivy.clock import Clock
+        import app_data
+        act = autoclass("org.kivy.android.PythonActivity").mActivity
+        copier = autoclass("org.somore100.srboli.SharedCopy")
+        watching = []
 
-        def handle(intent):
+        def fail(why):
+            if on_error:
+                on_error(why)
+
+        def copy(found):
+            name, total = _describe(act, found["uri"])
+            dest = core.unique_path(app_data.subdir(os.path.join("cache", "open_with")), name)
+            while watching:
+                watching.pop().cancel()         # a newer share replaces the one being copied
+            copier.start(act, found["uri"], dest, _MAX_COPY)
+
+            def look(dt):
+                state = str(copier.state())
+                if state == "copying":
+                    if on_copy:
+                        on_copy(os.path.basename(dest), copier.copied(), total)
+                    return True
+                del watching[:]
+                if on_copy:
+                    on_copy(None, 0, 0)
+                if state == "done":
+                    callback({"kind": "file", "path": dest, "name": os.path.basename(dest),
+                              "mime": found["mime"],
+                              "from_overlay": found.get("from_overlay", False)})
+                elif state != "stopped":
+                    fail(state)
+                return False
+            watching.append(Clock.schedule_interval(look, 0.2))
+
+        def receive(intent):
             try:
                 item = read_intent(intent, act)
+                if item and item["kind"] == "content":
+                    copy(item)
+                elif item:
+                    callback(item)
             except Exception as e:
-                if on_error:
-                    on_error(str(e))
-                return
-            if item:
-                callback(item)
+                fail(str(e))
 
-        android_activity.bind(on_new_intent=handle)
-        handle(act.getIntent())
+        # Android calls this on its own screen thread, where Kivy must not be touched
+        android_activity.bind(
+            on_new_intent=lambda intent: Clock.schedule_once(lambda dt: receive(intent)))
+        receive(act.getIntent())
         return True
     except Exception as e:
         if on_error:

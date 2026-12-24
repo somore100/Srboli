@@ -12,6 +12,25 @@ _OPEN_FILES, sys.argv[:] = _lt.extract_files(sys.argv)
 # runs for a normal app start.
 _HELPER_MODE = len(sys.argv) > 1 and sys.argv[1] in (
     "--cover", "--cover-cmd", "--daemon", "--overlay", "--cursor", "--selftest", "--functest", "--cli", "--mcp")
+# One copy at a time on a computer: two would race on the same files. A second one passes
+# on what it was asked to open and leaves here, before Kivy is imported. Importing it
+# makes a window, which sat over the first one, never drawn, while the copy started up:
+# the desktop showed "Srboli is not responding".
+if __name__ == "__main__" and not _HELPER_MODE \
+        and not ("ANDROID_ARGUMENT" in os.environ or "ANDROID_STORAGE" in os.environ):
+    import app_data
+    from core import single_instance
+    _config_dir = os.path.dirname(app_data._CONFIG_FILE)
+    if not single_instance.acquire(os.path.join(_config_dir, ".srboli.lock")):
+        if _OPEN_FILES:
+            _lt.write_request(_config_dir, "file:" + "\n".join(_OPEN_FILES))
+            print("Srboli is already running; asked it to open", ", ".join(_OPEN_FILES))
+        elif _OPEN_TARGET:
+            _lt.write_request(_config_dir, _OPEN_TARGET)
+            print("Srboli is already running; asked it to open", _OPEN_TARGET)
+        else:
+            print("Srboli is already running.")
+        sys.exit(0)
 try:
     if _HELPER_MODE:
         raise ImportError("helper mode: no boot log")
@@ -411,6 +430,8 @@ class SrboliApp(App):
             if open_with_core.is_audio(item) and not item.get("from_overlay"):
                 try:
                     from core.mini_player import MiniPlayer
+                    if self.root.has_screen("music"):       # one song at a time
+                        getattr(self.root.get_screen("music"), "_stop", lambda: None)()
                     MiniPlayer(item["path"], item.get("name"),
                                on_open_in_app=chooser).show()
                     return
@@ -658,8 +679,10 @@ class SrboliApp(App):
                         _bl.log(f"open-with: {message}")
                     toast(f"Couldn't open what was sent: {message[:90]}", 6)
 
+                from screens.incoming_popup import IncomingPopup
                 Clock.schedule_once(lambda dt: android_intent.install(
-                    self._open_external, on_error=not_opened), 1.0)
+                    self._open_external, on_error=not_opened,
+                    on_copy=IncomingPopup()), 1.0)
             except Exception as e:
                 print(f"Open-with not installed: {e}")
 
@@ -810,22 +833,6 @@ class SrboliApp(App):
 
 
 if __name__ == "__main__":
-    # Two copies would race on the same config / data files (desktop only;
-    # Android already runs one activity).
-    if not _ON_ANDROID:
-        from core import single_instance
-        if not single_instance.acquire(os.path.join(
-                os.path.dirname(app_data._CONFIG_FILE), ".srboli.lock")):
-            if _OPEN_FILES:
-                _lt.write_request(os.path.dirname(app_data._CONFIG_FILE),
-                                  "file:" + "\n".join(_OPEN_FILES))
-                print("Srboli is already running; asked it to open", ", ".join(_OPEN_FILES))
-            elif _OPEN_TARGET:
-                _lt.write_request(os.path.dirname(app_data._CONFIG_FILE), _OPEN_TARGET)
-                print("Srboli is already running; asked it to open", _OPEN_TARGET)
-            else:
-                print("Srboli is already running.")
-            sys.exit(0)
     if not _ON_ANDROID:
         # the window can't be dragged so small that the tools stop fitting
         from kivy.core.window import Window as _W
