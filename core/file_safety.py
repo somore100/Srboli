@@ -22,6 +22,7 @@
 # and the sizes match. A move onto the same disk is a plain atomic rename; across
 # disks the original is deleted only after the verified copy is in place.
 
+import errno
 import hashlib
 import os
 import shutil
@@ -216,6 +217,50 @@ def _temp_name(dst):
     return tmp
 
 
+_CANT_SYNC = {errno.EINVAL, errno.ENOSYS, errno.EOPNOTSUPP, errno.ENOTSUP}
+
+
+def _sync(fd):
+    try:
+        os.fsync(fd)
+    except OSError as e:
+        if e.errno not in _CANT_SYNC:       # a failing or unplugged drive: say so
+            raise
+
+
+def sync_file(path):
+    """A finished file's data, written to the drive and not only held in memory."""
+    with open(path, "r+b") as f:            # Windows only syncs a writable handle
+        _sync(f.fileno())
+
+
+def sync_folder(folder):
+    """The names in a folder, written to the drive. Windows has no way to ask."""
+    if os.name == "nt":
+        return
+    try:
+        fd = os.open(folder or ".", os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        _sync(fd)
+    finally:
+        os.close(fd)
+
+
+def durable_copy(src, dst):
+    """copy2 whose data is on the drive when it returns: the copy_function for a move
+    to another disk, which deletes the original next."""
+    shutil.copyfile(src, dst)
+    sync_file(dst)                          # before the dates: they may make it read-only
+    try:
+        shutil.copystat(src, dst)
+    except OSError:
+        pass
+    sync_folder(os.path.dirname(dst))
+    return dst
+
+
 def disk_hash(path):
     """SHA-256 of what is on the disk: the file is written out and dropped from memory
     first (where the system allows), so a copy is not just compared with itself in RAM."""
@@ -232,7 +277,7 @@ def disk_hash(path):
     return seen.hexdigest()
 
 
-def _write_copy(src, tmp, seen):
+def _write_copy(src, tmp, seen, durable=False):
     if seen is None:
         shutil.copyfile(src, tmp)
     else:
@@ -240,24 +285,27 @@ def _write_copy(src, tmp, seen):
             for block in iter(lambda: source.read(1 << 20), b""):
                 seen.update(block)
                 target.write(block)
+    if durable:
+        sync_file(tmp)
     try:
         shutil.copystat(src, tmp)
     except OSError:
         pass                            # phones and some shares refuse dates: the data counts
 
 
-def safe_copy(src, dst, overwrite=False, hashed=False, proven=False):
+def safe_copy(src, dst, overwrite=False, hashed=False, proven=False, durable=False):
     """Copy src to dst; dst appears only once the copy is complete and the
     source is verified unchanged. Raises (and cleans up) otherwise.
     hashed: return the SHA-256 of what was read. proven: also read the copy back and
-    compare before it takes dst's place (for replacing a file that is there)."""
+    compare before it takes dst's place (for replacing a file that is there).
+    durable: on the drive before returning (when the original is deleted next)."""
     if not overwrite and os.path.lexists(dst):
         raise FileExistsError(f"{dst} already exists")
     before = _sig(src)
     tmp = _temp_name(dst)
     try:
         seen = hashlib.sha256() if hashed or proven else None
-        _write_copy(src, tmp, seen)
+        _write_copy(src, tmp, seen, durable)
         if proven and disk_hash(tmp) != seen.hexdigest():
             raise OSError("the copy does not match the original")
         if _sig(src) != before:
@@ -271,6 +319,8 @@ def safe_copy(src, dst, overwrite=False, hashed=False, proven=False):
         # move never deletes the original of a file that did not arrive.
         if not os.path.isfile(dst) or os.path.getsize(dst) != before[0]:
             raise OSError(f"the copy is not there after saving it ({dst})")
+        if durable:
+            sync_folder(os.path.dirname(dst))
         return seen.hexdigest() if seen is not None else None
     except BaseException:
         try:
@@ -282,13 +332,13 @@ def safe_copy(src, dst, overwrite=False, hashed=False, proven=False):
 
 def safe_move(src, dst, overwrite=False):
     """Move src to dst. Same disk: an atomic rename. Another disk: a verified
-    safe_copy first, and the original is removed only after that succeeded."""
+    safe_copy first, and the original is removed only after that is on the drive."""
     if not overwrite and os.path.lexists(dst):
         raise FileExistsError(f"{dst} already exists")
     if _same_device(src, dst):
         os.replace(src, dst)
         return
-    safe_copy(src, dst, overwrite)
+    safe_copy(src, dst, overwrite, durable=True)
     try:
         os.remove(src)
     except OSError as e:

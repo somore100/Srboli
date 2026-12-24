@@ -35,7 +35,8 @@ from core import file_safety
 from core.jsonio import read_json, write_json_atomic
 from core.sync_core import (REPLACED, MTIME_SLACK_NS, BIG_REMOVAL,
                             BIG_REMOVAL_MIN, scan, same_file, replaced_info, under,
-                            unreadable_warning,
+                            unreadable_warning, folds_case, spellings, twins,
+                            clash_warning,
                             purge_replaced, _inside, _real, _join)
 
 EMPTY_SIDE_MIN = 5          # a side that lost this many tracked files and now has none
@@ -106,6 +107,27 @@ def _equal(a, b, rel, xa, xb):
         return False
 
 
+def _case_clashes(a, b, sa, sb, base_a, base_b):
+    """Lower-cased paths to leave alone: one side holds two spellings of a name, or the
+    sides spell it differently and it isn't a file just renamed. Empty when both drives
+    keep capitals apart."""
+    in_a, in_b = spellings(sa), spellings(sb)
+    out = twins(in_a) | twins(in_b)
+    for low in (in_a.keys() & in_b.keys()) - out:
+        x, y = next(iter(in_a[low])), next(iter(in_b[low]))
+        if x == y:
+            continue
+        # renamed on one side: the other still has the old name, unchanged since last time
+        renamed = x in sa and y in sb and (
+            (x in base_a and y not in base_b and same_file(sa[x], base_a[x]))
+            or (y in base_b and x not in base_a and same_file(sb[y], base_b[y])))
+        if not renamed:
+            out.add(low)
+    if out and not (folds_case(a) or folds_case(b)):
+        return set()
+    return out
+
+
 class Plan:
     def __init__(self):
         self.a2b = []
@@ -116,6 +138,7 @@ class Plan:
         self.adopt = []           # same content on both: just remember it
         self.same = 0
         self.unreadable = []
+        self.clashes = []         # names only capitals tell apart, left alone
         self.to_a_bytes = 0
         self.to_b_bytes = 0
         self.first = False
@@ -138,8 +161,11 @@ def make_plan(a, b, state_path=None):
     p = Plan()
     p.unreadable = sorted(set(bad))
     p.first = not base_a and not base_b
+    low = _case_clashes(a, b, sa, sb, base_a, base_b)
+    p.clashes = sorted(r for r in set(sa) | set(sb) if low and under(r.lower(), low))
+    skip = set(p.clashes)
     for rel in sorted(set(sa) | set(sb)):
-        if under(rel, p.unreadable):
+        if rel in skip or under(rel, p.unreadable):
             continue
         xa, xb = sa.get(rel), sb.get(rel)
         p.seen[rel] = (xa, xb)
@@ -196,6 +222,8 @@ def make_plan(a, b, state_path=None):
                 break
     if p.unreadable:
         p.warning = (p.warning + " " + unreadable_warning(p.unreadable)).strip()
+    if p.clashes:
+        p.warning = (p.warning + " " + clash_warning(p.clashes)).strip()
     return p
 
 
@@ -332,6 +360,8 @@ def run_sync(a, b, state_path=None, progress=None, stop=None, plan=None):
             + [("conflict", r) for r in plan.conflicts])
     total = len(jobs)
     res.failed.extend((rel, "can't be read, left as it is") for rel in plan.unreadable)
+    res.failed.extend((rel, "differs from another name only in capitals, left as it is")
+                      for rel in plan.clashes)
     gone = {a: [], b: []}
     try:
         for rel in plan.adopt:
@@ -369,7 +399,7 @@ def run_sync(a, b, state_path=None, progress=None, stop=None, plan=None):
                 progress(total, total, "")
             # forget paths that are gone from both folders
             for rel in list(base_a):
-                if (not under(rel, plan.unreadable)      # keep what we couldn't look at
+                if (not under(rel, plan.unreadable) and rel not in plan.clashes
                         and not _sig(a, rel) and not _sig(b, rel)):
                     base_a.pop(rel, None); base_b.pop(rel, None)
             res.ok = True

@@ -203,3 +203,45 @@ if os.name == "posix" and os.getuid() != 0:
         os.chmod(os.path.join(_a, "sub"), 0o700)
     assert not _two.make_plan(_a, _b, _state).work
     print("sync unreadable OK")
+
+# --- names that differ only in capitals, when a drive can't tell them apart
+import tempfile as _tf
+from core import sync_core as _one, twoway_core as _two
+_real_two, _real_one = _two.folds_case, _one.folds_case
+_two.folds_case = _one.folds_case = lambda folder: True
+try:
+    def _pair(a_files, b_files):
+        root = _tf.mkdtemp()
+        a, b = os.path.join(root, "a"), os.path.join(root, "b")
+        for side, files in ((a, a_files), (b, b_files)):
+            os.makedirs(side)
+            for rel in files:
+                p = os.path.join(side, *rel.split("/"))
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                with open(p, "w") as f:
+                    f.write(rel)
+        return a, b, os.path.join(root, "state.json")
+
+    for a_files, b_files in ((["Photo.jpg", "photo.jpg", "x"], []),      # two on one side
+                             (["Docs/a.txt", "docs/b.txt", "x"], []),    # two folders
+                             (["IMG.JPG", "x"], ["IMG.jpg"])):           # one each, both new
+        a, b, state = _pair(a_files, b_files)
+        plan = _two.make_plan(a, b, state)
+        assert plan.clashes and "capital" in plan.warning and plan.a2b == ["x"], vars(plan)
+        assert not plan.b2a and not plan.conflicts
+        assert len(_two.run_sync(a, b, state).failed) == len(plan.clashes)
+        assert not _two.make_plan(a, b, state).work
+    a, b, state = _pair(["Photo.jpg", "photo.jpg", "x"], [])
+    plan = _one.make_plan(a, b)
+    assert plan.clashes == ["Photo.jpg", "photo.jpg"] and plan.new == ["x"]
+    assert _one.run_sync(a, b).failed and os.listdir(b) == ["x"]
+    # a file renamed on one side only is still an ordinary rename
+    a, b, state = _pair(["photo.jpg"], [])
+    assert _two.run_sync(a, b, state).ok
+    os.rename(os.path.join(a, "photo.jpg"), os.path.join(a, "Photo.jpg"))
+    plan = _two.make_plan(a, b, state)
+    assert not plan.clashes and plan.a2b == ["Photo.jpg"] and plan.del_b == ["photo.jpg"]
+finally:
+    _two.folds_case, _one.folds_case = _real_two, _real_one
+assert _one.folds_case(_tf.mkdtemp()) is False or sys.platform in ("win32", "darwin")
+print("sync capitals OK")

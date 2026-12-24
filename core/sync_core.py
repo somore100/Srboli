@@ -14,6 +14,7 @@
 
 import os
 import shutil
+import tempfile
 import time
 
 from core import file_safety
@@ -104,6 +105,45 @@ def unreadable_warning(unreadable):
             f"{unreadable[0] or 'the whole folder'}. They are left as they are on both sides.")
 
 
+def folds_case(folder):
+    """True when the drive holding `folder` treats names that differ only in capitals as
+    one file (USB sticks, Windows, macOS). When that can't be tried: True, the careful
+    answer."""
+    while folder and not os.path.isdir(folder) and os.path.dirname(folder) != folder:
+        folder = os.path.dirname(folder)
+    try:
+        fd, path = tempfile.mkstemp(prefix=".srboli-case-", dir=folder)
+        os.close(fd)
+    except OSError:
+        return True
+    try:
+        return os.path.exists(os.path.join(folder, os.path.basename(path).upper()))
+    finally:
+        os.remove(path)
+
+
+def spellings(rels):
+    """{lower-cased path: {as spelled}} of every file in rels and every folder above it."""
+    out = {}
+    for rel in rels:
+        parts = rel.split("/")
+        for i in range(1, len(parts) + 1):
+            name = "/".join(parts[:i])
+            out.setdefault(name.lower(), set()).add(name)
+    return out
+
+
+def twins(names):
+    """The lower-cased paths that one tree holds in more than one spelling."""
+    return {low for low, seen in names.items() if len(seen) > 1}
+
+
+def clash_warning(clashes):
+    return (f"{len(clashes)} file(s) have names that differ only in capital letters, "
+            f"e.g. {clashes[0]}, and one of the drives can't tell them apart. They are "
+            f"left as they are: rename one to sync them.")
+
+
 def same_file(x, y):
     return x[0] == y[0] and abs(x[1] - y[1]) <= MTIME_SLACK_NS
 
@@ -115,6 +155,7 @@ class Plan:
         self.removed = []         # in B only
         self.same = 0
         self.unreadable = []
+        self.clashes = []         # names only capitals tell apart, left alone
         self.copy_bytes = 0
         self.warning = ""
 
@@ -131,6 +172,11 @@ def make_plan(a, b):
     p.unreadable = sorted(set(bad))
     sa = {r: v for r, v in sa.items() if not under(r, p.unreadable)}
     sb = {r: v for r, v in sb.items() if not under(r, p.unreadable)}
+    both = twins(spellings(sa))
+    if both and folds_case(b):          # the target can hold only one of each
+        p.clashes = sorted(r for r in sa if under(r.lower(), both))
+        sa = {r: v for r, v in sa.items() if not under(r.lower(), both)}
+        sb = {r: v for r, v in sb.items() if not under(r.lower(), both)}
     for rel in sorted(sa):
         if rel not in sb:
             p.new.append(rel)
@@ -153,6 +199,8 @@ def make_plan(a, b):
                      f"sure the right folders are picked.")
     if p.unreadable:
         p.warning = (p.warning + " " + unreadable_warning(p.unreadable)).strip()
+    if p.clashes:
+        p.warning = (p.warning + " " + clash_warning(p.clashes)).strip()
     return p
 
 
@@ -200,6 +248,8 @@ def run_sync(a, b, progress=None, stop=None, plan=None):
         rdir = os.path.join(b, REPLACED, f"{stamp}-{n}")
     res.replaced_dir = rdir
     res.failed.extend((rel, "can't be read, left as it is") for rel in plan.unreadable)
+    res.failed.extend((rel, "differs from another name only in capitals, not mirrored")
+                      for rel in plan.clashes)
 
     def aside(rel):
         """Move B's version of rel into the replaced folder; returns where."""

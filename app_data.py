@@ -207,7 +207,7 @@ def set_data_dir(new_base: str, move_old: bool = True, use_existing: bool = Fals
                 if os.path.islink(src):
                     os.symlink(os.readlink(src), dst)
                 else:
-                    file_safety.safe_copy(src, dst)
+                    file_safety.safe_copy(src, dst, durable=True)   # originals go next
                 copied.append(rel)
             except Exception as e:
                 failures.append((src, str(e)))

@@ -64,10 +64,11 @@ assert app_data.get_data_dir() == old
 # a failing copy leaves the app on the old location, everything intact
 import core.file_safety as fs
 real = fs.safe_copy
-def flaky(src, dst, overwrite=False):
+def flaky(src, dst, **kw):
+    assert kw.get("durable"), "the originals are deleted next"
     if src.endswith("b.txt"):
         raise OSError("disk full")
-    return real(src, dst, overwrite)
+    return real(src, dst, **kw)
 fs.safe_copy = flaky
 target = os.path.join(tmp, "target")
 try:

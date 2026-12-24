@@ -188,5 +188,69 @@ except FileExistsError:
 check("no temp files anywhere", [n for n in os.listdir(dst_dir) if "srboli-part" in n], [])
 
 shutil.rmtree(root, ignore_errors=True)
+# --- a move across disks deletes the original only once the copy is on the drive
+import errno as _errno
+import shutil as _sh
+import tempfile as _tf
+from core import file_safety as _fs, explorer_core as _ex, transfer_core as _tc
+
+_order, _fsync, _remove, _same, _rename = [], os.fsync, os.remove, _fs._same_device, os.rename
+
+
+def _other_disk(*a, **k):
+    raise OSError(_errno.EXDEV, "another disk")
+
+
+def _new(name):
+    d = _tf.mkdtemp()
+    p = os.path.join(d, name)
+    with open(p, "w") as f:
+        f.write("precious")
+    return d, p
+
+
+def _broken(fd):
+    raise OSError(_errno.EIO, "pulled out")
+
+
+_fs._same_device = lambda a, b: False
+try:
+    d, src = _new("a.txt")
+    os.fsync = lambda fd: (_order.append("sync"), _fsync(fd))
+    os.remove = lambda p: (_order.append("remove " + os.path.basename(p)), _remove(p))
+    _fs.safe_move(src, os.path.join(_tf.mkdtemp(), "a.txt"))
+    assert _order.index("sync") < _order.index("remove a.txt"), _order
+    os.remove = _remove
+
+    os.fsync = _broken                      # the drive fails: the original stays
+    d, src = _new("b.txt")
+    try:
+        _fs.safe_move(src, os.path.join(_tf.mkdtemp(), "b.txt"))
+        raise AssertionError("moved although the copy never reached the drive")
+    except OSError:
+        pass
+    assert os.path.isfile(src)
+    d, src = _new("c.txt")                  # File Explorer's own move
+    os.rename = _other_disk
+    try:
+        _ex.paste(src, _tf.mkdtemp(), move=True)
+        raise AssertionError("Explorer moved although the copy never reached the drive")
+    except OSError as e:
+        assert e.errno == _errno.EIO
+    finally:
+        os.rename = _rename
+    assert os.path.isfile(src)
+    os.fsync = _fsync
+    d, src = _new("d.txt")
+    os.rename = _other_disk
+    try:
+        out = _ex.paste(src, _tf.mkdtemp(), move=True)
+    finally:
+        os.rename = _rename
+    assert open(out).read() == "precious" and not os.path.exists(src)
+finally:
+    os.fsync, os.remove, _fs._same_device, os.rename = _fsync, _remove, _same, _rename
+print("durable move OK")
+
 print("\nFAILED" if fails else "\nall passed")
 sys.exit(1 if fails else 0)

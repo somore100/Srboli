@@ -155,9 +155,6 @@ check("no leftover .tmp file after save",
       os.path.exists(os.path.join(app_data.subdir(R.REMINDERS_DIR), R.REMINDERS_FILE + ".tmp")),
       False)
 
-print("\nFAILURES:", fails)
-sys.exit(1 if fails else 0)
-
 # --- the app's own firing: once, and not again
 import datetime as _dt
 import tempfile as _tf
@@ -165,10 +162,31 @@ import app_data as _ad
 from core import reminders_core as _rc
 _ad.set_data_dir(_tf.mkdtemp(), move_old=False)
 _when = _dt.datetime.now() - _dt.timedelta(minutes=1)
-_rc.save_reminders([{"id": "x", "title": "Tea", "notes": "", "repeat": "none",
-                     "date": _when.strftime("%Y-%m-%d"), "time": _when.strftime("%H:%M"),
-                     "enabled": True}])
+_rc.save_reminders([dict(_rc.new_reminder("Tea", due=_when.isoformat(timespec="minutes")), id="x")])
 _sent = []
 assert _rc.fire_due(lambda t, m: _sent.append(t)) == 1 and _sent == ["Tea"]
 assert _rc.fire_due(lambda t, m: _sent.append(t)) == 0
 print("fire_due OK")
+
+# --- one that couldn't be shown stays due; two runs at once never show it twice
+import threading as _th
+_rc.save_reminders([dict(_rc.new_reminder("Pill", due=_when.isoformat(timespec="minutes")), id="y")])
+assert _rc.fire_due(lambda t, m: False) == 0
+assert _rc.fire_due(lambda t, m: _sent.append(t), late_by=3600) == 0      # the service's turn still
+_inner = []
+
+
+def _slow(title, message):
+    other = _th.Thread(target=lambda: _inner.append(_rc.fire_due(lambda t, m: _sent.append("twice"))))
+    other.start()
+    other.join()
+    _sent.append(title)
+
+
+del _sent[:]
+assert _rc.fire_due(_slow) == 1 and _sent == ["Pill"] and _inner == [0]
+assert _rc.fire_due(_slow) == 0
+print("fire_due retry and overlap OK")
+
+print("\nFAILURES:", fails)
+sys.exit(1 if fails else 0)

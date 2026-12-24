@@ -431,15 +431,30 @@ class SrboliApp(App):
         return False
 
     def _reminder_tick(self, dt):
-        """Due reminders fire while the app is open. On a computer the background
-        service does it instead when it runs."""
+        """Due reminders fire while the app is open. When the background service runs it
+        does it, and the app only steps in for one the service failed to show. A reminder
+        the system can't show appears inside the app."""
+        def inside(title, message):
+            from kivy.clock import Clock
+            from screens.dialogs import message_popup
+            Clock.schedule_once(lambda dt: message_popup(title, message), 0)
+
+        def send(title, message):
+            from core import notify
+            shown = notify.send_notification(title, message)
+            if _ON_ANDROID:         # without the permission Android drops it silently
+                from core import android_storage
+                shown = shown and android_storage.has_notification_permission()
+            if not shown:
+                inside(title, message)
+            return True
+
         def work():
             try:
                 import core.reminders_core as rc
-                from core import notify
-                if not _ON_ANDROID and rc.service_has_it():
-                    return
-                rc.fire_due(notify.send_notification)
+                late = (rc.SERVICE_GRACE
+                        if not _ON_ANDROID and rc.service_has_it() else 0)
+                rc.fire_due(send, late_by=late)
             except Exception as e:
                 print(f"Reminder tick failed: {e}")
         if _ON_ANDROID:

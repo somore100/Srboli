@@ -25,6 +25,7 @@ import os
 import json
 import uuid
 import datetime
+import threading
 
 import app_data
 from core.jsonio import read_json, write_json_atomic
@@ -234,23 +235,46 @@ def sort_key(reminder, now=None):
 
 
 # ── firing ───────────────────────────────────────────────────────────────────
-def fire_due(send, now=None):
-    """Send what is due through send(title, message) and remember it. Returns how many."""
-    now = now or datetime.datetime.now()
-    reminders = load_reminders()
-    state = load_state()
-    due = scan_due(reminders, state, now)
-    for r in due:
-        send(r["title"], r.get("notes") or "Reminder")
-        mark_fired(r, state, now)
-    if due:
-        prune_state(reminders, state)
-        save_state(state)
-    return len(due)
+SERVICE_GRACE = 90      # seconds the background service gets before the open app steps in
+_firing = threading.Lock()
+
+
+def _overdue_by(reminder, now):
+    """Seconds since the occurrence that is due now."""
+    due = _parse_due(reminder["due"])
+    if reminder.get("repeat", "none") != "none":
+        due = datetime.datetime.combine(now.date(), due.time())
+    return (now - due).total_seconds()
+
+
+def fire_due(send, now=None, late_by=0):
+    """Send what is due through send(title, message) and remember it. Returns how many.
+    A reminder whose send returns False was not shown: it stays due and is tried again.
+    late_by: only those overdue by at least this many seconds."""
+    if not _firing.acquire(blocking=False):
+        return 0            # the last run is still sending: these would be shown twice
+    try:
+        now = now or datetime.datetime.now()
+        reminders = load_reminders()
+        sent = 0
+        for r in scan_due(reminders, load_state(), now):
+            if late_by and _overdue_by(r, now) < late_by:
+                continue
+            if send(r["title"], r.get("notes") or "Reminder") is False:
+                continue
+            # saved one at a time, on a fresh read: closing now repeats nothing
+            state = load_state()
+            mark_fired(r, state, now)
+            prune_state(reminders, state)
+            save_state(state)
+            sent += 1
+        return sent
+    finally:
+        _firing.release()
 
 
 def service_has_it():
-    """True when the background service is running and fires reminders itself, so the
-    open app must not fire them too. May take a moment: not for the screen's thread."""
+    """True when the background service is running and fires reminders itself. May take
+    a moment: not for the screen's thread."""
     from core import daemon_ipc, service_config
     return service_config.is_allowed("reminders") and daemon_ipc.is_running()

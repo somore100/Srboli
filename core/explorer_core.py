@@ -2,7 +2,7 @@
 import os
 import shutil
 
-from core import locations, video_player_core
+from core import file_safety, locations, video_player_core
 
 LIMIT = 300                 # rows drawn at once; searching narrows a bigger folder
 DELETED_DIR = "Deleted files"
@@ -119,7 +119,8 @@ def paste(source, folder, move=False):
             shutil.rmtree(source) if os.path.isdir(source) else os.remove(source)
         return target
     if move:
-        shutil.move(source, target)
+        # across disks this copies, then deletes: the copy goes to the drive first
+        shutil.move(source, target, copy_function=file_safety.durable_copy)
     elif os.path.isdir(source):
         shutil.copytree(source, target, symlinks=True)
     else:

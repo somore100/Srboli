@@ -382,7 +382,7 @@ def transfer_one(item, mode, stop_check, log, settle=TRANSFER_SETTLE_SECONDS,
                     raise
         item["before"] = file_safety._sig(src)
         item["digest"] = file_safety.safe_copy(src, dst, overwrite=replace, hashed=True,
-                                               proven=replace)
+                                               proven=replace, durable=mode == "move")
         item["how"] = "copied"
         return ("done", src, dst, item["size"])
     except Exception as e:
