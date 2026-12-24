@@ -26,6 +26,7 @@ from core import locations
 from core import folder_icons_core as icons
 from core import theme
 from core.android_storage import shared_storage_root
+from screens.file_search_popup import FileSearch
 from screens.dialogs import confirm_popup, message_popup
 from screens.scaffold import ToolScreen
 
@@ -118,7 +119,11 @@ class FileExplorerScreen(ToolScreen):
         self.search = TextInput(hint_text="Search this folder", multiline=False,
                                 size_hint_y=None, height=dp(38), font_size=sp(13))
         self.search.bind(text=lambda *a: self.refresh())
-        self.body.add_widget(self.search)
+        find = BoxLayout(size_hint_y=None, height=dp(38), spacing=dp(6))
+        find.add_widget(self.search)
+        find.add_widget(_btn("Advanced search", self.deep_search, size_hint_x=None, width=dp(124),
+                             font_size=sp(12)))
+        self.body.add_widget(find)
 
         sv = ScrollView(do_scroll_x=False)
         self.rows = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(3))
@@ -260,6 +265,13 @@ class FileExplorerScreen(ToolScreen):
         if path:
             spinner.text = "Places"
             self.go(path)
+
+    def deep_search(self):
+        """By name, contents, size and date, in this folder and all inside it."""
+        popup = FileSearch(self.folder, self.search.text, on_open=self.open_in_srboli,
+                           on_show=self.go)
+        popup.open()
+        return popup
 
     def toggle_hidden(self):
         self.hidden = not self.hidden

@@ -52,6 +52,8 @@ def _home():
 
 
 # ── Colour wheel widget ───────────────────────────────────────────────────────
+BIG_FILE = 200_000       # bytes; above this, say "Opening..." before laying it out
+
 class ColorWheel(Widget):
     """
     A simple HSV colour wheel drawn on canvas.
@@ -656,14 +658,30 @@ class TextEditorScreen(Screen):
 
     def open_path(self, p):
         """Open a file given by another app ("Open with Srboli")."""
+        # _file stays None: it is a cache copy, so Save As, never overwrite it silently
+        self._load(p, None, os.path.basename(p) + " (opened from another app)")
+
+    def _load(self, path, keep_as, told):
+        """Put a file in the box. A big one takes seconds to lay out, during which
+        nothing moves, so it is said first."""
+        def read(*a):
+            try:
+                with open(path, encoding="utf-8", errors="replace") as f:
+                    self._ed.text = f.read()
+                self._file = keep_as
+                self._dirty = False
+                self._status.text = told
+            except Exception as e:
+                self._popup("Error", str(e))
+
         try:
-            with open(p, encoding="utf-8", errors="replace") as f:
-                self._ed.text = f.read()
-            self._file = None           # a cache copy: Save As, never overwrite it silently
-            self._dirty = False
-            self._status.text = os.path.basename(p) + " (opened from another app)"
-        except Exception as e:
-            self._popup("Error", str(e))
+            big = os.path.getsize(path) > BIG_FILE
+        except OSError:
+            big = False                             # read() says what is wrong
+        if not big:
+            return read()
+        self._status.text = f"Opening {os.path.basename(path)}: a big file, one moment..."
+        Clock.schedule_once(read, 0.15)             # after that line is on screen
 
     def _open(self, *a):
         chooser = FileChooserIconView(path=_home(), multiselect=False)
@@ -675,13 +693,7 @@ class TextEditorScreen(Screen):
         def _do(*a):
             if chooser.selection:
                 p = chooser.selection[0]
-                try:
-                    with open(p, encoding="utf-8", errors="replace") as f:
-                        self._ed.text = f.read()
-                    self._file = p; self._dirty = False
-                    self._status.text = os.path.basename(p)
-                except Exception as e:
-                    self._popup("Error", str(e))
+                self._load(p, p, os.path.basename(p))
             popup.dismiss()
 
         btn.bind(on_release=_do); popup.open()

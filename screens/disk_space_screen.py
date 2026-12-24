@@ -1,7 +1,8 @@
 # screens/disk_space_screen.py - Disk Space: where did the space go?
 # Pick a folder (or a whole drive), scan it once, then look at three tabs:
-# Folders (as a tree, bars, columns or a map), Largest files, and By kind.
-# Read-only: it never deletes anything. Logic: core/disk_usage_core.py.
+# Folders (as a tree, bars, columns or a map), Largest files, By kind, and Duplicates
+# (the one tab that can remove anything: ticked copies, to the trash, after asking).
+# Logic: core/disk_usage_core.py, core/duplicates_core.py.
 
 import os
 import threading
@@ -23,9 +24,11 @@ from core import disk_usage_core as core
 from core import theme
 from core.file_inspect_core import human_size
 from screens import disk_views
+from screens.duplicates_view import DuplicatesView
 from screens.scaffold import ToolScreen
 
-TABS = [("folders", "Folders"), ("files", "Largest files"), ("types", "By kind")]
+TABS = [("folders", "Folders"), ("files", "Largest files"), ("types", "By kind"),
+        ("dups", "Duplicates")]
 ON = (0.2, 0.45, 0.75, 1)
 OFF = (0.25, 0.25, 0.25, 1)
 GREEN = (0.2, 0.55, 0.2, 1)
@@ -119,14 +122,16 @@ class DiskSpaceScreen(ToolScreen):
         self.where.add_widget(self.where_lbl)
         root.add_widget(self.where, index=root.children.index(self.holder) + 1)
 
-        self.status = Label(text="Choose a folder and press Scan. Nothing is deleted or changed.",
+        self.status = Label(text="Choose a folder and press Scan. Scanning changes nothing.",
                             font_size=sp(11), color=theme.MUTED, size_hint_y=None,
                             height=dp(34), halign="left", valign="middle")
         self.status.bind(size=lambda w, v: setattr(w, "text_size", v))
         self.status.bind(on_touch_down=self._tap_status)
         root.add_widget(self.status)
+        self.dups = DuplicatesView(lambda: self.path_in.text,
+                                   lambda text: setattr(self.status, "text", text))
 
-        r = _row(40)
+        r = self.copy_row = _row(40)
         cp = Button(text="Copy report", font_size=sp(12))
         cp.bind(on_release=lambda *a: self.copy())
         r.add_widget(cp)
@@ -273,8 +278,15 @@ class DiskSpaceScreen(ToolScreen):
             row.height = dp(height) if shown else 0
         for k, b in self.view_btns.items():
             b.background_color = ON if k == self.view else OFF
+        if hasattr(self, "copy_row"):                  # the report is about the scan
+            report = key != "dups"
+            self.copy_row.opacity, self.copy_row.disabled = (1 if report else 0), not report
+            self.copy_row.height = dp(40) if report else 0
         self.list_box.clear_widgets()
         self.holder.clear_widgets()
+        if key == "dups":                    # has its own search; no scan needed
+            self.holder.add_widget(self.dups)
+            return
         self.holder.add_widget(self.scroller)
         if not self.result:
             return

@@ -89,7 +89,7 @@ fails with "Failed to load Python DLL".
 
 - **System Stats**: CPU, RAM, disk, network graphs
 - **Cleanup**: Free space and memory
-- **Disk Space**: What fills your disk
+- **Disk Space**: Disk use and duplicate files
 - **Startup Manager**: Programs that start at login
 - **Global Hotkeys**: Keyboard shortcuts for anything
 - **Privacy Cover**: Hide parts of the screen
