@@ -16,4 +16,12 @@ assert c.safe_name("") == "shared_file" and c.safe_name("..") == "shared_file"
 d = tempfile.mkdtemp(); open(os.path.join(d, "a.txt"), "w").close()
 assert os.path.basename(c.unique_path(d, "a.txt")) == "a (2).txt"
 assert os.path.dirname(c.unique_path(d, "../x.txt")) == d
+# removed tools are not offered; several files go to the tools that take several
+song = {"kind": "file", "path": "/x/a.mp3", "name": "a.mp3", "mime": "audio/mpeg"}
+assert "file_inspector" not in [r for r, _a, _t in c.choices(song, 10, ["file_inspector"])]
+assert c.choices({"kind": "file", "name": "x.bin"}, 10, ["file_inspector"]) == []
+song["more"] = ["/x/b.mp3", "/x/notes.txt", "/x/c.ogg"]
+assert c.taken("music", song) == ["/x/a.mp3", "/x/b.mp3", "/x/c.ogg"], c.taken("music", song)
+assert c.taken("file_inspector", song) == ["/x/a.mp3"]
+assert c.taken("text_workbench", {"kind": "text", "text": "hi"}) == []
 print("open-with core OK")

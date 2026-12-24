@@ -319,9 +319,9 @@ class VideoPlayerScreen(ToolScreen):
         pop.open()
 
     # ── playing ──────────────────────────────────────────────────────────
-    def play(self, path):
-        """Open one video (used by "Open with Srboli")."""
-        self.queue.add([path])
+    def play(self, path, *more):
+        """Open videos handed over by "Open with": the first plays, the rest queue."""
+        self.queue.add([path, *more])
         if path in self.queue.items:
             self.open(self.queue.items.index(path))
 

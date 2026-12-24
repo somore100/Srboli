@@ -7,6 +7,7 @@
 #   {"kind": "text", "text": "..."}            (shared text)
 # plan(item) -> (route, action): which tool opens it and how.
 
+import mimetypes
 import os
 
 TEXT_EXT = {"txt", "md", "markdown", "log", "csv", "tsv", "json", "xml", "yml", "yaml",
@@ -58,9 +59,27 @@ def _convertible(name):
     return any(not converter_core.unavailable_reason(name, t) for t in targets)
 
 
-def choices(item, size=None):
+MANY = ("music", "video", "converter")       # tools that take several files at once
+
+
+def taken(route, item):
+    """The paths this tool gets: the file, and those of a several-file hand-over that
+    it can take too."""
+    if item.get("kind") != "file":
+        return []
+    out = [item["path"]]
+    for path in item.get("more", []) if route in MANY else []:
+        other = {"kind": "file", "path": path, "name": os.path.basename(path),
+                 "mime": mimetypes.guess_type(path)[0] or ""}
+        if route in [r for r, _a, _t in choices(other)]:
+            out.append(path)
+    return out
+
+
+def choices(item, size=None, removed=()):
     """What Srboli can do with an incoming item, best first:
-    [(route, action, button text), ...]. The first is what plan() picks."""
+    [(route, action, button text), ...]. The first is what plan() picks.
+    Tools the user removed are left out."""
     if item.get("kind") == "text":
         routes = ["text_workbench"]
     else:
@@ -77,7 +96,7 @@ def choices(item, size=None):
             extra.append("converter")
         # the first one is the default: without a player or editor that is the inspector
         routes = routes + extra + ["file_inspector"] if routes else ["file_inspector"] + extra
-    return [(r,) + ROUTE_LABELS[r] for r in routes]
+    return [(r,) + ROUTE_LABELS[r] for r in routes if r not in removed]
 
 
 def safe_name(name, default="shared_file"):

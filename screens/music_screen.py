@@ -397,14 +397,16 @@ class MusicScreen(Screen):
         btn.bind(on_release=_load)
         popup.open()
 
-    def play(self, path):
-        """Play one file handed over by 'Open with' (added to the playlist)."""
-        if not os.path.isfile(path):
+    def play(self, path, *more):
+        """Play files handed over by 'Open with': added to the playlist, the first played."""
+        files = [x for x in (path,) + more if os.path.isfile(x)]
+        if not files:
             return
-        if path not in self.playlist:
-            self.playlist.append(path)
+        for x in files:
+            if x not in self.playlist:
+                self.playlist.append(x)
         self._refresh_track_ui()
-        self._select_and_play(self.playlist.index(path))
+        self._select_and_play(self.playlist.index(files[0]))
 
     def _clear_playlist(self, *a):
         self._stop()

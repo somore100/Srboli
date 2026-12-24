@@ -20,3 +20,12 @@ with _patch.object(MusicScreen, "_play_current") as _pc:
 assert _m.playlist == [_mp] and _m.current_index == 0 and _pc.call_count == 2
 _m.play("/no/such.mp3"); assert _m.playlist == [_mp]
 print("music open-with OK")
+
+# several songs handed over together: all join the list, the first one plays
+_two = [os.path.join(_tf.mkdtemp(), n) for n in ("a.mp3", "b.mp3")]
+for _f in _two:
+    open(_f, "wb").write(b"ID3")
+with _patch.object(MusicScreen, "_play_current"):
+    _m.play(_two[0], _two[1], "/no/such.mp3")
+assert _m.playlist == [_mp] + _two and _m.current_index == 1, (_m.playlist, _m.current_index)
+print("music several files OK")

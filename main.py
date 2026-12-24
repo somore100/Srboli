@@ -141,6 +141,16 @@ try:
 except Exception as _e:
     print(f"window state skipped: {_e}")
 
+# Windows groups a script's window under python.exe and shows Python's logo in the
+# taskbar unless the program says who it is, before the window exists.
+if os.name == "nt":
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("somore100.Srboli")
+        Config.set("kivy", "window_icon", os.path.join(app_dir, "logo.ico"))   # not saved
+    except Exception as _e:
+        print(f"taskbar icon: {_e}")
+
 from kivy.core.window import Window
 # Fixes a Kivy/Android interaction bug: when a TextInput has focus and the
 # on-screen keyboard is up, tapping a Spinner (e.g. Script Mode's "Split
@@ -188,17 +198,6 @@ if os.path.exists(_EMOJI_FONT):
 from kivy.app import App
 from kivy.uix.screenmanager import ScreenManager, Screen, NoTransition
 from kivy.uix.boxlayout import BoxLayout
-# Windows groups a script's window under python.exe and shows Python's logo in the
-# taskbar unless the program says who it is, before the window exists.
-if os.name == "nt":
-    try:
-        import ctypes
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("somore100.Srboli")
-        from kivy.config import Config as _KivyConfig
-        _KivyConfig.set("kivy", "window_icon", os.path.join(app_dir, "logo.ico"))   # not saved
-    except Exception as _e:
-        print(f"taskbar icon: {_e}")
-
 from kivy.uix.button import Button
 from kivy.uix.label import Label
 from kivy.uix.scrollview import ScrollView
@@ -239,19 +238,38 @@ def try_import(module_path, class_name):
             msg = (f"Needs the '{exc.name}' module.\n"
                    f"Install it with:  pip install {pkg}")
         print(f"!!  {class_name}: {msg}")
-        class Placeholder(Screen):
-            def __init__(self, **kw):
-                super().__init__(**kw)
-                b = BoxLayout(orientation="vertical", padding=20, spacing=10)
-                b.add_widget(Label(
-                    text=f"[b]{class_name}[/b]\nnot available\n\n{msg}",
-                    markup=True, font_size=sp(13), halign="center"))
-                btn = Button(text="Back", size_hint_y=None, height=dp(48))
-                btn.bind(on_release=lambda *a: setattr(
-                    self.manager, "current", "dashboard"))
-                b.add_widget(btn)
-                self.add_widget(b)
-        return Placeholder
+        return _placeholder(class_name, msg)
+
+
+def _placeholder(class_name, msg):
+    """A screen that says why a tool is not there."""
+    class Placeholder(Screen):
+        def __init__(self, **kw):
+            super().__init__(**kw)
+            b = BoxLayout(orientation="vertical", padding=20, spacing=10)
+            b.add_widget(Label(
+                text=f"[b]{class_name}[/b]\nnot available\n\n{msg}",
+                markup=True, font_size=sp(13), halign="center"))
+            btn = Button(text="Back", size_hint_y=None, height=dp(48))
+            btn.bind(on_release=lambda *a: setattr(
+                self.manager, "current", "dashboard"))
+            b.add_widget(btn)
+            self.add_widget(b)
+    return Placeholder
+
+
+def build_screen(route, module_path, class_name):
+    """The tool's screen. One that fails while being built shows why instead: a single
+    broken tool must not stop Srboli from starting."""
+    cls = try_import(module_path, class_name)
+    try:
+        return cls(name=route)
+    except Exception as exc:
+        import traceback
+        traceback.print_exc()
+        if _bl:
+            _bl.log(f"building {route} failed: {type(exc).__name__}: {exc}")
+        return _placeholder(class_name, f"{type(exc).__name__}: {exc}")(name=route)
 
 
 from screens.registry import SCREENS, LABELS, GROUPS
@@ -279,7 +297,7 @@ def ensure_screen_loaded(sm, route):
         return True
     for r, mod, cls_name in CORE_ROUTES:
         if r == route:
-            sm.add_widget(try_import(mod, cls_name)(name=route))
+            sm.add_widget(build_screen(route, mod, cls_name))
             return True
     try:
         if route in load_settings().get("removed", []):
@@ -290,7 +308,7 @@ def ensure_screen_loaded(sm, route):
         if r == route:
             import time as _t
             _t0 = _t.monotonic()
-            sm.add_widget(try_import(mod, cls_name)(name=route))
+            sm.add_widget(build_screen(route, mod, cls_name))
             try:
                 import core.advlog as _al
                 _al.did(f"built screen {route} in {_t.monotonic() - _t0:.2f}s",
@@ -328,18 +346,25 @@ class SrboliApp(App):
             def deliver(dt2):
                 try:
                     scr = self.root.get_screen(route)
+                    files = open_with_core.taken(route, item)
                     if action == "set_text":
                         scr.set_text(item["text"])
                     elif action == "open_path":
                         scr.open_path(item["path"])
                     elif action == "play":
-                        scr.play(item["path"])
+                        scr.play(*files)
                     elif action == "use":
                         scr.use(item["path"])
                     elif action == "add":
-                        scr.add_path(item["path"])
+                        for path in files:
+                            scr.add_path(path)
                     else:
                         scr.inspect(item["path"])
+                    total = 1 + len(item.get("more", []))
+                    if len(files) < total:
+                        from core.toast import toast
+                        toast(f"Only {len(files)} of the {total} files could be opened "
+                              f"in {LABELS.get(route, route)}.", 6)
                 except Exception as e:
                     if _bl:
                         _bl.log(f"open-with delivery failed: {e}")
@@ -349,8 +374,16 @@ class SrboliApp(App):
             try:
                 size = (os.path.getsize(item["path"])
                         if item.get("kind") == "file" else None)
-                opts = open_with_core.choices(item, size)
+                removed = load_settings().get("removed", [])
+                opts = open_with_core.choices(item, size, removed)
+                if not opts:
+                    from core.toast import toast
+                    toast("The tools that could open this were removed (Settings, "
+                          "Manage tools).", 6)
+                    return
                 what = item.get("name") or "shared text"
+                if item.get("more"):
+                    what = f"{what}  and {len(item['more'])} more"
                 lay = BoxLayout(orientation="vertical", spacing=dp(8), padding=dp(10))
                 lbl = Label(text=str(what), font_size=sp(13), shorten=True,
                             shorten_from="right", size_hint_y=None, height=dp(30))
@@ -502,7 +535,7 @@ class SrboliApp(App):
             for route, mod, cls_name in SCREENS:
                 if route in settings_cfg.get("removed", []):
                     continue
-                sm.add_widget(try_import(mod, cls_name)(name=route))
+                sm.add_widget(build_screen(route, mod, cls_name))
         sm.current = "dashboard"
 
         try:
@@ -553,7 +586,7 @@ class SrboliApp(App):
                 _last_input[0] = _PClock.get_time()
             Window.bind(on_touch_down=_note_input, on_touch_move=_note_input,
                         on_touch_up=_note_input, on_key_down=_note_input,
-                        on_mouse_pos=_note_input)
+                        mouse_pos=_note_input)
 
             def _preload_step(dt):
                 while _pending and sm.has_screen(_pending[0]):
@@ -703,8 +736,11 @@ class SrboliApp(App):
                 return cb
             Window.bind(on_touch_down=_count("down"), on_touch_up=_count("up"))
 
+            _beats = []
+
             def _heartbeat(dt):
                 from kivy.clock import Clock as _HC
+                _beats.append(1)
                 try:
                     paused = getattr(Window, "_pause_loop", None)
                     print(f"SRB alive frames={_HC.frames} win={Window.size} "
@@ -714,6 +750,7 @@ class SrboliApp(App):
                           f"kids={[type(w).__name__ for w in Window.children][:4]}")
                 except Exception as e:
                     print(f"SRB heartbeat error {e}")
+                return len(_beats) < 15           # a minute: after that the start is over
             from kivy.clock import Clock as _HBC
             _HBC.schedule_interval(_heartbeat, 4.0)
         self._setup_open_requests(sm)
@@ -726,9 +763,13 @@ class SrboliApp(App):
         folder = os.path.dirname(app_data._CONFIG_FILE)
         import mimetypes
 
-        def show_file(path):
-            self._open_external({"kind": "file", "path": path, "name": os.path.basename(path),
-                                 "mime": mimetypes.guess_type(path)[0] or ""})
+        def show_files(paths):
+            paths = [x for x in paths if os.path.isfile(x)]
+            if paths:
+                path = paths[0]
+                self._open_external({"kind": "file", "path": path, "name": os.path.basename(path),
+                                     "mime": mimetypes.guess_type(path)[0] or "",
+                                     "more": paths[1:]})
 
         def go(target):
             if target.startswith("file:"):
@@ -737,10 +778,14 @@ class SrboliApp(App):
                     Window.raise_window()
                 except Exception:
                     pass
-                return show_file(target[5:])
+                return show_files(target[5:].split("\n"))
             route = _lt.resolve(target)
             if route is None:
                 print(f"--open: no tool matches '{target}'")
+                return
+            if route in load_settings().get("removed", []):
+                from core.toast import toast
+                toast(f"{LABELS.get(route, route)} was removed (Settings, Manage tools).", 6)
                 return
             try:
                 from kivy.core.window import Window
@@ -752,7 +797,7 @@ class SrboliApp(App):
         if _OPEN_TARGET:
             Clock.schedule_once(lambda dt: go(_OPEN_TARGET), 0.2)
         if _OPEN_FILES:
-            Clock.schedule_once(lambda dt: show_file(_OPEN_FILES[0]), 0.3)
+            Clock.schedule_once(lambda dt: show_files(_OPEN_FILES), 0.3)
         if not _ON_ANDROID:
             try:                                 # files dragged onto the window
                 from core import drop
@@ -772,8 +817,9 @@ if __name__ == "__main__":
         if not single_instance.acquire(os.path.join(
                 os.path.dirname(app_data._CONFIG_FILE), ".srboli.lock")):
             if _OPEN_FILES:
-                _lt.write_request(os.path.dirname(app_data._CONFIG_FILE), "file:" + _OPEN_FILES[0])
-                print("Srboli is already running; asked it to open", _OPEN_FILES[0])
+                _lt.write_request(os.path.dirname(app_data._CONFIG_FILE),
+                                  "file:" + "\n".join(_OPEN_FILES))
+                print("Srboli is already running; asked it to open", ", ".join(_OPEN_FILES))
             elif _OPEN_TARGET:
                 _lt.write_request(os.path.dirname(app_data._CONFIG_FILE), _OPEN_TARGET)
                 print("Srboli is already running; asked it to open", _OPEN_TARGET)
