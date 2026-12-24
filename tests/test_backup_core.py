@@ -1,3 +1,5 @@
+import threading
+import tempfile
 # tests/test_backup_core.py - no display needed. Real folders, real copies.
 import os, sys, tempfile, time, shutil
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -139,3 +141,38 @@ assert bc.run_backup(other, dst, "full").ok
 os.symlink(src, os.path.join(src, "loop"))
 assert not any(k.startswith("loop") for k in bc.scan(src))
 print("backup core passed")
+
+# --- unreadable folders are reported and keep their last copy; a needed backup can't vanish
+_root = tempfile.mkdtemp()
+_src, _dst = os.path.join(_root, "src"), os.path.join(_root, "dst")
+os.makedirs(os.path.join(_src, "locked"))
+for _n in ("a.txt", "locked/b.txt"):
+    with open(os.path.join(_src, _n), "w") as f:
+        f.write(_n)
+assert bc.run_backup(_src, _dst, "full").ok
+_set = bc.set_dir_for(_dst, _src)
+_full = bc.list_backups(_set)[0]["name"]
+_answers = []
+with open(os.path.join(_src, "c.txt"), "w") as f:
+    f.write("c")
+
+
+def _delete_meanwhile(*_a):
+    # from another thread, as the screen would while a backup runs
+    other = threading.Thread(target=lambda: _answers.append(bc.delete_backup(_set, _full)))
+    other.start()
+    other.join()
+
+
+_r = bc.run_backup(_src, _dst, "incr", progress=_delete_meanwhile)
+assert _r.ok and _answers and not _answers[0][0] and "running" in _answers[0][1], _answers
+if os.name == "posix" and os.getuid() != 0:
+    os.chmod(os.path.join(_src, "locked"), 0)
+    try:
+        _r = bc.run_backup(_src, _dst, "incr")
+        assert _r.ok and [f[0] for f in _r.failed] == ["locked"], _r.failed
+        _back = os.path.join(_root, "back")
+        assert bc.run_restore(_set, _r.name, _back).restored == 3
+    finally:
+        os.chmod(os.path.join(_src, "locked"), 0o700)
+print("backup unreadable + delete guard OK")

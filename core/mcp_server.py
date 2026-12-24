@@ -89,7 +89,7 @@ def tool_name(cmd):
 def tool_def(c):
     props, required = {}, []
     for a in c["args"]:
-        if a.get("hidden") or _key(a["name"]) == "json":
+        if a.get("hidden") or a.get("user_only") or _key(a["name"]) == "json":
             continue
         p = {"type": "boolean" if a.get("flag") else "string", "description": a["help"]}
         if a.get("choices"):
@@ -120,7 +120,7 @@ def _inside(path, folders):
 def build_argv(c, arguments, cfg):
     """(argv, None) for cli.main, or (None, error text). Options first, then "--" and the
     positionals, so a value like "--force" stays a value."""
-    known = {_key(a["name"]): a for a in c["args"] if not a.get("hidden") and _key(a["name"]) != "json"}
+    known = {_key(a["name"]): a for a in c["args"] if not a.get("hidden") and not a.get("user_only") and _key(a["name"]) != "json"}
     if not isinstance(arguments, dict):
         return None, "arguments must be an object"
     extra = set(arguments) - set(known)

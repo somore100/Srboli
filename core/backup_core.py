@@ -26,6 +26,7 @@
 
 import hashlib
 import os
+import threading
 import shutil
 import time
 
@@ -107,11 +108,32 @@ def set_dir_for(dest, source, create=False):
         n += 1
 
 
+_locks = {}
+_locks_guard = threading.Lock()
+
+
+def _set_lock(set_dir):
+    """Held while a backup is written into set_dir, so nothing it needs is deleted."""
+    with _locks_guard:
+        return _locks.setdefault(_real(set_dir), threading.RLock())
+
+
+def under(rel, folders):
+    """True when rel is one of `folders` or inside one ("" is everything)."""
+    return any(not f or rel == f or rel.startswith(f + "/") for f in folders)
+
+
+def _rel(path, root):
+    rel = os.path.relpath(path, root).replace(os.sep, "/")
+    return "" if rel == "." else rel
+
+
 # ── scanning ─────────────────────────────────────────────────────────────────
-def scan(source, skip_inside=None):
+def scan(source, skip_inside=None, errors=None):
     """{relative/path: (size, mtime_ns)} for every regular file under source.
-    Symlinks are not followed; unreadable entries are skipped; anything under
-    `skip_inside` (e.g. the backup folder itself) is left out."""
+    Symlinks are not followed; anything under `skip_inside` (e.g. the backup folder
+    itself) is left out. What can't be read is added to `errors` (relative paths),
+    so it can be told apart from what isn't there."""
     out = {}
     skip = _real(skip_inside) if skip_inside else None
     stack = [source]
@@ -120,6 +142,8 @@ def scan(source, skip_inside=None):
         try:
             entries = list(os.scandir(folder))
         except OSError:
+            if errors is not None:
+                errors.append(_rel(folder, source))
             continue
         for e in entries:
             try:
@@ -136,6 +160,8 @@ def scan(source, skip_inside=None):
                     rel = os.path.relpath(e.path, source).replace(os.sep, "/")
                     out[rel] = (st.st_size, st.st_mtime_ns)
             except OSError:
+                if errors is not None:
+                    errors.append(_rel(e.path, source))
                 continue
     return out
 
@@ -201,12 +227,15 @@ class Plan:
         self.bytes = 0
         self.total_files = 0
         self.current = {}
+        self.unreadable = []          # folders or files that couldn't be looked at
         self.note = ""
 
 
 def make_plan(source, dest, kind):
     set_dir = set_dir_for(dest, source)
-    current = scan(source, skip_inside=dest if _inside(dest, source) else None)
+    unreadable = []
+    current = scan(source, skip_inside=dest if _inside(dest, source) else None,
+                   errors=unreadable)
     ref, base, used = reference_for(set_dir, kind)
     p = Plan()
     p.asked, p.kind, p.base, p.current = kind, used, base, current
@@ -223,7 +252,13 @@ def make_plan(source, dest, kind):
             p.bytes += size
         else:
             p.unchanged += 1
-    p.removed = sum(1 for rel in ref_files if rel not in current)
+    p.unreadable = sorted(unreadable)
+    p.removed = sum(1 for rel in ref_files
+                    if rel not in current and not under(rel, p.unreadable))
+    if p.unreadable:
+        note = (f"{len(p.unreadable)} folder(s) or file(s) can't be read and are not "
+                f"backed up, e.g. {p.unreadable[0] or 'the whole folder'}.")
+        p.note = (p.note + " " + note).strip()
     return p
 
 
@@ -266,6 +301,16 @@ def run_backup(source, dest, kind, verify=False, progress=None, stop=None,
                plan=None):
     """Make a backup. progress(done, total, rel) / stop() are optional.
     Returns a Result; check .ok, .stopped, .failed."""
+    problem = check_folders(source, dest)
+    if problem:
+        res = Result()
+        res.error = problem
+        return res
+    with _set_lock(set_dir_for(dest, source)):
+        return _run_backup(source, dest, kind, verify, progress, stop, plan)
+
+
+def _run_backup(source, dest, kind, verify, progress, stop, plan):
     res = Result()
     problem = check_folders(source, dest)
     if problem:
@@ -298,6 +343,15 @@ def run_backup(source, dest, kind, verify=False, progress=None, stop=None,
         if rel not in copy_set:
             holder = ref_files[rel][2]
             files[rel] = [size, mt, holder]
+    # what can't be read now keeps its last backed up copy, and is reported
+    if "" in plan.unreadable:
+        res.error = "The folder to back up can't be read."
+        shutil.rmtree(out_dir, ignore_errors=True)
+        return res
+    for rel, entry in ref_files.items():
+        if under(rel, plan.unreadable):
+            files[rel] = list(entry)
+    res.failed.extend((rel, "can't be read") for rel in plan.unreadable)
     total = len(plan.to_copy)
     try:
         for i, rel in enumerate(plan.to_copy, 1):
@@ -326,6 +380,12 @@ def run_backup(source, dest, kind, verify=False, progress=None, stop=None,
                 res.failed.append((rel, str(e) or e.__class__.__name__))
         if progress:
             progress(total, total, "")
+        holders = {v[2] for v in files.values()} - {name}
+        if any(_manifest(set_dir, h) is None for h in holders):
+            res.error = ("An earlier backup this one builds on was deleted while it "
+                         "ran. Nothing was saved: run the backup again.")
+            shutil.rmtree(out_dir, ignore_errors=True)
+            return res
         write_json_atomic(os.path.join(out_dir, MANIFEST), {
             "version": 1, "source": _real(source), "kind": plan.kind,
             "created": time.strftime("%Y-%m-%d %H:%M:%S"),
@@ -457,7 +517,17 @@ def dependents(set_dir, name):
 
 
 def delete_backup(set_dir, name):
-    """(ok, message). Refused while later backups depend on this one."""
+    """(ok, message). Refused while a backup runs, or later backups depend on this one."""
+    lock = _set_lock(set_dir)
+    if not lock.acquire(blocking=False):
+        return False, "A backup is running. Delete this one after it has finished."
+    try:
+        return _delete_backup(set_dir, name)
+    finally:
+        lock.release()
+
+
+def _delete_backup(set_dir, name):
     if os.sep in name or name in ("", ".", ".."):
         return False, "Bad backup name."
     d = os.path.join(set_dir, name)

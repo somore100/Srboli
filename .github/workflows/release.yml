@@ -11,6 +11,8 @@ on:
   workflow_dispatch:
 
 jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
   windows:
     uses: ./.github/workflows/build-windows.yml
   linux:
@@ -22,11 +24,11 @@ jobs:
     secrets: inherit
   release:
     name: GitHub Release
-    # Runs for tags only, after the four builds. A build that failed (macOS
+    # Runs for tags only, after the four builds, and only when the tests passed. A build that failed (macOS
     # runners are often unavailable) does not stop the others from being
     # published; its file is simply missing from the release.
-    needs: [windows, linux, macos, android]
-    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') }}
+    needs: [tests, windows, linux, macos, android]
+    if: ${{ !cancelled() && needs.tests.result == 'success' && startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

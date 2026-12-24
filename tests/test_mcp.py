@@ -86,8 +86,10 @@ try:
     err, text = call("srboli_qr", text="--force", out=png)           # a value, not an option
     assert not err and os.path.getsize(png) > 100, text
     before = open(png, "rb").read()
-    err, text = call("srboli_qr", text="again", out=png, force=False)
+    err, text = call("srboli_qr", text="again", out=png)
     assert err and "already exists" in text and open(png, "rb").read() == before
+    err, text = call("srboli_qr", text="again", out=png, force=True)   # not the AI's to say
+    assert err and "unknown argument" in text and open(png, "rb").read() == before
     assert call("srboli_qr", text="x", out=os.path.join(other, "o.png"))[0]
     assert not os.path.exists(os.path.join(other, "o.png"))
 except ImportError:
@@ -116,7 +118,7 @@ assert [x.get("id") for x in lines] == [7, None] and lines[1]["error"]["code"] =
 # --- the real entry point, in an isolated home so the user's own settings are untouched
 home = tempfile.mkdtemp()
 env = dict(os.environ, HOME=home, XDG_DATA_HOME=home + "/d", XDG_CONFIG_HOME=home + "/c",
-           APPDATA=home + "/a")
+           APPDATA=home + "/a", SRBOLI_CONFIG_FILE=home + "/config.json")
 msgs = ('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n'
         '{"jsonrpc":"2.0","id":2,"method":"tools/list"}\n')
 p = subprocess.run([sys.executable, os.path.join(ROOT, "main.py"), "--mcp"], input=msgs,

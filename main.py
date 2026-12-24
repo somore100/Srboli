@@ -430,23 +430,23 @@ class SrboliApp(App):
             return True
         return False
 
-    def _android_reminder_tick(self, dt):
-        try:
-            import datetime
-            import core.reminders_core as rc
-            from core import notify
-            reminders = rc.load_reminders()
-            state = rc.load_state()
-            now = datetime.datetime.now()
-            due = rc.scan_due(reminders, state, now)
-            for r in due:
-                notify.send_notification(r["title"], r.get("notes") or "Reminder")
-                rc.mark_fired(r, state, now)
-            if due:
-                rc.prune_state(reminders, state)
-                rc.save_state(state)
-        except Exception as e:
-            print(f"Reminder tick failed: {e}")
+    def _reminder_tick(self, dt):
+        """Due reminders fire while the app is open. On a computer the background
+        service does it instead when it runs."""
+        def work():
+            try:
+                import core.reminders_core as rc
+                from core import notify
+                if not _ON_ANDROID and rc.service_has_it():
+                    return
+                rc.fire_due(notify.send_notification)
+            except Exception as e:
+                print(f"Reminder tick failed: {e}")
+        if _ON_ANDROID:
+            work()              # no service to ask, and notifications need this thread
+        else:
+            import threading
+            threading.Thread(target=work, daemon=True).start()
 
     def build(self):
         try:                    # the window's own icon (not Kivy's)
@@ -582,9 +582,12 @@ class SrboliApp(App):
         # Android permissions are no longer requested here: a tool asks the
         # first time it is opened (SrboliApp._ask_permission), with a reason.
 
-        # Android has no background daemon, so check for due reminders from
-        # inside the app (works while the app is open or still alive in the
-        # background; not after Android kills the process).
+        # Due reminders are checked from inside the app too (on Android there is no
+        # background service; after Android kills the process they wait).
+        if not os.environ.get("SRBOLI_CONFIG_FILE"):
+            from kivy.clock import Clock as _RClock
+            _RClock.schedule_interval(self._reminder_tick, 20)
+
         if _platform == "android":
             try:
                 from kivy.clock import Clock
@@ -594,11 +597,6 @@ class SrboliApp(App):
                     on_error=lambda m: _bl and _bl.log(f"open-with: {m}")), 1.0)
             except Exception as e:
                 print(f"Open-with not installed: {e}")
-            try:
-                from kivy.clock import Clock
-                Clock.schedule_interval(self._android_reminder_tick, 20)
-            except Exception as e:
-                print(f"Android reminder ticker not started: {e}")
 
         # Install global quick switcher (works from any screen)
         try:

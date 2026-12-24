@@ -8,6 +8,7 @@
 import json
 import os
 import sys
+import threading
 import time
 
 
@@ -15,7 +16,7 @@ def write_json_atomic(path, data, **dump_kw):
     dump_kw.setdefault("indent", 2)
     folder = os.path.dirname(os.path.abspath(path))
     os.makedirs(folder, exist_ok=True)
-    tmp = os.path.join(folder, f".{os.path.basename(path)}.tmp-{os.getpid()}")
+    tmp = os.path.join(folder, f".{os.path.basename(path)}.tmp-{os.getpid()}-{threading.get_ident()}")
     try:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(data, f, **dump_kw)

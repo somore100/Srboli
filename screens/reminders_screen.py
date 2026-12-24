@@ -345,9 +345,9 @@ class RemindersScreen(Screen):
 
         self._empty_lbl = Label(
             text="Nothing here yet. \"+ New\" adds a to-do, or a reminder "
-                 "with a time. On desktop the background service (see Settings) "
-                 "notifies you even if Srboli is closed; on Android reminders "
-                 "fire while the app is open or running in the background.",
+                 "with a time. Reminders fire while Srboli is open. On a computer, "
+                 "switch on the background service (see Settings) to get them when "
+                 "it is closed; on Android they stop when the app is closed.",
             font_size=sp(12), color=(0.6, 0.6, 0.6, 1), halign="center",
             valign="middle")
         self._empty_lbl.bind(size=lambda w, v: setattr(w, "text_size", (v[0] - dp(16), v[1])))

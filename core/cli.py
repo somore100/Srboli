@@ -83,7 +83,7 @@ def _hash(a):
     _arg("text", "what the code says"),
     _arg("--out", "PNG file to write", required=True, path=True),
     _arg("--level", "error correction", choices=["L", "M"], default="M"),
-    _arg("--force", "replace the file if it exists", flag=True)])
+    _arg("--force", "replace the file if it exists", flag=True, user_only=True)])
 def _qr(a):
     from core import qr_core
     out = os.path.abspath(os.path.expanduser(a.out))

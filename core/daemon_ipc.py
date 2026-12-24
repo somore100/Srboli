@@ -10,11 +10,10 @@
 # occasional commands (show the UI, check status, reload, stop), not a
 # stream, so there's no need to keep a connection open.
 #
-# Single-instance lock: the socket/pipe address itself IS the lock.
-# Before binding, a starting daemon tries to CONNECT to that address; if
-# something answers, a daemon is already running and this one backs off.
-# If nothing answers, any stale Unix socket file left behind by a daemon
-# that crashed is removed and a fresh Listener is bound in its place.
+# Single-instance lock: a lock on the file daemon/lock, held for as long as the
+# daemon lives (the system drops it if the process dies). A busy daemon that does
+# not answer still holds it, so it is never taken for dead. Only the holder may
+# remove a leftover socket file and bind a fresh Listener.
 # Config files stay the source of truth throughout; this module only
 # carries signals, never state.
 
@@ -82,6 +81,24 @@ def get_authkey():
     except OSError:
         pass                # no-op on platforms without POSIX permissions
     return key
+
+
+def lock_instance():
+    """An open file that holds the only-one-daemon lock, or None if another has it.
+    Close it to let go."""
+    f = open(os.path.join(_daemon_dir(), "lock"), "a+b")
+    try:
+        if os.name == "nt":
+            import msvcrt
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return None
+    return f
 
 
 # ── client side ──────────────────────────────────────────────────────────

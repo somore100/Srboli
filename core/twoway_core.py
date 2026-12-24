@@ -34,7 +34,8 @@ import time
 from core import file_safety
 from core.jsonio import read_json, write_json_atomic
 from core.sync_core import (REPLACED, MTIME_SLACK_NS, BIG_REMOVAL,
-                            BIG_REMOVAL_MIN, scan, same_file, replaced_info,
+                            BIG_REMOVAL_MIN, scan, same_file, replaced_info, under,
+                            unreadable_warning,
                             purge_replaced, _inside, _real, _join)
 
 EMPTY_SIDE_MIN = 5          # a side that lost this many tracked files and now has none
@@ -114,6 +115,7 @@ class Plan:
         self.conflicts = []
         self.adopt = []           # same content on both: just remember it
         self.same = 0
+        self.unreadable = []
         self.to_a_bytes = 0
         self.to_b_bytes = 0
         self.first = False
@@ -129,12 +131,16 @@ class Plan:
 
 def make_plan(a, b, state_path=None):
     state_path = state_path or state_path_for(a, b)
-    sa = scan(a)
-    sb = scan(b) if os.path.isdir(b) else {}
+    bad = []
+    sa = scan(a, errors=bad)
+    sb = scan(b, errors=bad) if os.path.isdir(b) else {}
     base_a, base_b = load_state(state_path, a, b)
     p = Plan()
+    p.unreadable = sorted(set(bad))
     p.first = not base_a and not base_b
     for rel in sorted(set(sa) | set(sb)):
+        if under(rel, p.unreadable):
+            continue
         xa, xb = sa.get(rel), sb.get(rel)
         p.seen[rel] = (xa, xb)
         ba, bb = base_a.get(rel), base_b.get(rel)
@@ -188,6 +194,8 @@ def make_plan(a, b, state_path=None):
                              f"they were deleted on the other side. Make sure "
                              f"that's what you want.")
                 break
+    if p.unreadable:
+        p.warning = (p.warning + " " + unreadable_warning(p.unreadable)).strip()
     return p
 
 
@@ -323,6 +331,7 @@ def run_sync(a, b, state_path=None, progress=None, stop=None, plan=None):
             + [("a2b", r) for r in plan.a2b] + [("b2a", r) for r in plan.b2a]
             + [("conflict", r) for r in plan.conflicts])
     total = len(jobs)
+    res.failed.extend((rel, "can't be read, left as it is") for rel in plan.unreadable)
     gone = {a: [], b: []}
     try:
         for rel in plan.adopt:
@@ -360,7 +369,8 @@ def run_sync(a, b, state_path=None, progress=None, stop=None, plan=None):
                 progress(total, total, "")
             # forget paths that are gone from both folders
             for rel in list(base_a):
-                if not _sig(a, rel) and not _sig(b, rel):
+                if (not under(rel, plan.unreadable)      # keep what we couldn't look at
+                        and not _sig(a, rel) and not _sig(b, rel)):
                     base_a.pop(rel, None); base_b.pop(rel, None)
             res.ok = True
         except Stopped:

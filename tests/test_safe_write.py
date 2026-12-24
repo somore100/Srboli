@@ -94,3 +94,19 @@ except Exception:
 assert open(p, "rb").read() == before
 assert [f for f in os.listdir(d) if f.endswith("srboli-part")] == []
 print("safe_write OK")
+
+# --- saving keeps permissions, and a link stays a link
+if os.name == "posix":
+    import stat as _stat
+    import tempfile as _tf
+    from core import safe_write as _sw
+    _d = _tf.mkdtemp()
+    _real, _link = os.path.join(_d, "secret.txt"), os.path.join(_d, "link.txt")
+    with open(_real, "w") as f:
+        f.write("old")
+    os.chmod(_real, 0o600)
+    os.symlink(_real, _link)
+    _sw.write_text_atomic(_link, "new")
+    assert os.path.islink(_link) and open(_real).read() == "new"
+    assert _stat.S_IMODE(os.stat(_real).st_mode) == 0o600
+    print("safe_write mode and link OK")

@@ -1,6 +1,6 @@
 # Srboli
 
-A pocket swiss-army knife: **56 small tools in one app**, for Linux, Windows,
+A pocket swiss-army knife: **60 tools in one app**, for Linux, Windows,
 macOS and Android. Built with Python and Kivy.
 
 ![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20Android-lightgrey)
@@ -58,11 +58,14 @@ fails with "Failed to load Python DLL".
 - **Folder Sync**: Mirror one folder to another
 - **Folder Colors**: Colour and icon for folders
 - **Vault**: Encrypted pictures and files, and a password on a single file
+- **Combine**: Put several files together into one
+- **Add-ons**: Extra tools made by others, installed when you want them
 
 ### Images and media
 
 - **Gallery Sorter**: Sort photos and videos fast
 - **Image Tools**: Resize, compress, combine
+- **Picture to Text**: Read the words in a picture
 - **Sticker & GIF Maker**: Video or picture to GIF or sticker
 - **Drawing**: Paint and sketch
 - **Precision Canvas**: Exact shapes with maths
@@ -90,9 +93,10 @@ fails with "Failed to load Python DLL".
 - **Privacy Cover**: Hide parts of the screen
 - **Cursor Overlay**: Highlight the mouse pointer
 - **Screen & Keyboard Test**: Dead pixels, keys held together
+- **Floating Button**: A button that stays over other apps (Android)
 - **Desktop Shortcut Maker**: Make app menu launchers
 
-### Fun
+### Games and fun
 
 - **Minesweeper**: Classic and endless
 - **Chess**: Play against the computer
@@ -100,6 +104,8 @@ fails with "Failed to load Python DLL".
 - **Backrooms Guide**: Level guide
 - **Unhelpful Calculator**: Never the right answer
 - **Draw & Guess**: Multiplayer drawing game (LAN)
+- **Untangle**: Move the dots until no lines cross
+- **Little Games**: Small quiet games
 
 What each one can do in detail: [docs/TOOLS.md](docs/TOOLS.md).
 

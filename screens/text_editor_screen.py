@@ -727,25 +727,29 @@ class TextEditorScreen(Screen):
                       size_hint=(0.92, 0.92))
         def _do(*a):
             path = os.path.join(chooser.path, name_in.text.strip())
-            try:
-                # Convert [color=hex]text[/color] tags to HTML spans
-                import re as _re
-                txt = self._ed.text
-                html = _re.sub(
-                    r"\[color=([#\w]+)\](.+?)\[/color\]",
-                    r'<span style="color:\1">\2</span>',
-                    txt, flags=_re.DOTALL)
-                html = html.replace("\n", "<br>")
-                with open(path, "w", encoding="utf-8") as f:
-                    f.write(f"""<!DOCTYPE html>
+
+            def go():
+                try:
+                    # Convert [color=hex]text[/color] tags to HTML spans
+                    import re as _re
+                    txt = self._ed.text
+                    html = _re.sub(
+                        r"\[color=([#\w]+)\](.+?)\[/color\]",
+                        r'<span style="color:\1">\2</span>',
+                        txt, flags=_re.DOTALL)
+                    html = html.replace("\n", "<br>")
+                    safe_write.write_text_atomic(path, f"""<!DOCTYPE html>
 <html><head><meta charset="utf-8">
 <style>body{{background:#111;color:#eee;font-family:sans-serif;
 padding:24px;line-height:1.6}}</style></head>
 <body>{html}</body></html>""")
-                self._popup("Exported", f"Saved: {path}")
-            except Exception as e:
-                self._popup("Error", str(e))
-            popup.dismiss()
+                    self._popup("Exported", f"Saved: {path}")
+                except Exception as e:
+                    self._popup("Error", str(e))
+                popup.dismiss()
+
+            self._ask_replace(path, go)
+
         btn.bind(on_release=_do); popup.open()
 
     def _export_as_md(self, *a):
@@ -761,16 +765,20 @@ padding:24px;line-height:1.6}}</style></head>
                       size_hint=(0.92, 0.92))
         def _do(*a):
             path = os.path.join(chooser.path, name_in.text.strip())
-            try:
-                import re as _re
-                # Strip colour tags for markdown
-                txt = _re.sub(r"\[/?color[^\]]*\]", "", self._ed.text)
-                with open(path, "w", encoding="utf-8") as f:
-                    f.write(txt)
-                self._popup("Exported", f"Saved: {path}")
-            except Exception as e:
-                self._popup("Error", str(e))
-            popup.dismiss()
+
+            def go():
+                try:
+                    import re as _re
+                    # Strip colour tags for markdown
+                    txt = _re.sub(r"\[/?color[^\]]*\]", "", self._ed.text)
+                    safe_write.write_text_atomic(path, txt)
+                    self._popup("Exported", f"Saved: {path}")
+                except Exception as e:
+                    self._popup("Error", str(e))
+                popup.dismiss()
+
+            self._ask_replace(path, go)
+
         btn.bind(on_release=_do); popup.open()
 
     def _export_as_json(self, *a):
@@ -796,13 +804,17 @@ padding:24px;line-height:1.6}}</style></head>
                       size_hint=(0.92, 0.92))
         def _do(*a):
             path = os.path.join(chooser.path, name_in.text.strip())
-            try:
-                with open(path, "w", encoding="utf-8") as f:
-                    f.write(pretty)
-                self._popup("Exported", f"Saved: {path}")
-            except Exception as e:
-                self._popup("Error", str(e))
-            popup.dismiss()
+
+            def go():
+                try:
+                    safe_write.write_text_atomic(path, pretty)
+                    self._popup("Exported", f"Saved: {path}")
+                except Exception as e:
+                    self._popup("Error", str(e))
+                popup.dismiss()
+
+            self._ask_replace(path, go)
+
         btn.bind(on_release=_do); popup.open()
 
     def _save_as(self, *a):
@@ -818,9 +830,36 @@ padding:24px;line-height:1.6}}</style></head>
 
         def _do(*a):
             path = os.path.join(chooser.path, name_in.text.strip())
-            self._write(path); self._file = path; popup.dismiss()
+
+            def go():
+                self._write(path); self._file = path; popup.dismiss()
+
+            self._ask_replace(path, go)
 
         btn.bind(on_release=_do); popup.open()
+
+    def _ask_replace(self, path, go):
+        """Run go() at once for a new name; ask first when a file is already there."""
+        if not os.path.lexists(path) or path == self._file:
+            go()
+            return
+        box = BoxLayout(orientation="vertical", spacing=dp(8), padding=dp(10))
+        box.add_widget(Label(text=f"{os.path.basename(path)} is already there.\nReplace it?",
+                             halign="center", font_size=sp(13)))
+        row = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(8))
+        yes, no = Button(text="Replace"), Button(text="Keep it")
+        row.add_widget(yes)
+        row.add_widget(no)
+        box.add_widget(row)
+        ask = Popup(title="Replace file", content=box, size_hint=(0.8, 0.4))
+        no.bind(on_release=lambda *a: ask.dismiss())
+
+        def _yes(*a):
+            ask.dismiss()
+            go()
+
+        yes.bind(on_release=_yes)
+        ask.open()
 
     def _write(self, path):
         try:

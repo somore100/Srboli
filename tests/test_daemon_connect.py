@@ -1,4 +1,5 @@
 # tests/test_daemon_connect.py - a service that never answers must not freeze the caller.
+import tempfile
 import os, sys, tempfile, time
 from multiprocessing.connection import Listener
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -14,3 +15,17 @@ if os.name != "nt":
     assert time.time() - start < 3 * d._CONNECT_TIMEOUT
     silent.close()
 print("daemon connect OK")
+
+# --- only one service: the lock, whether or not the holder answers
+import app_data as _ad
+_ad.set_data_dir(tempfile.mkdtemp(), move_old=False)
+from core import daemon_ipc as _ipc
+_first = _ipc.lock_instance()
+assert _first is not None and _ipc.lock_instance() is None
+from core.daemon import Daemon as _Daemon
+assert _Daemon()._take_lock(wait=0.5) is None
+_first.close()
+_again = _ipc.lock_instance()
+assert _again is not None
+_again.close()
+print("daemon lock OK")

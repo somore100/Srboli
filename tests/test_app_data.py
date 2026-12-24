@@ -94,3 +94,23 @@ app_data._APP_DIR = None
 app_data.get_data_dir()
 assert any(".corrupt-" in n for n in os.listdir(tmp))
 print("app_data OK")
+
+# --- a settings file that can't be saved stops the move; nothing is deleted
+import app_data as _ad
+_from, _to = tempfile.mkdtemp(), tempfile.mkdtemp()
+_ad.set_data_dir(_from, move_old=False)
+_old = _ad.get_data_dir()
+with open(os.path.join(_old, "note.txt"), "w") as f:
+    f.write("keep me")
+_real_save = _ad._save_config
+_ad._save_config = lambda data: False
+try:
+    _ad.set_data_dir(_to)
+    raise AssertionError("moved although the new place couldn't be saved")
+except _ad.DataDirError:
+    pass
+finally:
+    _ad._save_config = _real_save
+assert _ad.get_data_dir() == _old and os.path.isfile(os.path.join(_old, "note.txt"))
+assert not os.path.exists(os.path.join(_to, "srboli_data"))
+print("app_data unsaved move OK")

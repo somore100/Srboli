@@ -215,23 +215,13 @@ def set_data_dir(new_base: str, move_old: bool = True, use_existing: bool = Fals
             if progress:
                 progress(done, len(files))
         if failures:
-            for rel in copied:          # target was empty: remove only our copies
-                try:
-                    os.remove(os.path.join(new, rel))
-                except OSError:
-                    pass
-            for d in sorted(dirs, reverse=True):
-                try:
-                    os.rmdir(os.path.join(new, d))
-                except OSError:
-                    pass
-            if created_dir:
-                try:
-                    os.rmdir(new)
-                except OSError:
-                    pass
+            _remove_copies(new, dirs, copied, created_dir)
             raise MoveFailed(failures)
-    _save_config({"data_dir": new})
+    if not _save_config({"data_dir": new}):
+        if has_old:                     # stay where the data is; drop only our copies
+            _remove_copies(new, dirs, copied, created_dir)
+        raise DataDirError("Srboli couldn't save where the data now is, so nothing "
+                           "was moved. Check that its settings folder can be written.")
     _APP_DIR = new
     if has_old:                         # everything is verified in the new place
         for rel in files:
@@ -245,6 +235,25 @@ def set_data_dir(new_base: str, move_old: bool = True, use_existing: bool = Fals
             except OSError:
                 pass
     return new
+
+
+def _remove_copies(new, dirs, copied, created_dir):
+    """Undo a move that didn't finish. The target was empty, so only our copies go."""
+    for rel in copied:
+        try:
+            os.remove(os.path.join(new, rel))
+        except OSError:
+            pass
+    for d in sorted(dirs, reverse=True):
+        try:
+            os.rmdir(os.path.join(new, d))
+        except OSError:
+            pass
+    if created_dir:
+        try:
+            os.rmdir(new)
+        except OSError:
+            pass
 
 
 def is_configured() -> bool:
@@ -296,5 +305,7 @@ def _save_config(data: dict):
         cfg = _load_config()
         cfg.update(data)
         write_json_atomic(_CONFIG_FILE, cfg)
+        return True
     except Exception as e:
         print(f"Config save error: {e}")
+        return False

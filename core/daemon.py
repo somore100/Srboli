@@ -18,10 +18,10 @@ import os
 import sys
 import time
 import signal
-import datetime
 import threading
 
-from core.daemon_ipc import DaemonServer, try_connect, ui_launch_cmd, spawn_detached
+from core.daemon_ipc import (DaemonServer, try_connect, ui_launch_cmd, spawn_detached,
+                             lock_instance)
 import core.reminders_core as reminders_core
 import core.notify as notify
 import core.file_sorter_watch as file_sorter_watch
@@ -109,16 +109,7 @@ class Daemon:
         if not service_config.is_allowed("reminders"):
             return          # switched off in Settings -> Background service
         try:
-            reminders = reminders_core.load_reminders()
-            state = reminders_core.load_state()
-            now = datetime.datetime.now()
-            due = reminders_core.scan_due(reminders, state, now)
-            for r in due:
-                notify.send_notification(r["title"], r.get("notes") or "Reminder")
-                reminders_core.mark_fired(r, state, now)
-            if due:
-                reminders_core.prune_state(reminders, state)
-                reminders_core.save_state(state)
+            reminders_core.fire_due(notify.send_notification)
         except Exception as e:
             # A bad reminders.json or a notifier hiccup must never take
             # the whole daemon down — log it and try again next tick.
@@ -145,7 +136,27 @@ class Daemon:
 
     # -- lifecycle ----------------------------------------------------------
     def run(self):
-        if try_connect() is not None:
+        lock = self._take_lock()
+        if lock is None:
+            print("Srboli daemon: already running, exiting.")
+            return 1
+        try:
+            return self._serve()
+        finally:
+            lock.close()
+
+    def _take_lock(self, wait=8.0):
+        """One that is still shutting down (a restart) is waited for; one that answers
+        is running."""
+        end = time.time() + wait
+        while True:
+            lock = lock_instance()
+            if lock is not None or time.time() >= end or try_connect() is not None:
+                return lock
+            time.sleep(0.2)
+
+    def _serve(self):
+        if try_connect() is not None:       # a service from before the lock existed
             print("Srboli daemon: already running, exiting.")
             return 1
         try:

@@ -389,6 +389,9 @@ class BackupScreen(ToolScreen):
             self._say(text)
 
     def _delete(self, name):
+        if self._busy:
+            self._say("Wait until the backup or restore has finished.")
+            return
         sd = self._set_dir()
         if not sd:
             return

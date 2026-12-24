@@ -157,3 +157,18 @@ check("no leftover .tmp file after save",
 
 print("\nFAILURES:", fails)
 sys.exit(1 if fails else 0)
+
+# --- the app's own firing: once, and not again
+import datetime as _dt
+import tempfile as _tf
+import app_data as _ad
+from core import reminders_core as _rc
+_ad.set_data_dir(_tf.mkdtemp(), move_old=False)
+_when = _dt.datetime.now() - _dt.timedelta(minutes=1)
+_rc.save_reminders([{"id": "x", "title": "Tea", "notes": "", "repeat": "none",
+                     "date": _when.strftime("%Y-%m-%d"), "time": _when.strftime("%H:%M"),
+                     "enabled": True}])
+_sent = []
+assert _rc.fire_due(lambda t, m: _sent.append(t)) == 1 and _sent == ["Tea"]
+assert _rc.fire_due(lambda t, m: _sent.append(t)) == 0
+print("fire_due OK")

@@ -231,3 +231,26 @@ def sort_key(reminder, now=None):
     if nxt is None:
         return (2, 0)
     return (0, nxt.timestamp())
+
+
+# ── firing ───────────────────────────────────────────────────────────────────
+def fire_due(send, now=None):
+    """Send what is due through send(title, message) and remember it. Returns how many."""
+    now = now or datetime.datetime.now()
+    reminders = load_reminders()
+    state = load_state()
+    due = scan_due(reminders, state, now)
+    for r in due:
+        send(r["title"], r.get("notes") or "Reminder")
+        mark_fired(r, state, now)
+    if due:
+        prune_state(reminders, state)
+        save_state(state)
+    return len(due)
+
+
+def service_has_it():
+    """True when the background service is running and fires reminders itself, so the
+    open app must not fire them too. May take a moment: not for the screen's thread."""
+    from core import daemon_ipc, service_config
+    return service_config.is_allowed("reminders") and daemon_ipc.is_running()

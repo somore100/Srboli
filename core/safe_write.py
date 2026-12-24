@@ -5,7 +5,9 @@ directly (shutil.move / os.rename / open("w")), which silently replaces an
 existing file or truncates the original when a write fails. Everything here
 refuses to overwrite and writes through a temporary name.  No Kivy.
 """
+import contextlib
 import os
+import stat
 
 from core import file_safety
 
@@ -63,20 +65,40 @@ def _same_file(a, b):
         return False
 
 
-def write_text_atomic(path, text, encoding="utf-8"):
-    """Write text via a temp file + os.replace, so a failed write keeps the old file."""
-    folder = os.path.dirname(path) or "."
-    tmp = os.path.join(folder, f".{os.path.basename(path)}.srboli-part")
+@contextlib.contextmanager
+def replacing(path):
+    """Yields a temporary name to write; when the block succeeds it takes `path`'s place.
+    A link stays a link (its target is replaced) and the file keeps its permissions."""
+    target = os.path.realpath(path) if os.path.islink(path) else path
+    folder = os.path.dirname(target) or "."
+    tmp = os.path.join(folder, f".{os.path.basename(target)}.srboli-part")
     try:
-        with open(tmp, "w", encoding=encoding, newline="") as f:
-            f.write(text)
-        os.replace(tmp, path)
+        mode = stat.S_IMODE(os.stat(target).st_mode)
+    except OSError:
+        mode = None                     # a new file: the usual permissions
+    try:
+        if mode is not None:            # private from the first byte
+            os.close(os.open(tmp, os.O_WRONLY | os.O_CREAT, 0o600))
+        yield tmp
+        if mode is not None:
+            try:
+                os.chmod(tmp, mode)
+            except OSError:
+                pass                    # a drive without permissions
+        os.replace(tmp, target)
     except BaseException:
         try:
             os.remove(tmp)
         except OSError:
             pass
         raise
+
+
+def write_text_atomic(path, text, encoding="utf-8"):
+    """Write text via a temp file + os.replace, so a failed write keeps the old file."""
+    with replacing(path) as tmp:
+        with open(tmp, "w", encoding=encoding, newline="") as f:
+            f.write(text)
 
 
 def save_image_atomic(img, path, format_hint=None, **kwargs):
@@ -98,14 +120,5 @@ def save_image_atomic(img, path, format_hint=None, **kwargs):
         icc = img.info.get("icc_profile")
         if icc and "icc_profile" not in opts:
             opts["icc_profile"] = icc
-    folder = os.path.dirname(path) or "."
-    tmp = os.path.join(folder, f".{os.path.basename(path)}.srboli-part")
-    try:
+    with replacing(path) as tmp:
         img.save(tmp, format=fmt, **opts)
-        os.replace(tmp, path)
-    except BaseException:
-        try:
-            os.remove(tmp)
-        except OSError:
-            pass
-        raise

@@ -55,8 +55,9 @@ def check_folders(a, b):
     return None
 
 
-def scan(folder, skip_replaced=True):
-    """{relative/path: (size, mtime_ns)} of the regular files under folder."""
+def scan(folder, skip_replaced=True, errors=None):
+    """{relative/path: (size, mtime_ns)} of the regular files under folder. What can't
+    be read is added to `errors`, so it is never mistaken for deleted."""
     out = {}
     stack = [folder]
     while stack:
@@ -64,6 +65,8 @@ def scan(folder, skip_replaced=True):
         try:
             entries = list(os.scandir(cur))
         except OSError:
+            if errors is not None:
+                errors.append(_rel(cur, folder))
             continue
         for e in entries:
             try:
@@ -80,8 +83,25 @@ def scan(folder, skip_replaced=True):
                     out[os.path.relpath(e.path, folder).replace(os.sep, "/")] = (
                         st.st_size, st.st_mtime_ns)
             except OSError:
+                if errors is not None:
+                    errors.append(_rel(e.path, folder))
                 continue
     return out
+
+
+def _rel(path, root):
+    rel = os.path.relpath(path, root).replace(os.sep, "/")
+    return "" if rel == "." else rel
+
+
+def under(rel, folders):
+    """True when rel is one of `folders` or inside one ("" is everything)."""
+    return any(not f or rel == f or rel.startswith(f + "/") for f in folders)
+
+
+def unreadable_warning(unreadable):
+    return (f"{len(unreadable)} folder(s) or file(s) can't be read, e.g. "
+            f"{unreadable[0] or 'the whole folder'}. They are left as they are on both sides.")
 
 
 def same_file(x, y):
@@ -94,6 +114,7 @@ class Plan:
         self.changed = []         # in both, different
         self.removed = []         # in B only
         self.same = 0
+        self.unreadable = []
         self.copy_bytes = 0
         self.warning = ""
 
@@ -103,9 +124,13 @@ class Plan:
 
 
 def make_plan(a, b):
-    sa = scan(a)
-    sb = scan(b) if os.path.isdir(b) else {}
+    bad = []
+    sa = scan(a, errors=bad)
+    sb = scan(b, errors=bad) if os.path.isdir(b) else {}
     p = Plan()
+    p.unreadable = sorted(set(bad))
+    sa = {r: v for r, v in sa.items() if not under(r, p.unreadable)}
+    sb = {r: v for r, v in sb.items() if not under(r, p.unreadable)}
     for rel in sorted(sa):
         if rel not in sb:
             p.new.append(rel)
@@ -126,6 +151,8 @@ def make_plan(a, b):
         p.warning = (f"{len(p.removed)} of the {len(sb)} files in the target "
                      f"are not in the source and would be moved away. Make "
                      f"sure the right folders are picked.")
+    if p.unreadable:
+        p.warning = (p.warning + " " + unreadable_warning(p.unreadable)).strip()
     return p
 
 
@@ -172,6 +199,7 @@ def run_sync(a, b, progress=None, stop=None, plan=None):
         n += 1
         rdir = os.path.join(b, REPLACED, f"{stamp}-{n}")
     res.replaced_dir = rdir
+    res.failed.extend((rel, "can't be read, left as it is") for rel in plan.unreadable)
 
     def aside(rel):
         """Move B's version of rel into the replaced folder; returns where."""

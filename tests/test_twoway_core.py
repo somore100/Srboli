@@ -177,3 +177,29 @@ assert any("changed since Preview" in why for _, why in r.failed), r.failed
 r = tw.run_sync(A2, B2, ST2)                              # a fresh run sees the real conflict
 assert r.conflicts == 1 and not r.failed, (r.conflicts, r.failed)
 print("two-way core passed")
+
+# --- a folder that can't be read is not a folder that was emptied
+if os.name == "posix" and os.getuid() != 0:
+    import tempfile as _tf
+    from core import sync_core as _one, twoway_core as _two
+    _root = _tf.mkdtemp()
+    _a, _b = os.path.join(_root, "a"), os.path.join(_root, "b")
+    _state = os.path.join(_root, "state.json")
+    os.makedirs(os.path.join(_a, "sub"))
+    with open(os.path.join(_a, "sub", "keep.txt"), "w") as f:
+        f.write("x")
+    assert _two.run_sync(_a, _b, _state).ok
+    os.chmod(os.path.join(_a, "sub"), 0)
+    try:
+        _plan = _two.make_plan(_a, _b, _state)
+        assert not _plan.del_b and _plan.unreadable == ["sub"] and "read" in _plan.warning
+        _res = _two.run_sync(_a, _b, _state)
+        assert os.path.exists(os.path.join(_b, "sub", "keep.txt")) and _res.failed
+        _plan = _one.make_plan(_a, _b)
+        assert not _plan.removed and _plan.unreadable == ["sub"]
+        assert _one.run_sync(_a, _b).failed
+        assert os.path.exists(os.path.join(_b, "sub", "keep.txt"))
+    finally:
+        os.chmod(os.path.join(_a, "sub"), 0o700)
+    assert not _two.make_plan(_a, _b, _state).work
+    print("sync unreadable OK")

@@ -6,6 +6,8 @@ import os
 import struct
 import zlib
 
+from core import safe_write
+
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 # chunks that decide what the picture looks like (and the animation ones)
 PNG_KEEP = {b"IHDR", b"PLTE", b"IDAT", b"IEND", b"tRNS", b"gAMA", b"cHRM", b"sRGB", b"iCCP",
@@ -164,17 +166,8 @@ def strip_file(path):
     """Clean the file in place. A failure leaves it as it was."""
     with open(path, "rb") as f:
         clean = stripped(f.read())
-    tmp = os.path.join(os.path.dirname(os.path.abspath(path)),
-                       f".{os.path.basename(path)}.srboli-part")
-    try:
+    with safe_write.replacing(path) as tmp:
         with open(tmp, "wb") as f:
             f.write(clean)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp, path)
-    except BaseException:
-        try:
-            os.remove(tmp)
-        except OSError:
-            pass
-        raise
