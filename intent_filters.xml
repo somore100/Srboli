@@ -26,6 +26,15 @@
      ends the overlay-player activity below instead. Sounds opened with Srboli
      go to the small overlay player (java/org/somore100/srboli). -->
 </activity>
+<!-- Reminders that ring with Srboli closed; alarms are set again after a restart. -->
+<receiver android:name="org.somore100.srboli.ReminderAlarms"
+    android:exported="false">
+<intent-filter>
+    <action android:name="android.intent.action.BOOT_COMPLETED" />
+    <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+    <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+</intent-filter>
+</receiver>
 <service android:name="org.somore100.srboli.PlayerService"
     android:exported="false"
     android:foregroundServiceType="mediaPlayback" />

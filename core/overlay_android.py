@@ -152,6 +152,16 @@ def set_record_sound(on):
         _button().setRecordSound(_activity(), bool(on))
 
 
+def hidden_in_recording():
+    """True when the floating button is kept out of the recorded picture."""
+    return bool(supported() and _button().hiddenInRecording(_activity()))
+
+
+def set_hidden_in_recording(on):
+    if supported():
+        _button().setHiddenInRecording(_activity(), bool(on))
+
+
 def last_recording():
     """Where the last recording was saved, or ""."""
     return str(_recorder().last()) if supported() else ""

@@ -40,12 +40,16 @@ def _settings_path():
     return os.path.join(app_data.get_data_dir(), "video_dl", "settings.json")
 
 
-def _default_folder():
+def _downloads():
     try:
         from core.export_core import export_dir
         return export_dir()
     except Exception:
         return os.path.expanduser("~")
+
+
+def _default_folder(kind="Videos"):
+    return os.path.join(_downloads(), "Srboli", kind)
 
 
 def _wrap(text, size=12, color=(0.85, 0.87, 0.92, 1), markup=False):
@@ -64,7 +68,11 @@ class VideoDlScreen(ToolScreen):
         self._cancel = threading.Event()
         self._busy = False
         st = read_json(_settings_path(), {}) or {}
-        self.folder = st.get("folder") or _default_folder()
+        saved = st.get("folder")
+        if saved == _downloads() and not st.get("chosen"):
+            saved = None                # the old default, written down but never picked
+        self._chosen = bool(saved)
+        self.folder = saved or _default_folder()
         fmt = st.get("format") if st.get("format") in core.FORMATS else core.DEFAULT_FORMAT
         self._paused = False
         self._done_urls, self._failed, self._retried = set(), {}, set()
@@ -241,6 +249,7 @@ class VideoDlScreen(ToolScreen):
     def _save(self):
         try:
             write_json_atomic(_settings_path(), {"folder": self.folder, "format": self.fmt.text,
+                                                 "chosen": self._chosen,
                                                  "remove_done": self.remove_box.active})
         except OSError:
             pass
@@ -250,7 +259,8 @@ class VideoDlScreen(ToolScreen):
         if not url:
             self._say("Paste a page link first.", (1, 0.6, 0.55, 1))
             return
-        folder = self.folder
+        # web pages are not videos: without a folder of your choice, they get their own
+        folder = self.folder if self._chosen else _default_folder("Pages")
         self._say("Saving the page...")
 
         def work():
@@ -284,11 +294,14 @@ class VideoDlScreen(ToolScreen):
 
     def choose_folder(self):
         from screens.backup_screen import pick_folder
-        pick_folder("Save videos to", self.folder, self.set_folder)
+        start = self.folder                 # the default one is made on first use
+        while not os.path.isdir(start) and os.path.dirname(start) != start:
+            start = os.path.dirname(start)
+        pick_folder("Save videos to", start, self.set_folder)
 
     def set_folder(self, folder):
         if folder and os.path.isdir(folder):
-            self.folder = folder
+            self.folder, self._chosen = folder, True
             self._show_folder()
             self._save()
 

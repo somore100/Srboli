@@ -109,6 +109,27 @@ public class FloatingButton {
         prefs(c).edit().putBoolean("sound", on).apply();
     }
 
+    /** Keep the button (and its extra bubbles) out of the recorded picture. */
+    public static boolean hiddenInRecording(Context c) {
+        return prefs(c).getBoolean("hide_rec", false);
+    }
+
+    public static void setHiddenInRecording(Context c, boolean on) {
+        prefs(c).edit().putBoolean("hide_rec", on).apply();
+        recordingChanged(c);
+    }
+
+    private static void showOrHide(Context c) {
+        boolean hide = ScreenRecordService.recording() && hiddenInRecording(c);
+        int how = hide ? View.GONE : View.VISIBLE;
+        if (hide) {
+            closePanel();
+            closeMenu();
+        }
+        bubble.setVisibility(how);
+        for (View v : extras) v.setVisibility(how);
+    }
+
     public static void toggleRecording(Context c) {
         if (ScreenRecordService.recording()) ScreenRecordService.stop(c);
         else ScreenRecordService.start(c, recordSound(c));
@@ -267,6 +288,7 @@ public class FloatingButton {
             settle(c);
             rebuildExtras(c);
         }
+        showOrHide(c);
     }
 
     /** Keep the button on the screen, and against the nearer side if asked. */
@@ -361,6 +383,7 @@ public class FloatingButton {
         bubble.setAlpha(SOLID[prefs(c).getInt("solid", 0)] / 100f);
         windows.addView(bubble, params(snaps(c) ? dp(c, 4) : dp(c, 8), dp(c, 160)));
         rebuildExtras(c);
+        showOrHide(c);
     }
 
     private static void button(Context c, String text, final Runnable action) {
@@ -414,9 +437,12 @@ public class FloatingButton {
         cycle(c, "Record sound: " + (recordSound(c) ? "microphone" : "off"), new Runnable() {
             public void run() { setRecordSound(c, !recordSound(c)); }
         });
+        cycle(c, "While recording: " + (hiddenInRecording(c) ? "hidden" : "shown"), new Runnable() {
+            public void run() { setHiddenInRecording(c, !hiddenInRecording(c)); }
+        });
         button(c, "Close floating button", new Runnable() { public void run() { removeAll(); } });
         button(c, "Done", new Runnable() { public void run() { closePanel(); } });
-        placePanel(c, 8);
+        placePanel(c, 9);
     }
 
     /** A row that changes one setting, applies it and shows the new value. */

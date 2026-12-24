@@ -1,11 +1,14 @@
 package org.somore100.srboli;
 
 import android.app.Activity;
+import android.content.res.ColorStateList;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.media.MediaPlayer;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
@@ -13,18 +16,21 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.MediaController;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.VideoView;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Locale;
 
 /**
  * Full-screen player for the Video Player tool: plays the given files one after
  * another, with the system's own controls (play / pause, seek, previous, next),
- * plus buttons for the speed and, on Android 8 and later, one frame back or on.
- * Back returns to Srboli.
+ * plus buttons for Back and the speed and, on Android 8 and later, one frame back
+ * or on, and a line saying where in the video this is. The seek bar takes the
+ * app's accent colour ("accent" in the intent).
  */
 public class VideoActivity extends Activity {
     /** Which of the "paths" to start with; set by the caller. */
@@ -42,6 +48,15 @@ public class VideoActivity extends Activity {
     private MediaPlayer player;
     private double stepAt = -1;        // where frame stepping has got to, in ms
     private double frameMs = 1000.0 / 30;
+    private TextView where;
+    private final Handler clock = new Handler(Looper.getMainLooper());
+    private final Runnable tick = new Runnable() {
+        @Override
+        public void run() {
+            showWhere();
+            clock.postDelayed(this, 200);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle state) {
@@ -68,6 +83,12 @@ public class VideoActivity extends Activity {
         title.setSingleLine(true);
         root.addView(title);
         LinearLayout extra = new LinearLayout(this);
+        extra.addView(button("Back", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                finish();
+            }
+        }));
         speedButton = button("1x", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -100,10 +121,20 @@ public class VideoActivity extends Activity {
                 FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
         corner.setMargins(16, 110, 16, 0);              // under the title
         root.addView(extra, corner);
+        where = new TextView(this);
+        where.setTextColor(0xFFFFFFFF);
+        where.setShadowLayer(4f, 0f, 0f, 0xFF000000);
+        where.setPadding(32, 0, 32, 0);
+        FrameLayout.LayoutParams under = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+        under.setMargins(16, 260, 16, 0);               // under the buttons
+        root.addView(where, under);
         setContentView(root);
 
         final MediaController controls = new MediaController(this);
         controls.setAnchorView(root);
+        tint(controls, getIntent().getIntExtra("accent", 0));
         controls.setMediaPlayer(video);
         controls.setPrevNextListeners(new View.OnClickListener() {
             @Override
@@ -154,6 +185,32 @@ public class VideoActivity extends Activity {
             }
         });
         load();
+    }
+
+    /** The system's seek bar, in the app's accent colour instead of the phone's. */
+    private void tint(MediaController controls, int colour) {
+        int id = getResources().getIdentifier("mediacontroller_progress", "id", "android");
+        View bar = id == 0 ? null : controls.findViewById(id);
+        if (colour != 0 && bar instanceof SeekBar) {
+            ((SeekBar) bar).setProgressTintList(ColorStateList.valueOf(colour));
+            ((SeekBar) bar).setThumbTintList(ColorStateList.valueOf(colour));
+        }
+    }
+
+    /** "0:04.10   frame 124 of 4500". The count comes from the file's frame rate. */
+    private void showWhere() {
+        if (player == null || video.getDuration() <= 0) {
+            where.setText("");
+            return;
+        }
+        boolean stepping = !video.isPlaying() && stepAt >= 0
+                && Math.abs(video.getCurrentPosition() - stepAt) <= 1000;
+        double ms = stepping ? stepAt : video.getCurrentPosition();
+        long total = Math.max(1, Math.round(video.getDuration() / frameMs));
+        long frame = Math.min(total, (long) Math.floor(ms / frameMs + 0.5) + 1);
+        long hundredths = (long) (ms / 10);
+        where.setText(String.format(Locale.ROOT, "%d:%02d.%02d   frame %d of %d",
+                hundredths / 6000, hundredths / 100 % 60, hundredths % 100, frame, total));
     }
 
     private Button button(String text, View.OnClickListener action) {
@@ -241,7 +298,17 @@ public class VideoActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (where != null) {
+            clock.removeCallbacks(tick);
+            clock.post(tick);
+        }
+    }
+
+    @Override
     protected void onPause() {
+        clock.removeCallbacks(tick);
         if (video != null) {
             resumeAt = video.getCurrentPosition();
             video.pause();

@@ -439,12 +439,13 @@ class SrboliApp(App):
             from screens.dialogs import message_popup
             Clock.schedule_once(lambda dt: message_popup(title, message), 0)
 
-        def send(title, message):
-            from core import notify
-            shown = notify.send_notification(title, message)
-            if _ON_ANDROID:         # without the permission Android drops it silently
-                from core import android_storage
-                shown = shown and android_storage.has_notification_permission()
+        def send(title, message, rid, when):
+            if _ON_ANDROID:         # through the alarm's own code: never shown twice
+                from core import reminder_alarms
+                shown = reminder_alarms.show(rid, when, title, message)
+            else:
+                from core import notify
+                shown = notify.send_notification(title, message)
             if not shown:
                 inside(title, message)
             return True
@@ -454,7 +455,7 @@ class SrboliApp(App):
                 import core.reminders_core as rc
                 late = (rc.SERVICE_GRACE
                         if not _ON_ANDROID and rc.service_has_it() else 0)
-                rc.fire_due(send, late_by=late)
+                rc.fire_due(send, late_by=late, details=True)
             except Exception as e:
                 print(f"Reminder tick failed: {e}")
         if _ON_ANDROID:
@@ -515,6 +516,7 @@ class SrboliApp(App):
             import core.pathbar as _pb
             _pb.PREVIEW_ON = lambda: load_settings().get("file_preview", True)
             _pb.THUMBS_ON = lambda: load_settings().get("file_thumbs", True)
+            _pb.LIST_ICONS = lambda: load_settings().get("file_list_icons", True)
             sm.bind(current_screen=_pin_screen)
             _pin_screen(sm, sm.current_screen)
             if _hover.supported():
@@ -538,8 +540,12 @@ class SrboliApp(App):
             _bl.log("safe mode: background preload skipped")
         elif lazy and settings_cfg.get("preload_bg", False):
             from kivy.clock import Clock as _PClock
-            _pending = [r for r, _m, _c in SCREENS
-                        if r not in settings_cfg.get("removed", [])]
+            from core import dashboard_core
+            from screens.registry import GROUPS
+            from screens.settings_screen import effective_menu_order
+            _pending = dashboard_core.load_order(
+                effective_menu_order(), GROUPS, settings_cfg.get("group_overrides"),
+                settings_cfg.get("pinned", ()), settings_cfg.get("recent", ()))
             _last_input = [_PClock.get_time()]
 
             def _note_input(*a):
@@ -555,7 +561,7 @@ class SrboliApp(App):
                     return False
                 # Building a screen blocks the UI for as long as it takes, so
                 # only do it when the user has been idle for a moment.
-                if _PClock.get_time() - _last_input[0] < 2.0:
+                if _PClock.get_time() - _last_input[0] < 1.0:
                     return True
                 route = _pending.pop(0)
                 if _bl:
@@ -571,7 +577,7 @@ class SrboliApp(App):
                 return bool(_pending)
 
             _PClock.schedule_once(
-                lambda dt: _PClock.schedule_interval(_preload_step, 0.5), 3.0)
+                lambda dt: _PClock.schedule_interval(_preload_step, 0.1), 1.0)
 
         # helper programs (ffmpeg, yt-dlp) Srboli downloaded are found like installed ones,
         # and the missing ones are fetched quietly, unless switched off in Settings
@@ -597,19 +603,29 @@ class SrboliApp(App):
         # Android permissions are no longer requested here: a tool asks the
         # first time it is opened (SrboliApp._ask_permission), with a reason.
 
-        # Due reminders are checked from inside the app too (on Android there is no
-        # background service; after Android kills the process they wait).
+        # Due reminders are checked from inside the app too. A phone also gets an
+        # Android alarm for each, so they ring with Srboli closed.
         if not os.environ.get("SRBOLI_CONFIG_FILE"):
             from kivy.clock import Clock as _RClock
             _RClock.schedule_interval(self._reminder_tick, 20)
+            if _ON_ANDROID:
+                from core import reminder_alarms, reminders_core
+                reminders_core.AFTER_SAVE.append(reminder_alarms.sync)
+                _RClock.schedule_once(lambda dt: reminder_alarms.sync(), 2)
 
         if _platform == "android":
             try:
                 from kivy.clock import Clock
                 from core import android_intent
+
+                def not_opened(message):
+                    from core.toast import toast
+                    if _bl:
+                        _bl.log(f"open-with: {message}")
+                    toast(f"Couldn't open what was sent: {message[:90]}", 6)
+
                 Clock.schedule_once(lambda dt: android_intent.install(
-                    self._open_external,
-                    on_error=lambda m: _bl and _bl.log(f"open-with: {m}")), 1.0)
+                    self._open_external, on_error=not_opened), 1.0)
             except Exception as e:
                 print(f"Open-with not installed: {e}")
 

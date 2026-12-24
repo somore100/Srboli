@@ -57,8 +57,13 @@ def load_reminders():
     return data if isinstance(data, list) else []
 
 
+AFTER_SAVE = []        # called once reminders are saved (a phone resets its alarms)
+
+
 def save_reminders(reminders):
     _atomic_write_json(os.path.join(_dir(), REMINDERS_FILE), reminders)
+    for fn in AFTER_SAVE:
+        fn()
 
 
 def new_reminder(title, due=None, repeat="none", weekdays=None, notes=""):
@@ -281,18 +286,24 @@ SERVICE_GRACE = 90      # seconds the background service gets before the open ap
 _firing = threading.Lock()
 
 
-def _overdue_by(reminder, now):
-    """Seconds since the occurrence that is due now."""
+def _due_now(reminder, now):
+    """The time of the occurrence that is due now."""
     due = _parse_due(reminder["due"])
     if reminder.get("repeat", "none") != "none":
         due = datetime.datetime.combine(now.date(), due.time())
-    return (now - due).total_seconds()
+    return due
 
 
-def fire_due(send, now=None, late_by=0):
+def _overdue_by(reminder, now):
+    """Seconds since that time."""
+    return (now - _due_now(reminder, now)).total_seconds()
+
+
+def fire_due(send, now=None, late_by=0, details=False):
     """Send what is due through send(title, message) and remember it. Returns how many.
     A reminder whose send returns False was not shown: it stays due and is tried again.
-    late_by: only those overdue by at least this many seconds."""
+    late_by: only those overdue by at least this many seconds.
+    details: send also gets the reminder's id and the time it was due."""
     if not _firing.acquire(blocking=False):
         return 0            # the last run is still sending: these would be shown twice
     try:
@@ -302,7 +313,8 @@ def fire_due(send, now=None, late_by=0):
         for r in scan_due(reminders, load_state(), now):
             if late_by and _overdue_by(r, now) < late_by:
                 continue
-            if send(r["title"], r.get("notes") or "Reminder") is False:
+            more = (r["id"], _due_now(r, now)) if details else ()
+            if send(r["title"], r.get("notes") or "Reminder", *more) is False:
                 continue
             # saved one at a time, on a fresh read: closing now repeats nothing
             state = load_state()

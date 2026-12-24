@@ -90,7 +90,9 @@ public class ScreenRecordService extends Service {
             begin(intent.getIntExtra("code", 0), (Intent) intent.getParcelableExtra("data"), sound);
             recording = true;
             FloatingButton.recordingChanged(this);
-            say("Recording. Stop it from the SRB button or the notification.");
+            say(FloatingButton.hiddenInRecording(this)
+                    ? "Recording. Stop it from the notification."
+                    : "Recording. Stop it from the SRB button or the notification.");
         } catch (Exception e) {
             say("Screen recording could not start: " + e.getMessage());
             release(false);

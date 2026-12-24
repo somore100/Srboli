@@ -408,17 +408,17 @@ class RemindersScreen(Screen):
         from kivy.utils import platform as _platform
         if _platform == "android":
             root.add_widget(Label(
-                text="On Android, reminders only fire while Srboli is running "
-                     "(open or in the background). Closing the app stops them.",
+                text="Reminders ring even with Srboli closed. Force stopping it "
+                     "in Android's settings stops them until you open it.",
                 font_size=sp(11), color=(0.95, 0.75, 0.35, 1), halign="left",
                 valign="middle", size_hint_y=None, height=dp(34),
                 text_size=(Window.width - dp(20), None)))
 
         self._empty_lbl = Label(
             text="Nothing here yet. \"+ New\" adds a to-do, or a reminder "
-                 "with a time. Reminders fire while Srboli is open. On a computer, "
-                 "switch on the background service (see Settings) to get them when "
-                 "it is closed; on Android they stop when the app is closed.",
+                 "with a time. On a phone they ring even with Srboli closed. On a "
+                 "computer they fire while it is open; switch on the background "
+                 "service (see Settings) to get them when it is closed.",
             font_size=sp(12), color=(0.6, 0.6, 0.6, 1), halign="center",
             valign="middle")
         self._empty_lbl.bind(size=lambda w, v: setattr(w, "text_size", (v[0] - dp(16), v[1])))

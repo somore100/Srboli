@@ -56,6 +56,10 @@ class FloatingButtonScreen(ToolScreen):
         record.add_widget(self.record_btn)
         record.add_widget(self.sound_btn)
         self.body.add_widget(record)
+        self.hide_btn = Button(size_hint_y=None, height=dp(44), font_size=sp(13))
+        self.hide_btn.bind(on_release=lambda *a: self._do(
+            lambda: real.set_hidden_in_recording(not real.hidden_in_recording())))
+        self.body.add_widget(self.hide_btn)
         self.saved = self._text("", dp(36))
         self.body.add_widget(self.saved)
         pictures = Button(text="How to allow it (pictures)", size_hint_y=None, height=dp(46),
@@ -204,6 +208,10 @@ class FloatingButtonScreen(ToolScreen):
         self.record_btn.background_color = (theme.ACCENT if recording else theme.button_colour())
         self.sound_btn.text = "Microphone: on" if phone and real.record_sound() else "Microphone: off"
         self.record_btn.disabled = self.sound_btn.disabled = not phone
+        hidden = phone and real.hidden_in_recording()
+        self.hide_btn.text = ("Floating button in recordings: "
+                              + ("hidden" if hidden else "shown"))
+        self.hide_btn.disabled = not phone
         last = real.last_recording()
         self.saved.text = f"Last recording: {last}" if last and not recording else ""
         if self._error:

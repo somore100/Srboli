@@ -39,6 +39,15 @@ def group_menu(menu, groups, overrides=None):
     return out
 
 
+def load_order(menu, groups, overrides=None, pinned=(), recent=()):
+    """Routes in the order the menu shows them, top to bottom: the order to build
+    tools in behind it."""
+    shown = dict(menu)
+    first = [r for r in list(pinned) + list(recent) if r in shown]
+    rest = [r for _k, _t, members in group_menu(menu, groups, overrides) for r, _l in members]
+    return list(dict.fromkeys(first + rest))
+
+
 STOPWORDS = {"a", "an", "the", "to", "my", "me", "i", "we", "it", "is", "are", "of", "in",
              "on", "at", "for", "with", "and", "or", "some", "any", "up", "out", "how",
              "do", "does", "can", "could", "want", "need", "like", "please", "make",

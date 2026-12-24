@@ -35,6 +35,7 @@ from core.android_storage import shared_storage_root
 _installed = False
 PREVIEW_ON = lambda: True        # main.py swaps in the Settings switch
 THUMBS_ON = lambda: True         # likewise: pictures instead of type icons
+LIST_ICONS = lambda: True        # likewise: an icon beside each name in the list view
 SORT = ["name"]                  # remembered for the session: name, date, size, type
 SORTS = [("name", "Name"), ("date", "Date, newest first"), ("size", "Size, largest first"),
          ("type", "Type")]
@@ -356,6 +357,8 @@ class PathBar(BoxLayout):
             return
         path = os.path.abspath(self._chooser.path)
         name = os.path.basename(path.rstrip("/\\")) or path
+        if path == os.path.abspath(shared_storage_root()):      # not "0" on a phone
+            name = "Phone" if _is_android() else "Home"
         count = len(self._chooser.files)
         self._status.color = MUTED
         self._status.text = name + (f"  -  {count} item" + ("" if count == 1 else "s") if count else "")
@@ -648,6 +651,25 @@ def _icon_texture(kind):
         from core import file_icons
         _ICON_TEX[kind] = _texture(file_icons.icon_png(kind, 128))
     return _ICON_TEX[kind]
+
+
+def _add_icon(node):
+    """A type icon in front of the name of a line in the tree list (Kivy's FileListEntry:
+    a box holding the name and the size). Tiles and big folders draw their own."""
+    if not LIST_ICONS() or getattr(node, "_icon_added", False) or not hasattr(node, "is_leaf"):
+        return
+    try:
+        from kivy.uix.image import Image
+        from core import file_icons
+        box = node.children[0]
+        name = os.path.basename(node.path.rstrip("/\\"))
+        kind = file_icons.category(name or "..", os.path.isdir(node.path))
+        icon = Image(texture=_icon_texture(kind), size_hint_x=None, width=dp(28),
+                     fit_mode="contain")
+        box.add_widget(icon, index=len(box.children))
+        node._icon_added = True
+    except Exception as e:                  # a different Kivy layout: names only
+        print(f"list icon skipped: {e}")
 
 
 class IconEntry(Widget):
@@ -1257,11 +1279,41 @@ class _Extras:
             self.layout.refresh_selection()
 
     # opening a folder: entries appear while it loads, and only the newest load counts
+    def _stop_loading(self):
+        """End Kivy's own piece-by-piece load: left running, it would hand its entries to
+        whichever view is shown next (the recycled ones cannot take them)."""
+        ev = self._create_files_entries_ev
+        if ev is not None:
+            ev.cancel()
+        self._gitems = self._gitems_gen = self._gitems_parent = None
+        self._hide_progress()
+
+    # the list view of a small folder is Kivy's own, which has names only
+    def on_entry_added(self, node, parent=None):
+        _add_icon(node)
+        super().on_entry_added(node, parent)
+
+    def on_subentry_to_entry(self, subentry, entry):
+        _add_icon(subentry)
+        super().on_subentry_to_entry(subentry, entry)
+
+    def entry_subselect(self, entry):
+        # the arrow beside a big folder opens it: the tree builds every line, slowly
+        try:
+            big = len(os.listdir(entry.path)) > TREE_LIMIT
+        except OSError:
+            big = False
+        if big:
+            self.path = entry.path
+        else:
+            super().entry_subselect(entry)
+
     def _update_files(self, *args, **kwargs):
         self._gen += 1
         self._pushed = -1
         if kwargs.get("parent") is not None:        # a folder opened inside the tree
             return super()._update_files(*args, **kwargs)
+        self._stop_loading()
         if self._mode == "list":
             try:
                 small = len(os.listdir(os.path.expanduser(self.path))) <= TREE_LIMIT

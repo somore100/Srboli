@@ -1,12 +1,10 @@
 # core/integrity.py - is a file damaged? It is read the way the program that uses it would
 # read it. Nothing is changed or repaired. No Kivy.
 import gzip
+import importlib
 import json
-import lzma
 import os
-import bz2
 import shutil
-import sqlite3
 import subprocess
 import tarfile
 import warnings
@@ -20,6 +18,15 @@ MEDIA = (".mp4", ".mkv", ".webm", ".mov", ".avi", ".mp3", ".flac", ".ogg", ".opu
 
 class Stopped(Exception):
     pass
+
+
+def _optional(name):
+    """A part of Python some builds leave out (the Android one has no lzma), or None.
+    Imported only when needed: at the top it kept the whole tool from opening."""
+    try:
+        return importlib.import_module(name)
+    except ImportError:
+        return None
 
 
 def _zeros(path, cancelled):
@@ -57,6 +64,9 @@ def _picture(path, cancelled):
 
 def _zip(path, cancelled):
     with zipfile.ZipFile(path) as z:
+        for kind, needs in ((zipfile.ZIP_BZIP2, "bz2"), (zipfile.ZIP_LZMA, "lzma")):
+            if any(i.compress_type == kind for i in z.infolist()) and _optional(needs) is None:
+                return None
         if any(i.flag_bits & 1 for i in z.infolist()):
             return None                     # locked: can't be read through without the password
         for info in z.infolist():
@@ -105,6 +115,9 @@ def _pdf(path, cancelled):
 
 
 def _database(path, cancelled):
+    sqlite3 = _optional("sqlite3")
+    if sqlite3 is None:
+        return None
     con = sqlite3.connect(f"file:{pathname2url(os.path.abspath(path))}?mode=ro", uri=True)
     try:
         found = con.execute("PRAGMA quick_check").fetchone()[0]
@@ -180,14 +193,16 @@ def _checker(path, head):
         return _pdf
     if head.startswith(b"SQLite format 3\x00"):
         return _database
+    packer = "lzma" if head.startswith(b"\xfd7zXZ\x00") else \
+             "bz2" if head.startswith(b"BZh") else None
+    if packer and _optional(packer) is None:
+        return None                 # this device can't unpack it: not the file's fault
     if name.endswith((".tar", ".tar.gz", ".tgz", ".tar.xz", ".tar.bz2")):
         return _tar
     if head.startswith(b"\x1f\x8b"):
         return _packed(gzip.open)
-    if head.startswith(b"\xfd7zXZ\x00"):
-        return _packed(lzma.open)
-    if head.startswith(b"BZh"):
-        return _packed(bz2.open)
+    if packer:
+        return _packed(_optional(packer).open)
     if name.endswith(".json"):
         return _json
     if name.endswith(MEDIA):

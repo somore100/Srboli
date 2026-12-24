@@ -36,6 +36,8 @@ o.record_sound = lambda: rec["sound"]
 o.set_record_sound = lambda on: rec.update(sound=on)
 o.toggle_recording = lambda: rec.update(on=not rec["on"])
 o.last_recording = lambda: "Movies/Srboli/a.mp4"
+o.hidden_in_recording = lambda: rec.get("hidden", False)
+o.set_hidden_in_recording = lambda on: rec.update(hidden=on)
 scr = FloatingButtonScreen()
 Window.add_widget(scr)
 for _ in range(4): Clock.tick()
@@ -60,6 +62,9 @@ print("overlay items OK")
 
 # screen recording from the same page
 assert scr.record_btn.text == "Record the screen" and "a.mp4" in scr.saved.text
+assert scr.hide_btn.text.endswith("shown")        # the bubble can stay out of the video
+scr.hide_btn.dispatch("on_release")
+assert rec["hidden"] and scr.hide_btn.text.endswith("hidden")
 scr.record_btn.dispatch("on_release")
 assert rec["on"] and scr.record_btn.text == "Stop recording" and scr.saved.text == ""
 scr.sound_btn.dispatch("on_release")

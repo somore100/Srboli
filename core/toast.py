@@ -24,6 +24,10 @@ def _show(text, seconds):
     lbl = Label(text=text, font_size=sp(12), size_hint=(None, None),
                 padding=(dp(12), dp(8)), halign="center")
     lbl.texture_update()
+    widest = Window.width - dp(48)
+    if lbl.texture_size[0] > widest:            # a long message wraps, inside the screen
+        lbl.text_size = (widest, None)
+        lbl.texture_update()
     lbl.size = (min(lbl.texture_size[0] + dp(24), Window.width - dp(24)),
                 lbl.texture_size[1] + dp(16))
     lbl.pos = ((Window.width - lbl.width) / 2, dp(24))

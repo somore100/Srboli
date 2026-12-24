@@ -1,5 +1,7 @@
 # Srboli
 
+**Unlock abilities you didn't know you had.**
+
 A pocket swiss-army knife: **60 tools in one app**, for Linux, Windows,
 macOS and Android. Built with Python and Kivy.
 

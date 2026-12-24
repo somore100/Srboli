@@ -121,4 +121,12 @@ s.url_in.text = "https://site.test/hang\nhttps://site.test/ok"; s.start()
 assert wait(lambda: not s._busy, 12), "stalled link never left"
 assert [u.rsplit("/", 1)[1] for u in seen] == ["hang", "ok", "hang"], seen
 assert vs.STALLED in s.status.text
+# videos get a folder of their own; a folder once picked by hand is left alone
+from core.jsonio import write_json_atomic                     # noqa: E402
+
+write_json_atomic(vs._settings_path(), {"folder": vs._downloads()})     # the old default
+s3 = vs.VideoDlScreen(name="v3")
+assert s3.folder == os.path.join(vs._downloads(), "Srboli", "Videos") and not s3._chosen
+write_json_atomic(vs._settings_path(), {"folder": vs._downloads(), "chosen": True})
+assert vs.VideoDlScreen(name="v4").folder == vs._downloads()
 print("video dl screen OK")

@@ -114,6 +114,7 @@ def load_settings():
     data["hover_tips"] = bool(data.get("hover_tips", True))
     data["file_preview"] = bool(data.get("file_preview", True))
     data["file_thumbs"] = bool(data.get("file_thumbs", True))
+    data["file_list_icons"] = bool(data.get("file_list_icons", True))
     data["start_collapsed"] = bool(data.get("start_collapsed", False))
     data["start_search"] = bool(data.get("start_search", False))
     data["update_check"] = bool(data.get("update_check", False))
@@ -188,7 +189,7 @@ def left_out_line():
 
 STARTUP = {
     "open": "When I open them (fastest start)",
-    "quiet": "When I open them, and quietly ahead of time",
+    "quiet": "Menu first, then load tools behind it, top to bottom",
     "all": "All at start-up (slow start, instant opening)",
 }
 
@@ -266,6 +267,9 @@ class SettingsScreen(Screen):
                             padding=(0, 0, dp(10), 0))   # clear of the scroll bar
         content.bind(minimum_height=content.setter("height"))
         scroll.add_widget(content)
+        from screens.settings_search import SettingsSearch
+        self._finder = SettingsSearch(scroll, content)
+        root.add_widget(self._finder)
         root.add_widget(scroll)
 
         from core import theme as _theme
@@ -372,6 +376,8 @@ class SettingsScreen(Screen):
                                  self._cfg.get("file_preview", True), self._toggle_preview)
         self._thumbs_cb = check("Pictures and video frames instead of plain icons in file pickers",
                                 self._cfg.get("file_thumbs", True), self._toggle_thumbs)
+        self._icons_cb = check("Icons beside the names in the file pickers' list view",
+                               self._cfg.get("file_list_icons", True), self._toggle_list_icons)
         self._pick_btns = {}
         choice("Moving between screens", list(TRANSITIONS.items()),
                lambda v: self._set_pick("transition", v), self._pick_btns,
@@ -946,6 +952,11 @@ class SettingsScreen(Screen):
         self._status.text = ("Every screen now has a Pin button."
                              if active else "The Pin button is off.")
 
+    def _toggle_list_icons(self, inst, active):
+        self._cfg["file_list_icons"] = active
+        save_settings(self._cfg)
+        self._status.text = "List icons " + ("on." if active else "off.") + " Reopen a picker to see it."
+
     def _toggle_thumbs(self, inst, active):
         self._cfg["file_thumbs"] = active
         save_settings(self._cfg)
@@ -1023,6 +1034,12 @@ class SettingsScreen(Screen):
         pop = Popup(title=title, content=box, size_hint=(0.94, 0.8))
         close.bind(on_release=pop.dismiss)
         pop.open()
+
+    def on_pre_enter(self, *a):
+        self._finder.listen(True)
+
+    def on_pre_leave(self, *a):
+        self._finder.listen(False)
 
     def on_enter(self, *a):
         self._cfg = load_settings()     # the Dashboard / first-run setup may have changed it

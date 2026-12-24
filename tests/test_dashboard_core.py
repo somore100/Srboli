@@ -81,5 +81,11 @@ def _t3():
     print("aliases / pins / tiles passed")
 _t3()
 
+# the order tools are built in behind the menu: pinned, recent, then section by section
+_menu = [("b", "B"), ("a", "A"), ("c", "C"), ("d", "D")]
+_groups = [("one", "One", ["a", "c"]), ("two", "Two", ["b"])]
+check("load order", D.load_order(_menu, _groups, {}, ["c", "gone"], ["b", "c"]),
+      ["c", "b", "a", "d"])
+
 print("\nFAILED" if fails else "\nall passed")
 sys.exit(1 if fails else 0)

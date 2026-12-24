@@ -44,6 +44,13 @@ def _btn(text, cb, **kw):
     return b
 
 
+def _argb(colour):
+    """(r, g, b, a) floats as Android's signed 32-bit colour."""
+    r, g, b = (round(max(0, min(1, c)) * 255) for c in colour[:3])
+    value = 0xFF000000 | r << 16 | g << 8 | b
+    return value - (1 << 32)
+
+
 def _play_native(paths, index):
     from jnius import autoclass
     activity = autoclass("org.kivy.android.PythonActivity").mActivity
@@ -57,6 +64,7 @@ def _play_native(paths, index):
     player.startIndex = index - first
     intent = Intent(activity, player)
     intent.putStringArrayListExtra("paths", names)
+    intent.putExtra("accent", _argb(theme.ACCENT))      # the seek bar's colour
     activity.startActivity(intent)
 
 
