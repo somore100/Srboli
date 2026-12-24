@@ -22,8 +22,10 @@
 # doesn't fire three backlogged notifications for a daily reminder.
 
 import os
+import re
 import json
 import uuid
+import random
 import datetime
 import threading
 
@@ -74,6 +76,46 @@ def new_reminder(title, due=None, repeat="none", weekdays=None, notes=""):
         "done": False,
         "created": datetime.datetime.now().isoformat(timespec="seconds"),
     }
+
+
+# ── several times, and surprises ─────────────────────────────────────────────
+def parse_times(text):
+    """"9, 14:30, 2:00 pm" -> sorted times, or None when any part isn't a time.
+    Without am / pm it is the 24-hour clock."""
+    out = set()
+    for part in str(text).replace(";", ",").split(","):
+        m = re.fullmatch(r"\s*(\d{1,2})(?:[:.](\d{2}))?\s*(?:([ap])\.?(?:m\.?)?)?\s*",
+                         part.lower())
+        if not m:
+            return None
+        hour, minute, half = int(m[1]), int(m[2] or 0), m[3]
+        if half:
+            if not 1 <= hour <= 12:
+                return None
+            hour = hour % 12 + (12 if half == "p" else 0)
+        if hour > 23 or minute > 59:
+            return None
+        out.add(datetime.time(hour, minute))
+    return sorted(out)
+
+
+SURPRISE_MAX = 50
+
+
+def surprise(title, count, minutes, notes="", now=None, rand=random):
+    """`count` one-time reminders at different random minutes within the next `minutes`.
+    They share "surprise" (the group), so a list can show them without the times."""
+    now = (now or datetime.datetime.now()).replace(second=0, microsecond=0)
+    count = max(1, min(int(count), int(minutes), SURPRISE_MAX))
+    group = f"s_{uuid.uuid4().hex[:12]}"
+    until = (now + datetime.timedelta(minutes=minutes)).isoformat(timespec="seconds")
+    out = []
+    for m in sorted(rand.sample(range(1, int(minutes) + 1), count)):
+        due = (now + datetime.timedelta(minutes=m)).isoformat(timespec="seconds")
+        r = new_reminder(title, due=due, notes=notes)
+        r.update(surprise=group, until=until)
+        out.append(r)
+    return out
 
 
 # ── daemon-owned runtime state ───────────────────────────────────────────────

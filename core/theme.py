@@ -191,6 +191,11 @@ def apply_shape(on, style="classic"):
     return rounded
 
 
+def field_edge():
+    """The outline that says "you can type here"."""
+    return mix(SURFACE2, TEXT, 0.28)
+
+
 def button_colour():
     return mix(SURFACE2, TEXT, BTN_LIFT)
 
@@ -308,12 +313,22 @@ KV = """
     background_disabled_normal: T.BTN_IMG
     background_active: T.BTN_IMG
     border: T.BTN_BORDER
-    background_color: T.SURFACE
+    background_color: T.BG
     foreground_color: T.TEXT
     hint_text_color: T.MUTED
     disabled_foreground_color: list(T.MUTED)[:3] + [0.85]      # a greyed box's hint too
     cursor_color: T.ACCENT
     padding: [T.PAD['m'], T.PAD['s']]
+    # darker than what is around it and outlined, so it can't be taken for plain text
+    canvas.after:
+        Color:
+            rgba: (T.ACCENT if self.focus else T.field_edge())[:3] + (1 if self.background_color[3] > 0.5 else 0,)
+        Line:
+            width: dp(1.1)
+            rounded_rectangle: (self.x + 1, self.y + 1, max(0, self.width - 2), max(0, self.height - 2), T.BTN_RADIUS)
+
+<CheckBox>:
+    color: (2.2, 2.2, 2.2, 1) if T.current != 'light' else (1, 1, 1, 1)
 
 <Popup>:
     background: T.POPUP_IMG
@@ -321,6 +336,14 @@ KV = """
     background_color: T.SURFACE if T.rounded else (1, 1, 1, 1)
     separator_color: T.ACCENT
     title_size: T.FONT['title']
+"""
+
+DESKTOP_KV = """
+<ScrollView>:
+    bar_width: dp(11)
+    scroll_type: ['bars', 'content']
+    bar_color: (0.62, 0.66, 0.74, 0.95)
+    bar_inactive_color: (0.62, 0.66, 0.74, 0.55)
 """
 
 _installed = False
@@ -341,6 +364,9 @@ def install():
     # Kivy lets a page be dragged past its end and springs it back; on a phone that felt
     # like being snapped around, with blank space above Settings, Morse and popups
     Builder.load_string('<ScrollView>:\n    effect_cls: "ScrollEffect"\n')
+    from kivy.utils import platform
+    if platform != "android":       # a mouse needs a bar wide enough to grab and drag
+        Builder.load_string(DESKTOP_KV)
     from core import sliders
     sliders.install()
     from core import textfit

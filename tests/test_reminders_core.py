@@ -188,5 +188,19 @@ assert _rc.fire_due(_slow) == 1 and _sent == ["Pill"] and _inner == [0]
 assert _rc.fire_due(_slow) == 0
 print("fire_due retry and overlap OK")
 
+# --- several times at once, and surprises
+from core import reminders_core as _rc
+_hm = lambda t: [x.strftime("%H:%M") for x in _rc.parse_times(t)]
+assert _hm("9, 14:30; 2:00 pm, 12 am, 12pm, 7.05a.m.") == ["00:00", "07:05", "09:00", "12:00", "14:00", "14:30"]
+for _bad in ("", "25:00", "9:60", "13 pm", "noon", "9,,10", "0am", "9m"):
+    assert _rc.parse_times(_bad) is None, _bad
+_now = _dt.datetime(2026, 1, 1, 12, 0, 30)
+_set = _rc.surprise("Stretch", 3, 180, now=_now)
+assert len(_set) == 3 and len({r["due"] for r in _set}) == 3 and len({r["surprise"] for r in _set}) == 1
+assert all("2026-01-01T12:01" <= r["due"] <= "2026-01-01T15:00:00" for r in _set)
+assert _set[0]["until"] == "2026-01-01T15:00:00"
+assert len(_rc.surprise("x", 10, 4, now=_now)) == 4
+print("times and surprises OK")
+
 print("\nFAILURES:", fails)
 sys.exit(1 if fails else 0)

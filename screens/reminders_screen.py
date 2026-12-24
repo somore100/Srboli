@@ -11,7 +11,6 @@
 # (fired once, even if overdue) the next time the daemon starts.
 
 import datetime
-import random
 
 from kivy.uix.screenmanager import Screen
 from kivy.uix.boxlayout import BoxLayout
@@ -120,6 +119,49 @@ class ReminderRow(BoxLayout):
         self._desc.text = desc_text
 
 
+class SurpriseRow(BoxLayout):
+    """A set of surprise reminders: how many are still to come, never when."""
+
+    def __init__(self, group, on_delete, **kw):
+        kw.setdefault("size_hint_y", None)
+        kw.setdefault("height", dp(52))
+        super().__init__(spacing=6, padding=(4, 2), **kw)
+        self.group = group
+        with self.canvas.before:
+            Color(0.14, 0.14, 0.17, 1)
+            self._bg = Rectangle(pos=self.pos, size=self.size)
+        self.bind(pos=self._sync_bg, size=self._sync_bg)
+        self.add_widget(Widget(size_hint=(None, None), size=(dp(28), dp(28))))
+        info = BoxLayout(orientation="vertical")
+        title = Label(text=group[0].get("title", "(untitled)"), font_size=sp(14),
+                      halign="left", valign="middle")
+        title.bind(size=lambda i, s: setattr(i, "text_size", s))
+        self._desc = Label(text="", font_size=sp(11), halign="left", valign="middle",
+                           color=(0.65, 0.65, 0.65, 1))
+        self._desc.bind(size=lambda i, s: setattr(i, "text_size", s))
+        info.add_widget(title)
+        info.add_widget(self._desc)
+        self.add_widget(info)
+        del_btn = Button(text="X", size_hint_x=None, width=dp(36), font_size=sp(13),
+                         background_color=(0.5, 0.2, 0.2, 1))
+        del_btn.bind(on_release=lambda *a: on_delete(group))
+        self.add_widget(del_btn)
+        self.refresh_description()
+
+    def _sync_bg(self, *a):
+        self._bg.pos = self.pos
+        self._bg.size = self.size
+
+    def refresh_description(self):
+        now = datetime.datetime.now().isoformat(timespec="seconds")
+        left = sum(1 for r in self.group if r["due"] > now)
+        until = datetime.datetime.fromisoformat(self.group[0]["until"])
+        day = "" if until.date() == datetime.date.today() else until.strftime("%Y-%m-%d ")
+        self._desc.text = (f"Surprise: {left} of {len(self.group)} still to come, "
+                           f"by {day}{until:%H:%M}" if left
+                           else f"Surprise: all {len(self.group)} have gone off")
+
+
 class ReminderEditPopup(Popup):
     """Add or edit one reminder. Dates/times are plain text fields
     (YYYY-MM-DD / HH:MM) — no native date picker in this toolkit, but
@@ -170,13 +212,21 @@ class ReminderEditPopup(Popup):
                                  font_size=sp(12), halign="left"))
         form.add_widget(due_row)
 
+        hint = Label(text="Date (year-month-day) and time, 24-hour: 14:00 is 2 pm. "
+                          "Several times: 09:00, 14:00, 18:30",
+                     size_hint_y=None, height=dp(20), font_size=sp(11),
+                     color=(0.65, 0.65, 0.65, 1), halign="left", valign="middle")
+        hint.bind(width=lambda w, v: setattr(w, "text_size", (v, None)),
+                  texture_size=lambda w, v: setattr(w, "height", v[1] + dp(4)))
+        form.add_widget(hint)
+
         self.datetime_box = BoxLayout(size_hint_y=None, height=dp(44), spacing=4)
         self.date_in = TextInput(
             text=(due_dt or now).strftime("%Y-%m-%d"), multiline=False,
             size_hint_x=0.4, font_size=sp(13), hint_text="YYYY-MM-DD")
         self.time_in = TextInput(
             text=(due_dt or now.replace(minute=(now.minute // 5) * 5)).strftime("%H:%M"),
-            multiline=False, size_hint_x=0.25, font_size=sp(13), hint_text="HH:MM")
+            multiline=False, size_hint_x=0.25, font_size=sp(13), hint_text="14:00, 18:30")
         today_btn = Button(text="Today", size_hint_x=0.17, font_size=sp(11))
         tmr_btn = Button(text="Tomorrow", size_hint_x=0.18, font_size=sp(11))
         today_btn.bind(on_release=lambda *a: setattr(
@@ -189,16 +239,6 @@ class ReminderEditPopup(Popup):
         self.datetime_box.add_widget(today_btn)
         self.datetime_box.add_widget(tmr_btn)
         form.add_widget(self.datetime_box)
-
-        rnd_row = BoxLayout(size_hint_y=None, height=dp(40), spacing=6)
-        self.rnd_sp = Spinner(text="within 3 h", size_hint_x=0.38, font_size=sp(12),
-                              values=("within 1 h", "within 3 h",
-                                      "within 12 h", "within 24 h"))
-        rnd_btn = Button(text="Remind me at a random time", font_size=sp(12))
-        rnd_btn.bind(on_release=self._pick_random)
-        rnd_row.add_widget(rnd_btn)
-        rnd_row.add_widget(self.rnd_sp)
-        form.add_widget(rnd_row)
 
         repeat_row = BoxLayout(size_hint_y=None, height=dp(44), spacing=6)
         repeat_row.add_widget(Label(text="Repeat", size_hint_x=None,
@@ -220,6 +260,25 @@ class ReminderEditPopup(Popup):
             self.day_buttons.append(b)
             self.weekday_row.add_widget(b)
         form.add_widget(self.weekday_row)
+
+        self.count_in = TextInput(text="3", multiline=False, input_filter="int",
+                                  size_hint_x=0.14, font_size=sp(13))
+        self.span_in = TextInput(text="3", multiline=False, input_filter="int",
+                                 size_hint_x=0.14, font_size=sp(13))
+        self.unit_sp = Spinner(text="hours", values=("minutes", "hours", "days"),
+                               size_hint_x=0.2, font_size=sp(12))
+        if not existing:
+            form.add_widget(Label(text="Or surprise me, at random times that are not shown:",
+                                  size_hint_y=None, height=dp(28), font_size=sp(12)))
+            row = BoxLayout(size_hint_y=None, height=dp(42), spacing=6)
+            for widget in (self.count_in,
+                           Label(text="times within", size_hint_x=0.22, font_size=sp(12)),
+                           self.span_in, self.unit_sp):
+                row.add_widget(widget)
+            go = Button(text="Set surprise", size_hint_x=0.3, font_size=sp(12))
+            go.bind(on_release=self._surprise)
+            row.add_widget(go)
+            form.add_widget(row)
 
         self.error_lbl = Label(text="", font_size=sp(12), color=(1, 0.5, 0.5, 1),
                                size_hint_y=None, height=dp(20))
@@ -246,26 +305,33 @@ class ReminderEditPopup(Popup):
         # focus first.
         def _defocus(widget, touch):
             if widget.collide_point(*touch.pos):
-                for ti in (self.title_in, self.notes_in, self.date_in, self.time_in):
+                for ti in (self.title_in, self.notes_in, self.date_in, self.time_in,
+                           self.count_in, self.span_in):
                     ti.focus = False
             return False
         self.repeat_sp.bind(on_touch_down=_defocus)
-        self.rnd_sp.bind(on_touch_down=_defocus)
+        self.unit_sp.bind(on_touch_down=_defocus)
 
         self.content = outer
         self._on_due_toggle(self.due_cb, self.due_cb.active)
         self._on_repeat_change(self.repeat_sp, self.repeat_sp.text)
 
-    def _pick_random(self, *a):
-        """Fill the date/time with a random moment in the chosen window and
-        switch 'remind at a specific time' on."""
-        hours = int(self.rnd_sp.text.split()[1])
-        when = (datetime.datetime.now()
-                + datetime.timedelta(minutes=random.randint(1, hours * 60)))
-        self.due_cb.active = True
-        self.date_in.text = when.strftime("%Y-%m-%d")
-        self.time_in.text = when.strftime("%H:%M")
-        self.error_lbl.text = f"Random time picked: {when.strftime('%H:%M')}"
+    def _surprise(self, *a):
+        title = self.title_in.text.strip()
+        count, span = int(self.count_in.text or 0), int(self.span_in.text or 0)
+        minutes = span * {"minutes": 1, "hours": 60, "days": 1440}[self.unit_sp.text]
+        if not title:
+            self.error_lbl.text = "Please enter a title."
+        elif count < 1 or minutes < 1:
+            self.error_lbl.text = "Say how many times, and within how long."
+        elif minutes > 366 * 1440:
+            self.error_lbl.text = "At most a year."
+        elif count > min(rc.SURPRISE_MAX, minutes):
+            self.error_lbl.text = (f"At most {min(rc.SURPRISE_MAX, minutes)} times "
+                                   "for that long.")
+        else:
+            self.dismiss()
+            self.on_save(*rc.surprise(title, count, minutes, self.notes_in.text.strip()))
 
     def _on_due_toggle(self, cb, active):
         self.datetime_box.disabled = not active
@@ -285,20 +351,22 @@ class ReminderEditPopup(Popup):
             self.error_lbl.text = "Please enter a title."
             return
 
-        due = None
+        dues = [None]
         repeat = "none"
         weekdays = []
         if self.due_cb.active:
             try:
                 date_part = datetime.datetime.strptime(
                     self.date_in.text.strip(), "%Y-%m-%d").date()
-                time_part = datetime.datetime.strptime(
-                    self.time_in.text.strip(), "%H:%M").time()
             except ValueError:
-                self.error_lbl.text = "Date must be YYYY-MM-DD, time must be HH:MM."
+                self.error_lbl.text = "The date is year-month-day, like 2026-12-31."
                 return
-            due = datetime.datetime.combine(date_part, time_part).isoformat(
-                timespec="seconds")
+            times = rc.parse_times(self.time_in.text)
+            if not times:
+                self.error_lbl.text = "A time is like 14:00 or 2:00 pm, commas between several."
+                return
+            dues = [datetime.datetime.combine(date_part, t).isoformat(timespec="seconds")
+                    for t in times]
             repeat = {"Never": "none", "Daily": "daily",
                      "Weekly": "weekly"}[self.repeat_sp.text]
             if repeat == "weekly":
@@ -308,15 +376,18 @@ class ReminderEditPopup(Popup):
                     self.error_lbl.text = "Pick at least one day for a weekly reminder."
                     return
 
-        if self.existing:
-            r = dict(self.existing)
-            r.update(title=title, notes=self.notes_in.text.strip(),
-                    due=due, repeat=repeat, weekdays=weekdays)
-        else:
-            r = rc.new_reminder(title, due=due, repeat=repeat,
-                               weekdays=weekdays, notes=self.notes_in.text.strip())
+        notes = self.notes_in.text.strip()
+        made = []
+        for n, due in enumerate(dues):          # each time is its own reminder
+            if self.existing and n == 0:
+                r = dict(self.existing)
+                r.update(title=title, notes=notes, due=due, repeat=repeat, weekdays=weekdays)
+            else:
+                r = rc.new_reminder(title, due=due, repeat=repeat,
+                                    weekdays=weekdays, notes=notes)
+            made.append(r)
         self.dismiss()
-        self.on_save(r)
+        self.on_save(*made)
 
 
 class RemindersScreen(Screen):
@@ -406,7 +477,18 @@ class RemindersScreen(Screen):
             self._empty_lbl.opacity = 1
             self._empty_lbl.size_hint_y = 1
             self._empty_lbl.height = 0        # size_hint_y=1 overrides this anyway
+        groups = {}
         for r in ordered:
+            if r.get("surprise"):
+                groups.setdefault(r["surprise"], []).append(r)
+        shown = set()
+        for r in ordered:
+            key = r.get("surprise")
+            if key:
+                if key not in shown:            # one line for the set
+                    shown.add(key)
+                    self._list.add_widget(SurpriseRow(groups[key], self._delete_surprise))
+                continue
             self._list.add_widget(ReminderRow(
                 r, on_toggle_done=self._toggle_done,
                 on_toggle_enabled=self._toggle_enabled,
@@ -457,12 +539,19 @@ class RemindersScreen(Screen):
     def _open_editor(self, reminder):
         ReminderEditPopup(on_save=self._on_editor_save, existing=reminder).open()
 
-    def _on_editor_save(self, reminder):
-        i = self._find(reminder)
-        if i is not None:
-            self._reminders[i] = reminder
-        else:
-            self._reminders.append(reminder)
+    def _on_editor_save(self, *reminders):
+        for reminder in reminders:
+            i = self._find(reminder)
+            if i is not None:
+                self._reminders[i] = reminder
+            else:
+                self._reminders.append(reminder)
+        self._save()
+        self._render()
+
+    def _delete_surprise(self, group):
+        key = group[0]["surprise"]
+        self._reminders = [r for r in self._reminders if r.get("surprise") != key]
         self._save()
         self._render()
 

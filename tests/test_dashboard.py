@@ -23,13 +23,13 @@ from screens.dashboard_screen import Dashboard as _D
 def Dashboard(**kw):
     return _D(open_route=visited.append, version="t", **kw)
 
-from screens.dashboard_screen import row_sizes, EvenRows
+from screens.dashboard_screen import TileGrid
 
 def tool_labels(d, include_heads=False):
     """Tile texts in order; the Pinned / Recent tiles are prefixed P: / R:."""
     out, mode = [], ""
     for w in reversed(d._grid.children):
-        if isinstance(w, EvenRows):
+        if isinstance(w, TileGrid):
             pre = {"Pinned": "P:", "Recent": "R:"}.get(mode, "")
             out += [pre + b.text.lstrip("* ") for b in reversed(w.children)]
         elif isinstance(w, Button):
@@ -207,30 +207,28 @@ assert not any(getattr(t, "desc_label", None) for t in d6.walk() if isinstance(t
 cfg_["tile_descriptions"] = True; st.save_settings(cfg_)
 print("descriptions OK")
 
-# rows are even and fill the width (no empty space on the right)
-from screens.dashboard_screen import row_sizes, EvenRows
-assert row_sizes(7, 6) == [4, 3] and row_sizes(9, 6) == [5, 4] and row_sizes(6, 6) == [6]
-assert row_sizes(13, 6) == [5, 4, 4] and row_sizes(1, 6) == [1] and row_sizes(0, 6) == []
+# one tile width everywhere: straight columns, a short last row stays on the left
+from screens.dashboard_screen import TileGrid
 from kivy.uix.widget import Widget
 from kivy.clock import Clock
-g = EvenRows(cols=6, spacing=6, size_hint=(None, None), size=(600, 122))
+g = TileGrid(cols=6, spacing=6, size_hint=(None, None), size=(600, 140))
 ws = [Widget(size_hint=(1, None)) for _ in range(7)]
 for w in ws: g.add_widget(w)
 g.do_layout()
-assert abs(ws[3].right - g.right) < 1 and abs(ws[6].right - g.right) < 1, (ws[3].right, ws[6].right)
-assert ws[4].y < ws[0].y and ws[4].x == g.x
-print("even rows OK")
+assert len({round(w.width, 2) for w in ws}) == 1 and abs(ws[5].right - g.right) < 1
+assert ws[6].y < ws[0].y and ws[6].x == g.x == ws[0].x
+print("straight columns OK")
 
 # the layout settles: it must not keep re-laying itself out (flashing on desktop,
 # "too much iteration done before the next frame")
 from kivy.base import EventLoop
 EventLoop.ensure_window()
 runs = [0]
-_orig = EvenRows.do_layout
+_orig = TileGrid.do_layout
 def do_layout(self, *a):
     runs[0] += 1
     _orig(self, *a)
-EvenRows.do_layout = do_layout
+TileGrid.do_layout = do_layout
 d7 = Dashboard(name="d7"); d7.manager = MagicMock()
 Window.add_widget(d7)
 for _ in range(15): EventLoop.idle()
@@ -239,7 +237,7 @@ runs[0] = 0
 for _ in range(10): EventLoop.idle()
 assert runs[0] == 0, f"dashboard never settles: {runs[0]} layouts in 10 idle frames"
 Window.remove_widget(d7)
-EvenRows.do_layout = _orig
+TileGrid.do_layout = _orig
 print("layout settles OK")
 
 # a newcomer gets "Start here"; Explore, or having used a tool, shows everything

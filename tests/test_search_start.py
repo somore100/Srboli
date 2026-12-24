@@ -11,11 +11,11 @@ import app_data                                          # noqa: E402
 app_data.set_data_dir(tempfile.mkdtemp(), move_old=False)
 from kivy.uix.button import Button                       # noqa: E402
 import screens.settings_screen as st                     # noqa: E402
-from screens.dashboard_screen import Dashboard, EvenRows  # noqa: E402
+from screens.dashboard_screen import Dashboard, TileGrid  # noqa: E402
 
 
 def tiles(d):
-    return [b.route for w in d._grid.children if isinstance(w, EvenRows) for b in w.children]
+    return [b.route for w in d._grid.children if isinstance(w, TileGrid) for b in w.children]
 
 
 def buttons(d):

@@ -29,22 +29,12 @@ from screens.settings_screen import (effective_menu_order, left_out_line, load_s
 
 LONG_PRESS = 0.6
 SLOP = dp(10)
-TILE_H = dp(58)
-GAP = dp(5)
+TILE_H = dp(62)
+GAP = dp(9)
 
 
-def row_sizes(n, cols):
-    """How many tiles go in each row: as even as possible, never more than `cols`.
-    7 tools in 6 columns -> [4, 3] (not [6, 1], which left the right side empty)."""
-    if n <= 0:
-        return []
-    rows = -(-n // max(1, cols))
-    base, extra = divmod(n, rows)
-    return [base + (1 if r < extra else 0) for r in range(rows)]
-
-
-class EvenRows(Layout):
-    """A tile grid whose rows are all filled to the full width.
+class TileGrid(Layout):
+    """Tiles of one width in straight columns; a short last row stays on the left.
 
     Not a GridLayout on purpose: moving a GridLayout's tiles after it has placed
     them makes it place them again, forever (flashing, "too much iteration")."""
@@ -58,16 +48,13 @@ class EvenRows(Layout):
                   children=self._trigger_layout, cols=self._trigger_layout)
 
     def do_layout(self, *args):
-        tiles = list(reversed(self.children))
-        gap = self.spacing
-        i = 0
-        for row, count in enumerate(row_sizes(len(tiles), self.cols)):
-            width = (self.width - (count - 1) * gap) / float(count)
-            y = self.y + self.height - (row + 1) * TILE_H - row * gap
-            for col, tile in enumerate(tiles[i:i + count]):
-                tile.size = (width, TILE_H)
-                tile.pos = (self.x + col * (width + gap), y)
-            i += count
+        cols, gap = max(1, self.cols), self.spacing
+        width = (self.width - (cols - 1) * gap) / float(cols)
+        for i, tile in enumerate(reversed(self.children)):
+            row, col = divmod(i, cols)
+            tile.size = (width, TILE_H)
+            tile.pos = (self.x + col * (width + gap),
+                        self.y + self.height - (row + 1) * TILE_H - row * gap)
 
 
 class ToolButton(Button):
@@ -256,9 +243,9 @@ class Dashboard(Screen):
 
     def _tiles(self, items, cols, font_size=14, pinned=(), slot="list"):
         """The tools as a grid of `cols` tiles per row."""
-        cols = max(1, min(cols, len(items)))
+        cols = max(1, cols)
         rows = -(-len(items) // cols)
-        box = EvenRows(cols=cols, spacing=GAP, size_hint_y=None,
+        box = TileGrid(cols=cols, spacing=GAP, size_hint_y=None,
                        height=rows * TILE_H + (rows - 1) * GAP)
         for route, label in items:
             box.add_widget(self._cached_button(slot, route, label, font_size,
@@ -343,7 +330,7 @@ class Dashboard(Screen):
             grid.add_widget(self._tiles(pinned, cols, pinned=pin_set, slot="pinned"))
         if recent:
             grid.add_widget(self._section_title("Recent"))
-            grid.add_widget(self._tiles(recent, len(recent), 12, pin_set, slot="recent"))
+            grid.add_widget(self._tiles(recent, max(cols, len(recent)), 12, pin_set, slot="recent"))
 
         if search_first:                    # nothing else until it is asked for
             hint = Label(text="Type what you want to do in the box above, for example "
