@@ -121,7 +121,13 @@ Good to know:
 
 ## Status and roadmap
 
-Latest release: **5.97**.
+Latest release: **5.98**.
+
+**New in 5.98** (some of it still being tried on real devices)
+
+- **Opening files with Srboli no longer freezes it:** a second launch hands the file over without opening a window, a phone copies a shared file in the background (with progress and Cancel), and a long song is streamed instead of loaded whole.
+- Several files opened at once reach the players and the converter, and removed tools are no longer offered.
+- A tool that fails while being built says why; Srboli still starts.
 
 **New in 5.97** (some of it still being tried on real devices)
 
