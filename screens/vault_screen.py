@@ -20,6 +20,7 @@ from kivy.uix.image import Image
 from kivy.uix.label import Label
 from kivy.uix.popup import Popup
 from kivy.uix.scrollview import ScrollView
+from kivy.uix.slider import Slider
 from kivy.uix.textinput import TextInput
 from kivy.uix.widget import Widget
 
@@ -30,6 +31,7 @@ from core import vault_core as V
 from core import vault_crypto as vc
 from core.android_storage import shared_storage_root
 from core.jsonio import read_json, write_json_atomic
+from core.video_player_core import is_video
 from screens.backup_screen import pick_folder
 from screens.scaffold import ToolScreen
 
@@ -164,6 +166,11 @@ class Tile(ButtonBehavior, BoxLayout):
         self.remove_widget(self.picture)
         self.picture = Image(texture=CoreImage(io.BytesIO(data), ext="jpg").texture,
                              fit_mode="contain")
+        if is_video(self.entry["name"]):    # a frame looks like a photo: say which it is
+            mark = Label(text="VIDEO", font_size=sp(10), bold=True, outline_width=2,
+                         outline_color=(0, 0, 0, 1), size=(dp(44), dp(16)))
+            self.picture.bind(pos=lambda w, v: setattr(mark, "pos", v))
+            self.picture.add_widget(mark)
         self.add_widget(self.picture, index=index)
 
 
@@ -181,10 +188,24 @@ class VaultScreen(ToolScreen):
         self.fields = []
         self._session = 0              # goes up on every lock: late answers are dropped
         self._thumbs = None
+        self.playing_outside = False    # the phone's video player is over the app
+        V.clear_played()
         app = App.get_running_app()
         if app is not None:
-            app.bind(on_pause=lambda *a: self.lock())      # leaving the app locks it
+            app.bind(on_pause=self._app_paused, on_resume=self._app_resumed,
+                     on_stop=lambda *a: V.clear_played())
         self.draw()
+
+    def _app_paused(self, *a):
+        if not self.playing_outside:        # our own player covers the app: stay open
+            self.lock()                     # leaving the app locks it
+
+    def _app_resumed(self, *a):
+        if self.playing_outside:
+            self.playing_outside = False
+            V.clear_played()
+            if bio.player_was_left():
+                self.lock()
 
     # ── common ──
     def on_pre_enter(self, *a):
@@ -205,6 +226,8 @@ class VaultScreen(ToolScreen):
             for child in list(Window.children):      # nothing decrypted stays on screen
                 if isinstance(child, Popup):
                     child.dismiss(animation=False)
+        self.playing_outside = False
+        V.clear_played()
         self.draw()
         return None                     # never stops the app from pausing
 
@@ -354,6 +377,9 @@ class VaultScreen(ToolScreen):
         ident = self._vault_id()
         if ident and bio.enabled(ident):
             body.add_widget(_btn("Unlock with fingerprint", self.unlock_finger, 54))
+        elif bio.supported():
+            body.add_widget(_text("For your fingerprint: unlock with the password once, then "
+                                  "turn it on.", 12, color=(0.7, 0.75, 0.85, 1)))
         body.add_widget(self.status)
         body.add_widget(_btn("I forgot the password", self.ask_recovery, 40))
         body.add_widget(Widget())
@@ -423,6 +449,8 @@ class VaultScreen(ToolScreen):
             f"{len(entries)} file(s), {total / 1e6:.1f} MB" if entries
             else "Nothing here yet. Press Add files.")
         body.add_widget(self.status)
+        if bio.supported() and not bio.enabled(self.vault.head["id"]):
+            body.add_widget(_btn("Unlock with fingerprint next time", self.toggle_finger, 44))
         if self.vault.notice:
             body.add_widget(_text(self.vault.notice, 12, color=(0.95, 0.7, 0.45, 1)))
         lost = len(self.vault.unlisted())
@@ -439,7 +467,7 @@ class VaultScreen(ToolScreen):
             tile = Tile(entry)
             tile.bind(on_release=lambda w: self.open_entry(w.entry["id"]))
             grid.add_widget(tile)
-            if entry["picture"]:
+            if entry["picture"] or is_video(entry["name"]):
                 waiting.append(tile)
         scroll.add_widget(grid)
         body.add_widget(scroll)
@@ -533,6 +561,7 @@ class VaultScreen(ToolScreen):
 
     def open_entry(self, fid):
         entry, vault = self.vault.entry(fid), self.vault
+        video = is_video(entry["name"])
 
         def show(picture):
             box = BoxLayout(orientation="vertical", spacing=dp(6))
@@ -541,18 +570,93 @@ class VaultScreen(ToolScreen):
                 box.add_widget(Image(texture=CoreImage(io.BytesIO(picture), ext="jpg",
                                                        nocache=True).texture, fit_mode="contain"))
             else:
-                box.add_widget(_text(f"{entry['size'] / 1e6:.2f} MB. Export it to open it.",
+                box.add_widget(_text(f"{entry['size'] / 1e6:.2f} MB. "
+                                     + ("Press Play." if video else "Export it to open it."),
                                      halign="center"))
                 box.add_widget(Widget())
+            if video:
+                box.add_widget(_btn("Play", lambda: (pop.dismiss(), self.play(fid)), 54,
+                                    primary=True))
             box.add_widget(_row(_btn("Export", lambda: (pop.dismiss(), self.export(fid)),
-                                     primary=True),
+                                     primary=not video),
                                 _btn("Delete", lambda: (pop.dismiss(), self.ask_remove(fid))),
                                 _btn("Close", pop.dismiss)))
             pop.open()
         if entry["picture"]:
             self.run("Opening...", lambda: V.make_picture(vault.read(fid), 2048), show)
+        elif video:
+            self.run("Opening...", lambda: vault.thumb(fid), show)
         else:
             show(None)
+
+    # ── watching a video ──
+    def play(self, fid):
+        vault, session = self.vault, self._session
+
+        def work():
+            path = vault.play_copy(fid)
+            if session != self._session:        # locked meanwhile
+                V.clear_played()
+            elif vault.thumb(fid) is None:      # added before videos had pictures
+                frame = V.video_picture(path)
+                if frame:
+                    vault.set_thumb(fid, frame)
+            return path
+        self.run("Opening the video...", work, self._watch)
+
+    def _watch(self, path):
+        self.draw()
+        if bio.ON_ANDROID:
+            try:
+                from screens.video_player_screen import _play_native
+                self.playing_outside = True
+                _play_native([path], 0, private=True)
+            except Exception as e:
+                self.playing_outside = False
+                V.clear_played()
+                self.say(f"Could not start the player: {e}")
+            return
+        try:
+            from screens.ffvideo import Video
+            video = Video(path, state="play", fit_mode="contain")
+        except Exception as e:
+            V.clear_played()
+            return self.say(f"Could not play it here ({e}). Export it to watch it.")
+        seek = Slider(min=0, max=1, size_hint_y=None, height=dp(36))
+
+        def toggle():
+            video.state = "pause" if video.state == "play" else "play"
+
+        def tick(dt):
+            button.text = "Pause" if video.state == "play" else "Play"
+            if video.duration and not held:
+                seek.value = max(0.0, min(1.0, video.position / video.duration))
+
+        held = []
+
+        def pressed(slider, touch):
+            if slider.collide_point(*touch.pos):
+                held.append(touch.uid)
+
+        def released(slider, touch):
+            if touch.uid in held:
+                held.remove(touch.uid)
+                video.seek(slider.value)
+        seek.bind(on_touch_down=pressed, on_touch_up=released)
+        button = _btn("Pause", toggle, primary=True)
+        box = BoxLayout(orientation="vertical", spacing=dp(6))
+        pop = Popup(title=os.path.basename(path), content=box, size_hint=(0.96, 0.96))
+        for w in (video, seek, _row(button, _btn("Close", pop.dismiss))):
+            box.add_widget(w)
+        ticker = Clock.schedule_interval(tick, 0.25)
+
+        def closed(*a):
+            ticker.cancel()
+            video.unload()
+            V.clear_played()
+        pop.bind(on_dismiss=closed)
+        pop.open()
+        return pop
 
     def export(self, fid):
         vault = self.vault
@@ -583,6 +687,9 @@ class VaultScreen(ToolScreen):
         ident = self.vault.head["id"]
         buttons = [_btn("Change password", lambda: (pop.dismiss(), self.ask_password())),
                    _btn("New recovery key", lambda: (pop.dismiss(), self.new_recovery()))]
+        why = bio.problem()
+        if why:
+            buttons.append(_text(f"Fingerprint unlock is not available: {why}", 12))
         if bio.supported():
             on = bio.enabled(ident)
             buttons.append(_btn(f"Fingerprint unlock: {'on' if on else 'off'}",
@@ -624,6 +731,8 @@ class VaultScreen(ToolScreen):
 
         def got(ok, error):
             self.say("Fingerprint unlock is on." if ok else error)
+            if ok and self.vault is not None:
+                self.draw()                     # the "turn it on" button goes away
         bio.enable(ident, self.vault.master, got)
 
     def backup(self):

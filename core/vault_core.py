@@ -11,12 +11,15 @@ import io
 import json
 import os
 import shutil
+import tempfile
+import subprocess
 import struct
 import threading
 import time
 import unicodedata
 
 from core import vault_crypto as vc
+from core.video_player_core import is_video
 from core.vault_crypto import WrongKey
 
 MAGIC = b"SRBS1\n"              # an encrypted stream
@@ -26,6 +29,7 @@ CHUNK = 1 << 20
 THUMB = 256
 IMAGES = (".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff")
 MIN_PASSWORD = 8
+PLAY = "srboli-vault-"          # folders holding a decrypted copy, while it is watched
 
 
 class VaultError(Exception):
@@ -450,12 +454,10 @@ class Vault:
                     raise VaultError("The encrypted copy did not read back the same.")
             name = os.path.basename(path)
             picture = name.lower().endswith(IMAGES)
-            if picture:
-                thumb = make_picture(path, THUMB)
-                if thumb:
-                    nonce = os.urandom(12)
-                    sealed = nonce + vc.seal(self.master, nonce, thumb, fid.encode())
-                    _write_whole(self._file(fid, ".tmb"), lambda f: f.write(sealed))
+            thumb = (make_picture(path, THUMB) if picture
+                     else video_picture(path) if is_video(path) else None)
+            if thumb:
+                self.set_thumb(fid, thumb)
             entry = {"name": name, "size": before.st_size, "added": time.time(),
                      "picture": picture}
             self._change(lambda index: index.__setitem__(fid, entry))
@@ -463,8 +465,18 @@ class Vault:
             _ADDING.discard(fid)
         return self.entry(fid)
 
+    def set_thumb(self, fid, jpeg):
+        nonce = os.urandom(12)
+        sealed = nonce + vc.seal(self.master, nonce, jpeg, fid.encode())
+        _write_whole(self._file(fid, ".tmb"), lambda f: f.write(sealed))
+
+    def play_copy(self, fid):
+        """A decrypted copy to watch, in a private folder of its own, until
+        clear_played() removes it."""
+        return self.export(fid, tempfile.mkdtemp(prefix=PLAY, dir=_play_base()))
+
     def thumb(self, fid):
-        """The small JPEG of a picture, or None."""
+        """The small JPEG of a picture or video, or None."""
         try:
             with open(self._file(fid, ".tmb"), "rb") as f:
                 blob = f.read()
@@ -500,6 +512,43 @@ class Vault:
         out = free_name(folder, "Srboli vault backup " + time.strftime("%Y-%m-%d"))
         shutil.copytree(self.folder, out, ignore=shutil.ignore_patterns("*.part"))
         return out
+
+
+def _play_base():
+    # on a phone, Srboli's own storage: no other app can read it
+    return os.environ.get("ANDROID_PRIVATE") or tempfile.gettempdir()
+
+
+def clear_played():
+    """Remove every decrypted copy made for watching, also ones a crash left behind."""
+    base = _play_base()
+    for name in os.listdir(base) if os.path.isdir(base) else []:
+        if name.startswith(PLAY):
+            shutil.rmtree(os.path.join(base, name), ignore_errors=True)
+
+
+def video_picture(path, side=THUMB):
+    """A small JPEG of a frame near the start of a video, or None."""
+    try:
+        if "ANDROID_ARGUMENT" in os.environ:
+            from core import android_media
+            folder = tempfile.mkdtemp(prefix=PLAY, dir=_play_base())
+            try:
+                out = os.path.join(folder, "frame.jpg")
+                return make_picture(out, side) if android_media.video_frame_jpeg(path, out) else None
+            finally:
+                shutil.rmtree(folder, ignore_errors=True)
+        ffmpeg = shutil.which("ffmpeg")
+        for start in ("1", "0") if ffmpeg else ():      # a second in, or a very short one
+            done = subprocess.run(
+                [ffmpeg, "-v", "error", "-nostdin", "-ss", start, "-i", path, "-frames:v", "1",
+                 "-f", "image2pipe", "-c:v", "mjpeg", "-"], capture_output=True, timeout=30,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            if done.stdout:
+                return make_picture(done.stdout, side)
+    except Exception as e:
+        print(f"video picture failed: {e}")
+    return None
 
 
 def make_picture(source, side):

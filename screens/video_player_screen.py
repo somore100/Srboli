@@ -51,7 +51,7 @@ def _argb(colour):
     return value - (1 << 32)
 
 
-def _play_native(paths, index):
+def _play_native(paths, index, private=False):
     from jnius import autoclass
     activity = autoclass("org.kivy.android.PythonActivity").mActivity
     player = autoclass("org.somore100.srboli.VideoActivity")
@@ -64,7 +64,10 @@ def _play_native(paths, index):
     player.startIndex = index - first
     intent = Intent(activity, player)
     intent.putStringArrayListExtra("paths", names)
-    intent.putExtra("accent", _argb(theme.ACCENT))      # the seek bar's colour
+    extras = autoclass("android.os.Bundle")()   # typed: putExtra could pick another type
+    extras.putInt("accent", _argb(theme.ACCENT))        # the seek bar's colour
+    extras.putBoolean("private", private)
+    intent.putExtras(extras)
     activity.startActivity(intent)
 
 

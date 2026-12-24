@@ -27,14 +27,16 @@ public class VaultBiometric {
     private static volatile String state = "";      // "waiting", "ok" or why not
     private static volatile byte[] result;
 
-    public static boolean available(Activity a) {
-        if (Build.VERSION.SDK_INT < 28) return false;
+    /** "" when a fingerprint can unlock on this phone, else why not. */
+    public static String problem(Activity a) {
+        if (Build.VERSION.SDK_INT < 28) return "It needs Android 9 or newer.";
         try {
             key("srboli_vault_probe");                 // fails when no finger is enrolled
             remove("srboli_vault_probe");
-            return true;
+            return "";
         } catch (Exception e) {
-            return false;
+            Throwable why = e.getCause() != null ? e.getCause() : e;
+            return String.valueOf(why.getMessage());
         }
     }
 

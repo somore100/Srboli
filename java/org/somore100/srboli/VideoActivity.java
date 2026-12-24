@@ -35,6 +35,14 @@ import java.util.Locale;
 public class VideoActivity extends Activity {
     /** Which of the "paths" to start with; set by the caller. */
     public static int startIndex = 0;
+    /** A "private" video (the vault's) was left by going elsewhere: the vault locks. */
+    private static volatile boolean left;
+
+    public static boolean takeLeft() {
+        boolean was = left;
+        left = false;
+        return was;
+    }
 
     private VideoView video;
     private TextView title;
@@ -314,6 +322,16 @@ public class VideoActivity extends Activity {
             video.pause();
         }
         super.onPause();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (getIntent().getBooleanExtra("private", false) && !isFinishing()
+                && !isChangingConfigurations()) {
+            left = true;
+            finish();
+        }
     }
 
     @Override

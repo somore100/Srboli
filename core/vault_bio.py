@@ -18,12 +18,36 @@ def _activity():
     return autoclass("org.kivy.android.PythonActivity").mActivity
 
 
+_works = False
+
+
+def problem():
+    """Why a fingerprint can't unlock on this phone. "" when it can, and on a computer."""
+    global _works
+    if not ON_ANDROID or _works:
+        return ""
+    try:
+        why = str(_java().problem(_activity()))
+    except Exception as e:
+        why = str(e) or type(e).__name__
+    _works = not why
+    return why
+
+
 def supported():
     """A phone that has a fingerprint (or equally strong) reader set up."""
-    try:
-        return bool(ON_ANDROID and _java().available(_activity()))
-    except Exception:
+    return bool(ON_ANDROID and not problem())
+
+
+def player_was_left():
+    """True when the person went elsewhere from the video player instead of going back."""
+    if not ON_ANDROID:
         return False
+    try:
+        from jnius import autoclass
+        return bool(autoclass("org.somore100.srboli.VideoActivity").takeLeft())
+    except Exception:
+        return True                 # when in doubt, lock
 
 
 def enabled(ident):

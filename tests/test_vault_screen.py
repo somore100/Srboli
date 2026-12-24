@@ -109,4 +109,45 @@ assert not vs_.goes_with_the_app(tmp)
 os.environ["ANDROID_PRIVATE"] = tmp
 assert vs_.goes_with_the_app(os.path.join(tmp, "data", "Srboli Vault"))
 del os.environ["ANDROID_PRIVATE"]
+# videos: a frame as the picture, and watching one leaves no decrypted copy behind
+import shutil                                              # noqa: E402
+import subprocess                                          # noqa: E402
+from core import vault_core as V                           # noqa: E402
+
+
+def copies():
+    base = tempfile.gettempdir()
+    return [n for n in os.listdir(base) if n.startswith(V.PLAY)]
+
+
+if shutil.which("ffmpeg"):
+    clip = os.path.join(tempfile.mkdtemp(), "clip.mp4")
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                    "testsrc=size=320x180:rate=15:duration=3", "-pix_fmt", "yuv420p", clip],
+                   check=True)
+    sc.switch("vault")
+    sc.unlock("password3")
+    tick(sc)
+    V.clear_played()
+    movie = sc.vault.add(clip)
+    assert sc.vault.thumb(movie["id"])                     # a picture of the video
+    sc.draw()
+    tick(sc)
+    sc.open_entry(movie["id"])
+    tick(sc)
+    press(popups()[0], "Play")
+    tick(sc)
+    for _ in range(100):
+        Clock.tick()
+    assert popups() and len(copies()) == 1, (popups(), copies(), sc.status.text)
+    popups()[0].dismiss(animation=False)
+    for _ in range(5):
+        Clock.tick()
+    assert not copies(), copies()
+    sc.play(movie["id"])
+    tick(sc)
+    sc.lock()                                              # locking while watching
+    for _ in range(5):
+        Clock.tick()
+    assert not popups() and not copies()
 print("vault screen: OK")
