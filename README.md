@@ -121,7 +121,16 @@ Good to know:
 
 ## Status and roadmap
 
-Latest release: **5.96**.
+Latest release: **5.97**.
+
+**New in 5.97** (some of it still being tried on real devices)
+
+- **Phones: reminders ring with Srboli closed**, and come back after a restart. Force stopping the app still stops them.
+- **Vault:** videos have pictures and play inside it, and fingerprint unlock is easier to turn on.
+- **Phone fixes:** File Inspector opens again, "Share to Srboli" shows what you can do, opening a big folder no longer shows an error, and the video player has Back, the frame number and your accent colour.
+- **Computers:** the System Stats overlay opens in the packaged app, and the self-test run from inside the app no longer fails on Fedora.
+- **Easier to use:** outlined text boxes, a wider scroll bar, search in Settings (Ctrl+F), icons in the file list, and several reminder times at once or surprise reminders.
+- Downloaded videos go to Downloads/Srboli/Videos. A new start-up option shows the menu first, then loads the tools behind it.
 
 **New in 5.96** (some of it still being tried on real devices)
 
