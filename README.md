@@ -119,7 +119,16 @@ Good to know:
 
 ## Status and roadmap
 
-Latest release: **5.95**.
+Latest release: **5.96**.
+
+**New in 5.96** (some of it still being tried on real devices)
+
+- **Phones: an update keeps downloading** when you leave or close Srboli. You see this from the update after this one.
+- **Data safety:** a move to another drive deletes the original only once the copy is written to it. Folder Sync no longer treats a folder it can't read as emptied, and leaves alone names that differ only in capitals when a drive can't tell them apart.
+- Backup can't delete a backup that a running one needs, and reports folders it can't read. Moving the data folder stops if the new place can't be saved.
+- **Reminders fire while Srboli is open** on computers too, and one that can't be shown appears inside the app.
+- Saving keeps a file's permissions and links, and Text Editor asks before replacing a file.
+- The AI (MCP) can no longer ask to overwrite a file, and only one background service can run.
 
 **New in 5.95** (some of it still being tried on real devices)
 
