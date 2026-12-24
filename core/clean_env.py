@@ -36,17 +36,41 @@ def _bundled():
     return bool(getattr(sys, "frozen", False)) or "APPIMAGE" in os.environ
 
 
+def own_env():
+    """For starting another copy of Srboli itself: a new instance that sets up its own
+    bundled libraries. Without that it looked for them on the system (no libbz2 on Fedora)."""
+    out = clean_env()
+    for var in ("APPIMAGE", "APPDIR", "ARGV0", "OWD"):
+        if var in os.environ:
+            out[var] = os.environ[var]
+    out["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return out
+
+
+def env_for(args):
+    """The environment to start the command `args` with."""
+    import sys
+    if getattr(sys, "frozen", False):
+        program = args if isinstance(args, (str, bytes, os.PathLike)) else next(iter(args), "")
+        try:
+            if os.path.samefile(program, sys.executable):
+                return own_env()
+        except (OSError, TypeError, ValueError):
+            pass
+    return clean_env()
+
+
 def install():
-    """Make subprocess.Popen default to clean_env() (once)."""
+    """Make subprocess.Popen default to env_for() (once)."""
     global _installed
     if _installed:
         return
     _installed = True
     orig_init = subprocess.Popen.__init__
 
-    def __init__(self, *a, **kw):
+    def __init__(self, args, *a, **kw):
         if kw.get("env") is None:
-            kw["env"] = clean_env()
-        orig_init(self, *a, **kw)
+            kw["env"] = env_for(args)
+        orig_init(self, args, *a, **kw)
 
     subprocess.Popen.__init__ = __init__

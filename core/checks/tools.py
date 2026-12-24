@@ -1,8 +1,11 @@
 # core/checks/tools.py - what each tool's check does. All files go in ctx.folder.
 import json
 import os
+import subprocess
 import sys
+import tempfile
 
+from core import clean_env, stats_overlay
 from core.checks.runner import check, forbidden
 
 
@@ -465,6 +468,29 @@ def system_stats(ctx):
     except ImportError:
         from core import psutil_lite as psutil
     assert psutil.virtual_memory().total > 0
+    _overlay_starts()
+
+
+def _overlay_starts():
+    """The Overlay tab's button: that process must still be there after a few seconds."""
+    if "ANDROID_ARGUMENT" in os.environ or (sys.platform.startswith("linux") and not
+            (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))):
+        return
+    command = stats_overlay.command()
+    env = clean_env.env_for(command)            # started as the app starts it
+    env.pop("KIVY_NO_ARGS", None)               # the test run sets it, a user's start has none
+    with tempfile.TemporaryFile() as log:
+        overlay = subprocess.Popen(command, env=env, stdout=log, stderr=subprocess.STDOUT)
+        try:
+            overlay.wait(timeout=6)
+        except subprocess.TimeoutExpired:
+            return
+        finally:
+            overlay.kill()
+            overlay.wait()
+        log.seek(0)
+        raise AssertionError("the overlay window closed at once: "
+                             + log.read().decode("utf-8", "replace")[-200:])
 
 
 @check("startup", home=True)

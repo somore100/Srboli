@@ -30,6 +30,7 @@ except ImportError:
         HAS_PSUTIL = False
 
 from screens.sys_info import gpu_info_lines as _gpu_info_lines, do_ping as _do_ping
+from core import stats_overlay
 
 HISTORY = 60
 PING_HOST_DEFAULT = "8.8.8.8"
@@ -222,23 +223,6 @@ class SystemStatsScreen(Screen):
             self._overlay_status.text = "Overlay: closed"
             return
 
-        script_path = os.path.abspath(os.path.join(
-            os.path.dirname(os.path.abspath(__file__)),
-            "_overlay_app.py"))
-
-        if not os.path.exists(script_path):
-            # also check root folder
-            script_path2 = os.path.abspath(os.path.join(
-                os.path.dirname(os.path.abspath(__file__)),
-                "..", "_overlay_app.py"))
-            if os.path.exists(script_path2):
-                script_path = script_path2
-            else:
-                self._overlay_status.text = (
-                    f"Error: _overlay_app.py not found.\n"
-                    f"Checked:\n{script_path}\n{script_path2}")
-                return
-
         # Use a log file so we can read errors if it crashes
         # in the user's data folder: the program's own folder is read-only in a
         # packed build (AppImage), which made the launch fail
@@ -246,25 +230,10 @@ class SystemStatsScreen(Screen):
         log_path = os.path.join(app_data.subdir("logs"), "overlay_log.txt")
         self._overlay_log_path = log_path
         try:
-            env = os.environ.copy()
-            # Ensure display is set on Linux
-            if not env.get("DISPLAY"):
-                env["DISPLAY"] = ":0"
-
-            # Packaged (PyInstaller) builds: sys.executable IS Srboli itself,
-            # there's no separate python interpreter to run script_path with.
-            # Re-exec the packaged binary with a flag instead — see the
-            # dispatch at the top of main.py.
-            if getattr(sys, "frozen", False):
-                launch_args = [sys.executable, "--overlay"]
-            else:
-                launch_args = [sys.executable, script_path]
-
             with open(log_path, "w") as log_f:
                 self._overlay_proc = subprocess.Popen(
-                    launch_args,
+                    stats_overlay.command(),
                     stdout=log_f, stderr=log_f,
-                    env=env,
                     start_new_session=True)  # fully detach from parent
 
             self._overlay_btn.text    = "Close Overlay Window"
@@ -288,10 +257,13 @@ class SystemStatsScreen(Screen):
             try:
                 with open(os.path.abspath(log_path), encoding="utf-8",
                           errors="replace") as f:
-                    err = f.read()[-400:]  # last 400 chars
-            except Exception:
-                err = "No log available"
-            self._overlay_status.text = f"Overlay crashed. Log: {err[:120]}"
+                    lines = [x.strip() for x in f.read()[-3000:].splitlines() if x.strip()]
+            except OSError:
+                lines = []
+            # the line that says what went wrong, not whatever happened to be printed last
+            why = next((x for x in reversed(lines) if "Error" in x or "ERROR" in x),
+                       lines[-1] if lines else "it left no log")
+            self._overlay_status.text = f"Overlay crashed: {why[:160]}"
             self._overlay_proc = None
             self._overlay_btn.text = "Open Overlay Window"
 

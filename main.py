@@ -67,6 +67,7 @@ if len(sys.argv) > 1 and sys.argv[1] == "--mcp":
 # (which sets its own small always-on-top window config) must take over this
 # process completely rather than running after the main app's config exists.
 if len(sys.argv) > 1 and sys.argv[1] == "--overlay":
+    del sys.argv[1:]        # Kivy reads these on import, and quits at a flag it doesn't know
     sys.path.insert(0, os.path.join(app_dir, "screens"))
     import _overlay_app  # noqa: F401 — runs OverlayApp().run() itself
     sys.exit(0)
