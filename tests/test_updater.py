@@ -91,6 +91,52 @@ pop = UpdatePopup(found=u.parse(release, "mac"), how="mac")
 assert "no file for your system" in pop.status.text and pop.go_btn.text == "Open the download page"
 pop = UpdatePopup(found=dict(found, version="1.0"), how="appimage")
 assert "newest version" in pop.head.text and pop.go_btn.disabled
+
+
+# a phone: Android's download manager does the fetching (a stand-in here)
+import screens.update_popup as up                        # noqa: E402
+
+
+class Phone:
+    answer, installed, removed = "running 1 4", [], []
+
+    def allowed(self, a):
+        return True
+
+    def start(self, a, url, name):
+        return 7
+
+    def status(self, a, number):
+        return self.answer
+
+    def remove(self, a, number):
+        self.removed.append(number)
+
+    def address(self, a, number):
+        return "content://downloads/7"
+
+    def install(self, a, address):
+        self.installed.append(address)
+
+
+phone = up.ANDROID = Phone()
+apk = u.parse(release, "apk")
+pop = UpdatePopup(found=apk, how="apk")
+pop._phone = (phone, None)
+pop.go()
+assert pop._busy and "25%" in pop.status.text and pop.close_btn.text == "Hide"
+assert up.state()["download"] == {"id": 7, "version": "9.0"}
+assert up.check_now() is pop                             # hidden, then opened again
+pop.dismiss()
+pop._checked(7, apk["sha256"], "")
+assert phone.installed == ["content://downloads/7"] and pop.go_btn.text == "Install"
+pop._checked(7, "0" * 64, "")
+assert phone.removed == [7] and "damaged" in pop.status.text and up.state()["download"] is None
+assert len(phone.installed) == 1                         # a changed file is never installed
+pop.go()
+pop.go()                                                 # the same button stops it
+assert not pop._busy and pop.status.text == "Stopped." and phone.removed == [7, 7]
+up.ANDROID = False
 import screens.settings_screen as st                     # noqa: E402
 assert st.load_settings()["update_check"] is False       # nothing goes out unless asked
 st.SettingsScreen(name="settings")

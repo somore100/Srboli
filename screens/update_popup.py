@@ -68,6 +68,8 @@ class UpdatePopup(Popup):
         self.how = how or kind()
         self._cancel = threading.Event()
         self._busy = False
+        self._phone = None          # (Updater, activity) once a phone download is known
+        self._poll = None
         self.found = None
         box = BoxLayout(orientation="vertical", spacing=dp(8), padding=dp(6))
         self.head = Label(text="Asking GitHub...", font_size=sp(16), size_hint_y=None,
@@ -87,13 +89,12 @@ class UpdatePopup(Popup):
         row = BoxLayout(size_hint_y=None, height=dp(46), spacing=dp(8))
         self.go_btn = Button(text="", disabled=True, font_size=sp(13))
         self.go_btn.bind(on_release=lambda *a: self.go())
-        later = Button(text="Close", font_size=sp(13), size_hint_x=0.5)
-        later.bind(on_release=lambda *a: self.dismiss())
+        self.close_btn = Button(text="Close", font_size=sp(13), size_hint_x=0.5)
+        self.close_btn.bind(on_release=lambda *a: self.dismiss())
         row.add_widget(self.go_btn)
-        row.add_widget(later)
+        row.add_widget(self.close_btn)
         box.add_widget(row)
         super().__init__(title="Updates", content=box, size_hint=(0.92, 0.8), **kw)
-        self.bind(on_dismiss=lambda *a: self._cancel.set())
         if found:
             self.show(found)
 
@@ -123,45 +124,63 @@ class UpdatePopup(Popup):
             size = f" ({found['size'] // 1_000_000} MB)" if found["size"] else ""
             self.go_btn.text = BUTTON[self.how] + size
             self.go_btn.disabled = False
+            if self.how == "apk" and ANDROID:
+                self._pick_up()
             return
         self.go_btn.text = "Open the download page"
         self.go_btn.disabled = False
 
-    def progress(self, done, total):
-        if total:
-            _later(setattr, self.status, "text", f"Downloading... {done * 100 // total}%")
-
     def go(self):
-        if self.found is None or self._busy:
+        if self.found is None:
+            return
+        if self._busy:
+            self.stop()
             return
         if self.how == "source" or not self.found["url"]:
             webbrowser.open(core.PAGE)
             return
-        updater = activity = None
         if self.how == "apk":
-            # classes must be fetched here: other threads cannot find the app's own
-            from jnius import autoclass
-            updater = autoclass("org.somore100.srboli.Updater")
-            activity = autoclass("org.kivy.android.PythonActivity").mActivity
-            if not updater.allowed(activity):
-                updater.askPermission(activity)
-                self.status.text = ("Turn on \"Allow from this source\" for Srboli, come "
-                                    "back and press the button again.")
-                return
-        self._busy, self.go_btn.disabled = True, True
-        self.status.text = "Downloading..."
-        threading.Thread(target=self._get, args=(updater, activity), daemon=True).start()
+            self._phone_go()
+            return
+        self._cancel = threading.Event()
+        self._working("Downloading...")
+        threading.Thread(target=self._get, args=(self._cancel,), daemon=True).start()
 
-    def _get(self, updater, activity):
-        found, stop = self.found, self._cancel.is_set
+    def stop(self):
+        self._cancel.set()
+        if self._poll is not None:
+            self._poll.cancel()
+            self._poll = None
+            updater, activity = self._phone
+            number = (state().get("download") or {}).get("id")
+            if number is not None:
+                updater.remove(activity, number)
+            remember(download=None)
+            self._rest("Stopped.")
+
+    def _working(self, message):
+        """A download is running: the popup can be hidden and the button stops it."""
+        global _running
+        _running = self
+        self._busy = True
+        self.status.text = message
+        self.go_btn.text, self.go_btn.disabled = "Stop download", False
+        self.close_btn.text = "Hide"
+
+    def _rest(self, message):
+        global _running
+        _running = None
+        self._busy = False
+        self.status.text = message
+        self.close_btn.text = "Close"
+        self.go_btn.text = BUTTON[self.how]
+        self.go_btn.disabled = False
+
+    # ----- computers: our own thread, which runs on while the window is minimised -----
+    def _get(self, cancel):
+        found, stop = self.found, cancel.is_set
         try:
-            if self.how == "apk":
-                path = core.download(found, app_data.subdir("updates"), self.progress, stop)
-                address = updater.toDownloads(activity, path, found["name"])
-                os.remove(path)
-                updater.install(activity, address)
-                done = "Android's installer is asking. If nothing appears, open the file in Downloads."
-            elif self.how == "appimage":
+            if self.how == "appimage":
                 core.replace_appimage(found, os.environ["APPIMAGE"], self.progress, stop)
                 done = "Done. Close Srboli and open it again to use the new version."
             else:
@@ -175,23 +194,114 @@ class UpdatePopup(Popup):
                                         "installer, then open Srboli again.")
             _later(self._done, done)
         except Exception as e:
-            _later(self._failed, str(e))
-        finally:
-            if activity is not None:
-                import jnius
-                jnius.detach()
+            _later(self._failed, "Stopped." if stop() else f"It did not work: {e}")
+
+    def progress(self, done, total):
+        if total and not self._cancel.is_set():
+            _later(setattr, self.status, "text", f"Downloading... {done * 100 // total}%")
 
     def _done(self, message):
-        self._busy = False
-        self.status.text = message
+        self._rest(message)
+        self.go_btn.disabled = True
 
     def _failed(self, message):
-        self._busy, self.go_btn.disabled = False, False
-        self.status.text = f"It did not work: {message}"
+        self._rest(message)
+
+    # ----- phones: Android's download manager, which needs no open app -----
+    def _android(self):
+        if self._phone is None:
+            # classes must be fetched on the main thread: others cannot find the app's own
+            from jnius import autoclass
+            self._phone = (autoclass("org.somore100.srboli.Updater"),
+                           autoclass("org.kivy.android.PythonActivity").mActivity)
+        return self._phone
+
+    def _pick_up(self):
+        """A download of this version was started before: show how far it is."""
+        saved = state().get("download") or {}
+        if saved.get("version") != self.found["version"]:
+            return
+        updater, activity = self._android()
+        if updater.status(activity, saved["id"]) != "gone":
+            self._watch()
+
+    def _watch(self):
+        self._working("Downloading...")
+        self._poll = Clock.schedule_interval(lambda dt: self._look_at_download(), 1.0)
+        self._look_at_download()
+
+    def _phone_go(self):
+        updater, activity = self._android()
+        try:
+            if not updater.allowed(activity):
+                updater.askPermission(activity)
+                self.status.text = ("Turn on \"Allow from this source\" for Srboli, come "
+                                    "back and press the button again.")
+                return
+            old = (state().get("download") or {}).get("id")
+            if old is not None:
+                updater.remove(activity, old)       # no pile of old APKs in Downloads
+            number = updater.start(activity, self.found["url"], self.found["name"])
+        except Exception as e:
+            self.status.text = f"It did not work: {e}"
+            return
+        remember(download={"id": number, "version": self.found["version"]})
+        self._watch()
+
+    def _look_at_download(self):
+        updater, activity = self._phone
+        number = (state().get("download") or {}).get("id")
+        answer = updater.status(activity, number).split() if number is not None else ["gone"]
+        if answer[0] in ("running", "waiting"):
+            done, total = int(answer[1]), int(answer[2])
+            percent = f" {done * 100 // total}%" if total > 0 else ""
+            self.status.text = (f"Waiting for the network...{percent}" if answer[0] == "waiting"
+                                else f"Downloading...{percent}\nYou can leave Srboli; "
+                                     "it carries on.")
+            return True
+        self._poll.cancel()
+        self._poll = None
+        if answer[0] != "done":
+            updater.remove(activity, number)
+            remember(download=None)
+            self._rest("It did not work: the download failed. Try again.")
+            return False
+        self.status.text = "Checking the file..."
+        self.go_btn.disabled = True
+        threading.Thread(target=self._check, args=(number,), daemon=True).start()
+        return False
+
+    def _check(self, number):
+        updater, activity = self._phone
+        try:
+            _later(self._checked, number, updater.sha256(activity, number), "")
+        except Exception as e:
+            _later(self._checked, number, "", str(e))
+        finally:
+            import jnius
+            jnius.detach()
+
+    def _checked(self, number, digest, problem):
+        updater, activity = self._phone
+        if digest != self.found["sha256"]:
+            updater.remove(activity, number)
+            remember(download=None)
+            self._rest("It did not work: " +
+                       (problem or "the download is damaged or was changed. Try again."))
+            return
+        self._rest("Android's installer is asking. If nothing appears, press Install.")
+        self.go_btn.text = "Install"
+        updater.install(activity, updater.address(activity, number))
+
+
+_running = None      # the popup whose download is still going, hidden or not
 
 
 def check_now():
     """The button in Settings."""
+    if _running is not None:
+        _running.open()
+        return _running
     popup = UpdatePopup()
     popup.open()
     popup.look()
