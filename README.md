@@ -121,7 +121,13 @@ Good to know:
 
 ## Status and roadmap
 
-Latest release: **5.98**.
+Latest release: **5.99**.
+
+**New in 5.99** (some of it still being tried on real devices)
+
+- **Duplicate finder:** a Duplicates tab in Disk Space finds files with the same contents. Nothing is removed unless you tick it, and one copy always stays.
+- **Advanced search:** File Explorer can look through folders by name, by the text inside files, and by size or date.
+- A big text file now says it is opening, instead of looking stuck while it loads.
 
 **New in 5.98** (some of it still being tried on real devices)
 
