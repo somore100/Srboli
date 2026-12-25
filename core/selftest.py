@@ -41,6 +41,10 @@ def check_data_files():
         from core.dictation_core import engine_problem
         if engine_problem():
             problems.append(engine_problem())
+        try:                                # pygame hides this until sound is wanted
+            importlib.import_module("pygame.mixer")
+        except ImportError as e:
+            problems.append(f"sound mixer does not load: {e}")
     return problems
 
 

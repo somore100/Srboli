@@ -10,7 +10,9 @@ env:
 jobs:
   linux:
     name: Linux AppImage, deb, rpm
-    runs-on: ubuntu-latest
+    # an old system on purpose: what is built here needs this glibc or newer. "latest"
+    # moved to a new Ubuntu and the sound mixer stopped loading on older computers
+    runs-on: ubuntu-22.04
     timeout-minutes: 15
     steps:
       - name: Checkout
@@ -38,6 +40,9 @@ jobs:
       - name: No GPL code in the build
         shell: bash
         run: python ci/check_licences.py dist/Srboli
+      - name: Runs on older systems too
+        shell: bash
+        run: python ci/check_glibc.py dist/Srboli 2.35
       - name: Self-test (every tool loads)
         shell: bash
         run: |
