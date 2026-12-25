@@ -20,7 +20,7 @@ KV = """
             size: max(0, self.width - 2 * self.padding), dp(6)
             radius: [dp(3)]
         Color:
-            rgba: T.ACCENT[:3] + (0.45 if self.disabled else 1,)
+            rgba: T.ACCENT[:3] + ((0.45 if self.disabled else 1) if self.value_normalized else 0,)
         RoundedRectangle:
             pos: self.x + self.padding, self.center_y - dp(3)
             size: max(0, self.width - 2 * self.padding) * self.value_normalized, dp(6)

@@ -70,9 +70,9 @@ def _note(text):
 
 def streamed(path):
     """A sound read as it plays, or None where that is not possible: a phone (Kivy's
-    loader streams there), WAV (small once decoded, and pygame can't seek in it) and
-    what pygame can't play."""
-    if "ANDROID_ARGUMENT" not in os.environ and not path.lower().endswith(".wav"):
+    loader streams there) and what pygame can't play. WAV goes this way too: Kivy's
+    SDL2 sound never says where it is, so the bar stood still."""
+    if "ANDROID_ARGUMENT" not in os.environ:
         try:
             from core.stream_sound import StreamSound
             return StreamSound(path)

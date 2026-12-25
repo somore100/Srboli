@@ -1,7 +1,27 @@
 # core/stream_sound.py - a sound played while it is read, on a computer (pygame's music
 # channel). Kivy's own loader decodes a whole file into memory first: 1.3 GB and a
 # stuck window for an hour of MP3. Answers to the names of Kivy's Sound. No Kivy.
+#
+# A file is opened on a thread of its own. Two threads in pygame's music calls at once
+# corrupt memory and kill the app, so they take turns. Closing a song never waits for that
+# turn (the file being opened may be slow): the new file replaces the old one anyway.
+import contextlib
+import threading
+
 from core import audio_length
+
+_turn = threading.RLock()
+
+
+@contextlib.contextmanager
+def _if_free():
+    """True while the music channel is ours; False when a file is being opened."""
+    got = _turn.acquire(blocking=False)
+    try:
+        yield got
+    finally:
+        if got:
+            _turn.release()
 
 
 class StreamSound:
@@ -19,8 +39,9 @@ class StreamSound:
         self._at, self._on, self._loop, self._volume = 0.0, False, False, 1.0
 
     def _load(self):
-        self._music.load(self.path)
-        StreamSound.owner = self
+        with _turn:
+            self._music.load(self.path)
+            StreamSound.owner = self
 
     def _mine(self):
         return StreamSound.owner is self
@@ -29,6 +50,10 @@ class StreamSound:
         self._start(self._at)
 
     def _start(self, at):
+        with _turn:
+            self._play_from(at)
+
+    def _play_from(self, at):
         if not self._mine():
             self._load()
         loops = -1 if self._loop else 0
@@ -47,15 +72,17 @@ class StreamSound:
             self._at = position
 
     def stop(self):
-        if self._on and self._mine():
-            self._music.stop()
+        with _if_free() as free:
+            if free and self._on and self._mine():
+                self._music.stop()
         self._at, self._on = 0.0, False
 
     def unload(self):
         self.stop()
-        if self._mine():                        # never another song's file
-            StreamSound.owner = None
-            getattr(self._music, "unload", lambda: None)()
+        with _if_free() as free:
+            if free and self._mine():           # never another song's file
+                StreamSound.owner = None
+                getattr(self._music, "unload", lambda: None)()
 
     def get_pos(self):
         if not self._on or not self._mine():
@@ -74,8 +101,9 @@ class StreamSound:
     @volume.setter
     def volume(self, value):
         self._volume = value
-        if self._mine():
-            self._music.set_volume(value)
+        with _if_free() as free:
+            if free and self._mine():
+                self._music.set_volume(value)
 
     @property
     def loop(self):

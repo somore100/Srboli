@@ -1,5 +1,7 @@
 # main.py — Srboli (version: core/version.py)
 import sys, os
+from core import audio_env as _audio_env
+_audio_env.prefer_alsa(os.environ)          # before anything starts sound
 # `main.py --open paint` starts on that tool (shortcuts from the Shortcut Creator use it).
 # Stripped first of all, before anything can import Kivy: Kivy aborts on flags it doesn't know.
 from core import launch_target as _lt
