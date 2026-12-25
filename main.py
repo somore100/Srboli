@@ -425,6 +425,8 @@ class SrboliApp(App):
                     _bl.log(f"open-with failed: {e}")
 
         def go(dt):
+            if _bl and item.get("kind") == "file":       # the kind of file, never its name
+                _bl.log(f"open-with: a {os.path.splitext(item.get('path', ''))[1] or 'plain'} file")
             # a sound opens the small player first; "Open in Srboli" there
             # leads to the full chooser
             if open_with_core.is_audio(item) and not item.get("from_overlay"):
@@ -434,6 +436,8 @@ class SrboliApp(App):
                         getattr(self.root.get_screen("music"), "_stop", lambda: None)()
                     MiniPlayer(item["path"], item.get("name"),
                                on_open_in_app=chooser).show()
+                    if _bl:
+                        _bl.log("open-with: small player on screen")
                     return
                 except Exception as e:
                     if _bl:
@@ -601,6 +605,9 @@ class SrboliApp(App):
             _pending = dashboard_core.load_order(
                 effective_menu_order(), GROUPS, settings_cfg.get("group_overrides"),
                 settings_cfg.get("pinned", ()), settings_cfg.get("recent", ()))
+            # a phone takes about a second over these: they wait until they are opened
+            _slow = ("fast_transfer", "gallery") if _ON_ANDROID else ()
+            _pending = [r for r in _pending if r not in _slow]
             _last_input = [_PClock.get_time()]
 
             def _note_input(*a):
@@ -616,7 +623,7 @@ class SrboliApp(App):
                     return False
                 # Building a screen blocks the UI for as long as it takes, so
                 # only do it when the user has been idle for a moment.
-                if _PClock.get_time() - _last_input[0] < 1.0:
+                if _PClock.get_time() - _last_input[0] < (2.0 if _ON_ANDROID else 1.0):
                     return True
                 route = _pending.pop(0)
                 if _bl:
@@ -631,8 +638,10 @@ class SrboliApp(App):
                     _bl.log(f"preload done  {route}")
                 return bool(_pending)
 
+            # on a phone, let the first taps and scrolls through before starting
             _PClock.schedule_once(
-                lambda dt: _PClock.schedule_interval(_preload_step, 0.1), 1.0)
+                lambda dt: _PClock.schedule_interval(_preload_step, 0.4 if _ON_ANDROID else 0.1),
+                4.0 if _ON_ANDROID else 1.0)
 
         # helper programs (ffmpeg, yt-dlp) Srboli downloaded are found like installed ones,
         # and the missing ones are fetched quietly, unless switched off in Settings
@@ -796,6 +805,8 @@ class SrboliApp(App):
 
         def go(target):
             if target.startswith("file:"):
+                if _bl:
+                    _bl.log("open request from a second launch")
                 try:
                     from kivy.core.window import Window
                     Window.raise_window()

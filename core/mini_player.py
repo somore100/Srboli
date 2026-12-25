@@ -6,6 +6,9 @@
 # the app stays usable.
 # fmt_time / clamp / clean_title / siblings / next_sibling are pure.
 import os
+import sys
+import threading
+import time
 
 AUDIO_EXT = {".mp3", ".wav", ".ogg", ".flac", ".m4a", ".aac", ".opus", ".oga"}
 _FULLWIDTH = {"【": "[", "】": "]", "（": "(", "）": ")", "「": "[", "」": "]",
@@ -51,17 +54,45 @@ def next_sibling(path, loop=False):
     return sib[0] if loop else None
 
 
-def load_sound(path):
-    """Streamed on a computer. Kivy's loader on a phone (it streams there), for WAV (small
-    once decoded, and pygame can't seek in it) and for what pygame can't play."""
+_loading = threading.Lock()         # there is one music channel: one load at a time
+_wanted = [0]                       # the newest load asked for
+
+
+def _note(text):
+    """A line in the start-up log, so a stuck window can be told apart afterwards."""
+    try:
+        from core import bootlog
+        if bootlog._path:                       # only when the app itself keeps one
+            bootlog.log(text)
+    except Exception:
+        pass
+
+
+def streamed(path):
+    """A sound read as it plays, or None where that is not possible: a phone (Kivy's
+    loader streams there), WAV (small once decoded, and pygame can't seek in it) and
+    what pygame can't play."""
     if "ANDROID_ARGUMENT" not in os.environ and not path.lower().endswith(".wav"):
         try:
             from core.stream_sound import StreamSound
             return StreamSound(path)
         except Exception as e:
             print(f"can't stream it, loading it whole: {e}")
+    return None
+
+
+def load_sound(path):
+    sound = streamed(path)
+    if sound is not None:
+        return sound
     from kivy.core.audio import SoundLoader
     return SoundLoader.load(path)
+
+
+def in_background():
+    """Linux: starting the sound system can stall there, and the desktop calls a window
+    that waits for it "not responding"."""
+    return sys.platform.startswith("linux") and "ANDROID_ARGUMENT" not in os.environ
 
 
 def close_open():
@@ -93,6 +124,7 @@ class MiniPlayer:
         self._paused_at = 0
         self._Clock, self._Window, self._dp = Clock, Window, dp
         self._loader = loader or load_sound
+        self._ticket = 0
         self._sibs = siblings(path)
         self.sound = None
         self._tick_ev = None
@@ -213,18 +245,54 @@ class MiniPlayer:
     def _load(self, path, name):
         self.path = path
         self.title.text = clean_title(name or os.path.basename(path))
-        self.sound = self._loader(path)
-        if self.sound:
-            self.sound.volume = self.vol.value
-            self.sound.loop = self._loop
+        self.sound = None
         self._paused_at = 0
+        self.loading = True
+        _wanted[0] += 1
+        ticket = self._ticket = _wanted[0]
+        if self._loader is not load_sound or not in_background():
+            self._loaded(ticket, self._loader(path))
+            return
+        self.time.text = "Opening..."
+        started = time.monotonic()
+
+        def work():
+            with _loading:
+                if ticket != _wanted[0]:        # another song was asked for meanwhile
+                    return
+                _note("sound: starting")
+                sound = streamed(path)
+                _note(f"sound: ready after {time.monotonic() - started:.1f}s")
+            self._Clock.schedule_once(lambda dt: self._loaded(ticket, sound))
+
+        def slow(dt):
+            if self.loading and ticket == self._ticket:
+                self.time.text = "Still opening: the sound system is slow to answer"
+
+        threading.Thread(target=work, daemon=True).start()
+        self._Clock.schedule_once(slow, 6)
+
+    def _loaded(self, ticket, sound):
+        if ticket != self._ticket or not self.loading:
+            return                              # closed, or another song since
+        self.loading = False
+        if sound is None and self._loader is load_sound and in_background():
+            from kivy.core.audio import SoundLoader
+            sound = SoundLoader.load(self.path)
+        self.sound = sound
+        if sound:
+            sound.volume = self.vol.value
+            sound.loop = self._loop
+        if self._open:
+            self._start()
 
     def show(self):
         close_open()
         MiniPlayer.current = self
         self._Window.add_widget(self.panel)
         self._open = True
-        self._start()
+        if not self.loading:
+            self._start()
         self._tick_ev = self._Clock.schedule_interval(self._tick, 0.25)
 
     def _start(self):
@@ -299,9 +367,9 @@ class MiniPlayer:
             self.sound.stop()
             self.sound.unload()
         self._load(path, os.path.basename(path))
-        self._start()
 
     def _stop(self):
+        self.loading = False
         if self._tick_ev:
             self._tick_ev.cancel()
             self._tick_ev = None

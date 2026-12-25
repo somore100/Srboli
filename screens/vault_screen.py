@@ -61,9 +61,22 @@ def saved_folder():
     return saved.get("folder") or default_folder()
 
 
+def offer_once(ident):
+    """True the first time it is asked about this vault."""
+    note = read_json(_cfg_path(), {})
+    asked = note.get("asked_finger", [])
+    if not ident or ident in asked:
+        return False
+    write_json_atomic(_cfg_path(), dict(note, asked_finger=asked + [ident]))
+    return True
+
+
 def remember_folder(folder):
     inside = os.path.relpath(os.path.abspath(folder), app_data.get_data_dir())
     note = {"folder": folder}
+    asked = read_json(_cfg_path(), {}).get("asked_finger")
+    if asked:
+        note["asked_finger"] = asked
     if not inside.startswith(".."):
         note["in_data"] = inside
     write_json_atomic(_cfg_path(), note)
@@ -105,7 +118,8 @@ def _row(*widgets, height=46):
 
 def _secret(hint, on_enter=None):
     box = TextInput(hint_text=hint, password=True, multiline=False, size_hint_y=None,
-                    height=dp(44), font_size=sp(15), write_tab=False)
+                    height=dp(44), font_size=sp(15), write_tab=False,
+                    keyboard_suggestions=False)     # a phone keyboard must not "correct" it
     if on_enter:
         box.bind(on_text_validate=lambda *a: on_enter())
     return box
@@ -360,7 +374,14 @@ class VaultScreen(ToolScreen):
         self._warn_if_it_goes()
         password = _secret("Password", lambda: self.unlock(password.text))
         self.fields = [password]
-        body.add_widget(password)
+        show = _btn("Show", lambda: None, 44, size_hint_x=None, width=dp(64))
+
+        def reveal():
+            password.password = not password.password
+            show.text = "Show" if password.password else "Hide"
+        show.bind(on_release=lambda *a: reveal())
+        self.reveal = reveal
+        body.add_widget(_row(password, show, height=44))
         body.add_widget(_btn("Unlock", lambda: self.unlock(password.text), 54, primary=True))
         ident = self._vault_id()
         if ident and bio.enabled(ident):
@@ -389,7 +410,25 @@ class VaultScreen(ToolScreen):
 
     def unlock(self, password):
         folder = self.folder
-        self.run("Unlocking...", lambda: V.Vault.unlock(folder, password), self._opened)
+
+        def done(vault):
+            self._opened(vault)
+            self.offer_fingerprint()
+        self.run("Unlocking...", lambda: V.Vault.unlock(folder, password), done)
+
+    def offer_fingerprint(self):
+        """After the first password unlock, ask once; the button on the open vault stays."""
+        if self.vault is None or not bio.supported():
+            return None
+        ident = self.vault.head["id"]
+        if bio.enabled(ident) or not offer_once(ident):
+            return None
+        pop = _popup("Fingerprint unlock", [
+            _text("Open this vault with your fingerprint next time?"),
+            _btn("Turn it on", lambda: (pop.dismiss(), self.toggle_finger()), primary=True),
+            _btn("Not now", lambda: pop.dismiss(), 40)])
+        pop.open()
+        return pop
 
     def unlock_finger(self):
         folder, session = self.folder, self._session

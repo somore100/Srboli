@@ -21,7 +21,7 @@
 | **Math Steps** | Type an equation or expression and solve it line by line: every line is checked, the first wrong one is explained ("a sign looks wrong", "you moved 3 across `=` without flipping it"), three levels of hints, and a full solution on request. Covers linear and quadratic equations (factoring, square root, quadratic formula) and simplifying; other polynomials are checked but not solved. Practice problems are picked by measured complexity (1-10, from steps, degree, brackets, fractions and so on). A Side work panel has a calculator, Auto-calc works out the numbers in your step, and both are counted in the summary |
 | **Clock & Calculator** | Clock, stopwatch, alarm, real calculator |
 | **System Stats** | CPU / RAM / Disk / GPU + live FPS & ping graphs, plus an always-on-top overlay window. On Android, where the system hides total CPU load, it shows Srboli's own CPU use, and network totals come from Android's traffic counters |
-| **Gallery Sorter** | Sort images and videos into folders, in-app video player. Remembers your sources, destinations and the picture you were on; next visit asks "Continue where you left off?" |
+| **Gallery Sorter** | Sort images and videos into folders, in-app video player. Remembers your sources, destinations and the picture you were on; next visit asks "Continue where you left off?". A phone starts on the camera photos, and "Simple view" shows one picture with the albums under it |
 | **Music Player** | Playlist manager with pygame playback, tap-or-drag seek bar and volume control. Playback speed 0.5x to 2x |
 | **Randomizer Tools** | Number / password / dice / list / coin picker, Wheel of Names (weighted, numbers mode) |
 | **Morse Code** | Text ⇄ Morse code, with a tap-to-type keypad |

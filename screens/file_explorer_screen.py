@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 
 from kivy.app import App
 from kivy.clock import Clock
@@ -49,6 +50,8 @@ def _system_open(path):
 
 
 HOLD = 0.55                 # press a row this long to start selecting (no keyboard needed)
+ROWS_AT_ONCE = 24                   # about two screens of rows
+SETTLE = 0.35                       # taps ignored just after another folder appears
 
 
 class _Row(Button):
@@ -67,6 +70,10 @@ class _Row(Button):
             self._on_tap()
 
     def _long(self, dt):
+        if dt > HOLD + 0.2:
+            # the app was busy: the finger may already be up and its news still waiting
+            self._timer = Clock.schedule_once(self._long, 0.1)
+            return
         self._timer, self._held = None, True
         self._on_hold()
 
@@ -92,6 +99,18 @@ class _Row(Button):
         return super().on_touch_up(touch)
 
 
+class _Rows(BoxLayout):
+    """The list. Just after another folder appears, a tap was meant for the old one."""
+
+    ready_at = 0.0
+
+    def on_touch_down(self, touch):
+        if (time.monotonic() < self.ready_at and self.collide_point(*touch.pos)
+                and not getattr(touch, "is_mouse_scrolling", False)):
+            return True
+        return super().on_touch_down(touch)
+
+
 class FileExplorerScreen(ToolScreen):
     title = "File Explorer"
 
@@ -104,6 +123,8 @@ class FileExplorerScreen(ToolScreen):
         self.hidden = False
         self._busy = False
         self._plain = None
+        self._fill = None                 # rows still being added, a few per frame
+        self._shown = None                # the folder on screen
 
         nav = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(6))
         nav.add_widget(_btn("Up", self.up, size_hint_x=None, width=dp(56)))
@@ -126,7 +147,7 @@ class FileExplorerScreen(ToolScreen):
         self.body.add_widget(find)
 
         sv = ScrollView(do_scroll_x=False)
-        self.rows = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(3))
+        self.rows = _Rows(orientation="vertical", size_hint_y=None, spacing=dp(3))
         self.rows.bind(minimum_height=self.rows.setter("height"))
         sv.add_widget(self.rows)
         self.sv = sv
@@ -287,7 +308,12 @@ class FileExplorerScreen(ToolScreen):
         return self._plain
 
     def refresh(self):
+        """The first screenful at once, the rest a few per frame: a folder of hundreds
+        must not hold up the taps and the scrolling."""
         self.path_in.text = self.folder
+        if self._fill is not None:
+            self._fill.cancel()
+            self._fill = None
         self.rows.clear_widgets()
         self._rows, self._order = {}, []
         try:
@@ -295,36 +321,56 @@ class FileExplorerScreen(ToolScreen):
         except OSError as e:
             self.status.text = f"Can't open this folder: {e.strerror or e}"
             return
-        for name, path, is_dir, size in entries:
-            row = BoxLayout(size_hint_y=None, height=dp(42), spacing=dp(4))
-            if is_dir:
-                row.add_widget(Image(source=self._icon(path), size_hint_x=None, width=dp(36),
-                                     fit_mode="contain"))
-            else:
-                ext = os.path.splitext(name)[1][1:5].upper() or "FILE"
-                row.add_widget(Label(text=ext, size_hint_x=None, width=dp(36), font_size=sp(10),
-                                     color=theme.MUTED))
-            text = name if is_dir else f"{name}    ({core.human(size)})"
-            main = _Row(lambda p=path, d=is_dir: self.press(p, d),
-                        lambda p=path: self.long_press(p), text=text, font_size=sp(13),
-                        halign="left", valign="middle", shorten=True, shorten_from="right")
-            self._normal = list(main.background_color)
-            self._rows[path] = main
-            self._order.append(path)
-            main.bind(size=lambda w, v: setattr(w, "text_size", (v[0] - dp(16), v[1])))
-            row.add_widget(main)
-            row.add_widget(_btn("...", lambda p=path, d=is_dir: self.actions(p, d),
-                                size_hint_x=None, width=dp(44)))
-            self.rows.add_widget(row)
+        self._order = [path for _name, path, _d, _size in entries]
+        # never act on something that is no longer in view (searched away, deleted)
+        shown = set(self._order)
+        self.selected = [p for p in self.selected if p in shown]
+        waiting = list(entries)
+
+        def add(*a):
+            for entry in waiting[:ROWS_AT_ONCE]:
+                self._add_row(*entry)
+            del waiting[:ROWS_AT_ONCE]
+            if not waiting:
+                self._fill = None
+            return bool(waiting)
+
+        if add():
+            self._fill = Clock.schedule_interval(add, 0)
         if not entries:
             self.status.text = "Nothing here."
         elif total > len(entries):
             self.status.text = f"Showing {len(entries)} of {total}. Search to find the rest."
         else:
             self.status.text = f"{total} item{'s' if total != 1 else ''}"
-        # never act on something that is no longer in view (searched away, deleted)
-        self.selected = [p for p in self.selected if p in self._rows]
         self._mark_selection()
+        if self.folder != self._shown:          # taps queued while it loaded are dropped
+            if self._shown is not None:
+                self.rows.ready_at = time.monotonic() + SETTLE
+            self._shown = self.folder
+
+    def _add_row(self, name, path, is_dir, size):
+        row = BoxLayout(size_hint_y=None, height=dp(42), spacing=dp(4))
+        if is_dir:
+            row.add_widget(Image(source=self._icon(path), size_hint_x=None, width=dp(36),
+                                 fit_mode="contain"))
+        else:
+            ext = os.path.splitext(name)[1][1:5].upper() or "FILE"
+            row.add_widget(Label(text=ext, size_hint_x=None, width=dp(36), font_size=sp(10),
+                                 color=theme.MUTED))
+        text = name if is_dir else f"{name}    ({core.human(size)})"
+        main = _Row(lambda p=path, d=is_dir: self.press(p, d),
+                    lambda p=path: self.long_press(p), text=text, font_size=sp(13),
+                    halign="left", valign="middle", shorten=True, shorten_from="right")
+        self._normal = list(main.background_color)
+        if path in self.selected:
+            main.background_color = theme.ACCENT
+        self._rows[path] = main
+        main.bind(size=lambda w, v: setattr(w, "text_size", (v[0] - dp(16), v[1])))
+        row.add_widget(main)
+        row.add_widget(_btn("...", lambda p=path, d=is_dir: self.actions(p, d),
+                            size_hint_x=None, width=dp(44)))
+        self.rows.add_widget(row)
 
     # ── one item ─────────────────────────────────────────────────────────
     def tap(self, path, is_dir):

@@ -107,6 +107,12 @@ def load_settings():
         data["preload_bg"] = False
         data["preload_v2"] = True
     data["preload_bg"] = bool(data.get("preload_bg", False))
+    # A phone builds tools in the background: it opens as fast as "when I open them"
+    # and most tools are then ready. Set once over whatever was saved before
+    # ("All at start-up" added seconds to every start); a later choice sticks.
+    if "ANDROID_ARGUMENT" in os.environ and not data.get("phone_start"):
+        data["lazy_load"], data["preload_bg"] = True, True
+        data["phone_start"] = True
     data["helpers_auto"] = bool(data.get("helpers_auto", True))
     data["advanced_logging"] = bool(data.get("advanced_logging", False))
     data["show_recent"] = bool(data.get("show_recent", True))

@@ -62,7 +62,17 @@ if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
     app_data.set_data_dir(tempfile.mkdtemp(), move_old=False)
     theme.install()
     EventLoop.ensure_window()
-    first = mini_player.MiniPlayer(files[0], "one", on_open_in_app=lambda: None)
+    from kivy.clock import Clock
+
+    def opened(player):
+        end = time.time() + 20
+        while player.loading and time.time() < end:
+            Clock.tick()
+            time.sleep(0.01)
+        assert not player.loading
+        return player
+
+    first = opened(mini_player.MiniPlayer(files[0], "one", on_open_in_app=lambda: None))
     assert type(first.sound).__name__ == "StreamSound"
     first.show()
     second = mini_player.MiniPlayer(files[2], "two", on_open_in_app=lambda: None)
@@ -70,4 +80,34 @@ if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
     assert mini_player.MiniPlayer.current is second and first.sound is None
     mini_player.close_open()
     assert mini_player.MiniPlayer.current is None
+
+    # a second streamed song while one plays: closing the first keeps the second
+    one = mini_player.MiniPlayer(files[0], "one", on_open_in_app=lambda: None)
+    one.show()
+    opened(one)
+    two = mini_player.MiniPlayer(files[1], "two", on_open_in_app=lambda: None)
+    opened(two)
+    two.show()
+    assert one.sound is None and two.sound.state == "play", two.sound.state
+    two.close()
+
+    # a sound system that does not answer: the window carries on meanwhile
+    import threading
+    stuck = threading.Event()
+    real = mini_player.streamed
+    mini_player.streamed = lambda path: stuck.wait(30) and None
+    try:
+        began = time.time()
+        slow = mini_player.MiniPlayer(files[0], "slow", on_open_in_app=lambda: None)
+        slow.show()
+        assert time.time() - began < 3 and slow.loading and slow.time.text == "Opening..."
+        slow.close()                            # and it can be closed
+        stuck.set()
+        for _ in range(20):
+            Clock.tick()
+            time.sleep(0.01)
+        assert slow.sound is None
+    finally:
+        mini_player.streamed = real
+        stuck.set()
 print("stream sound: OK")

@@ -20,6 +20,14 @@ from core.android_storage import shared_storage_root
 from screens.dialogs import confirm_popup, message_popup
 
 
+def _phone_hint(error):
+    """What to do about a refusal, which only Android needs telling."""
+    if isinstance(error, PermissionError) and "ANDROID_ARGUMENT" in os.environ:
+        return ("\n\nAndroid settings > Apps > Srboli > Permissions > allow file access "
+                "(all files), then try again.")
+    return ""
+
+
 class DataLocation(BoxLayout):
     def __init__(self, **kw):
         super().__init__(orientation="vertical", size_hint_y=None,
@@ -168,13 +176,14 @@ class DataLocation(BoxLayout):
         try:
             from core import export_core
             path, n = export_core.zip_folders(folders, export_core.export_dir(), prefix, extra)
+        except export_core.NothingToExport as e:
+            self._status.text = str(e)
+            message_popup("Nothing to export", str(e), size_hint=(0.9, 0.35))
+            return
         except Exception as e:
             self._status.color = (1, 0.5, 0.4, 1)
             self._status.text = f"Couldn't export: {e}"
-            message_popup("Export failed",
-                          f"{e}\n\nOn a phone: Android settings > Apps > Srboli > "
-                          "Permissions > allow file access (all files), then try again.",
-                          size_hint=(0.9, 0.5))
+            message_popup("Export failed", f"{e}{_phone_hint(e)}", size_hint=(0.9, 0.5))
             return
         self._status.color = (0.4, 1, 0.4, 1)
         self._status.text = f"Saved {n} files to {path}"
@@ -185,9 +194,7 @@ class DataLocation(BoxLayout):
             from core import diag_core, export_core
             path, n = diag_core.make_zip(export_core.export_dir())
         except Exception as e:
-            message_popup("Report failed", f"{e}\n\nOn a phone, allow file access "
-                          "for Srboli in Android settings and try again.",
-                          size_hint=(0.9, 0.5))
+            message_popup("Report failed", f"{e}{_phone_hint(e)}", size_hint=(0.9, 0.5))
             return
         self._status.color = (0.4, 1, 0.4, 1)
         self._status.text = f"Saved {path}"

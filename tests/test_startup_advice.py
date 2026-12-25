@@ -14,6 +14,22 @@ assert "Best start-up setting for this device: " + STARTUP["open"] in slow, slow
 fast = runner.speed_report([(30, "chess")] * 20)
 assert "Best start-up setting for this device: " + STARTUP["quiet"] in fast
 
+# a phone builds in the background: set once over an old choice, then left alone
+from screens.settings_screen import save_settings
+save_settings(dict(load_settings(), lazy_load=False, preload_bg=False))
+assert load_settings()["lazy_load"] is False              # a computer keeps its choice
+os.environ["ANDROID_ARGUMENT"] = "x"
+import screens.settings_screen as ss
+ss._cache.update(path=None, data=None)
+phone = load_settings()
+assert phone["lazy_load"] is True and phone["preload_bg"] is True
+save_settings(dict(phone, lazy_load=False, preload_bg=False))
+ss._cache.update(path=None, data=None)
+assert load_settings()["lazy_load"] is False              # the later choice sticks
+del os.environ["ANDROID_ARGUMENT"]
+save_settings(dict(load_settings(), lazy_load=True, preload_bg=False, phone_start=False))
+ss._cache.update(path=None, data=None)
+
 if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
     from screens.settings_screen import SettingsScreen
     from screens.tests_screen import TestsScreen

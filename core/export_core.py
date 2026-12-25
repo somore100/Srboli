@@ -27,6 +27,10 @@ def _is_secret(path, root):
     return rel in SECRET_FILES or os.path.basename(path) == "authkey"
 
 
+class NothingToExport(OSError):
+    pass
+
+
 def zip_folders(folders, dest_dir, prefix, extra_files=()):
     """Zip every file under `folders` (a list) into dest_dir/<prefix>_<time>.zip.
     Returns (zip_path, file_count). Raises OSError if nothing can be written or
@@ -42,7 +46,7 @@ def zip_folders(folders, dest_dir, prefix, extra_files=()):
         if os.path.isfile(path):
             files.append((path, os.path.dirname(path)))
     if not files:
-        raise OSError("There is nothing to export yet.")
+        raise NothingToExport("There is nothing to export yet.")
     os.makedirs(dest_dir, exist_ok=True)
     out = os.path.join(dest_dir, f"{prefix}_{time.strftime('%Y%m%d_%H%M%S')}.zip")
     seen = set()

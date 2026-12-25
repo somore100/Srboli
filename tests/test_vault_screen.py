@@ -87,6 +87,28 @@ sc.unlock("password3")
 tick(sc)
 assert sc.vault is not None
 
+# the fingerprint is offered once after a password unlock, on a phone that has a reader
+from screens import vault_screen as vsc                  # noqa: E402
+real = vsc.bio.supported, vsc.bio.enabled
+vsc.bio.supported, vsc.bio.enabled = lambda: True, lambda ident: False
+try:
+    sc.lock()
+    sc.unlock("password3")
+    tick(sc)
+    assert sc.vault is not None
+    ident = sc.vault.head["id"]
+    assert ident in vsc.read_json(vsc._cfg_path(), {})["asked_finger"]
+    assert sc.offer_fingerprint() is None                  # not asked again
+    vsc.remember_folder(tmp)
+    assert ident in vsc.read_json(vsc._cfg_path(), {})["asked_finger"]
+    sc.lock()
+    field = sc.fields[0]
+    assert field.password
+    sc.reveal()
+    assert not field.password
+finally:
+    vsc.bio.supported, vsc.bio.enabled = real
+
 from screens.file_lock_screen import FileLockScreen    # noqa: E402
 
 lock = FileLockScreen(name="file_lock")

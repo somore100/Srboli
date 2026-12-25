@@ -4,6 +4,7 @@
 # - In-app video player with time display and fading play button
 # - Frame strip as toggle option (not auto-load, prevents lag)
 # - Undo, subfolder sort buttons, multi-source
+# - On a phone starts on the camera folder; "Simple view" (screens/gallery_simple.py)
 
 import os, sys, json, shutil, threading, subprocess, time, math
 
@@ -45,6 +46,7 @@ from core.jsonio import read_json, write_json_atomic
 from core import gallery_session as gsess
 from core import safe_write, file_safety
 from core.android_storage import shared_storage_root
+from screens.gallery_simple import SimpleView
 from kivy.utils import platform as _plat
 ANDROID = (_plat == "android")
 if ANDROID:
@@ -443,6 +445,12 @@ class GallerySorterScreen(Screen):
         self._preview_ev = None  # pending (debounced) preview load
         self._del_popup  = None  # open delete-confirm popup, if any
         self._move_err   = ""
+        view = read_json(self._view_file(), {})
+        view = view if isinstance(view, dict) else {}
+        self._simple     = False
+        self._want_simple = bool(view.get("simple"))
+        self._recent     = [p for p in view.get("recent", []) if isinstance(p, str)]
+        self._found_albums = None   # album folders on the device, looked up once
 
         root = BoxLayout(orientation="vertical", spacing=dp(3), padding=dp(4))
 
@@ -482,6 +490,9 @@ class GallerySorterScreen(Screen):
         rescan_b = Button(text="Rescan", size_hint_x=0.3, font_size=sp(11))
         rescan_b.bind(on_release=lambda *a: self._reload_files(force=True))
         opts.add_widget(rescan_b)
+        simple_b = Button(text="Simple view", size_hint_x=0.36, font_size=sp(11))
+        simple_b.bind(on_release=lambda *a: self.set_simple(True))
+        opts.add_widget(simple_b)
         root.add_widget(opts)
 
         # ── main area ─────────────────────────────────────────────────────
@@ -491,7 +502,7 @@ class GallerySorterScreen(Screen):
         pbox = BoxLayout(orientation="vertical", size_hint_x=0.60, spacing=dp(2))
 
         # float for image + play overlay
-        self._pf = FloatLayout(size_hint_y=0.78)
+        self._pf = FloatLayout()
         self._preview_img = KivyImage(
             fit_mode="contain",
             size_hint=(1, 1), pos_hint={"x": 0, "y": 0})
@@ -521,7 +532,9 @@ class GallerySorterScreen(Screen):
         self._strip_btn.bind(on_release=self._open_strip)
         self._pf.add_widget(self._strip_btn)
 
-        pbox.add_widget(self._pf)
+        self._pf_slot = BoxLayout(size_hint_y=0.78)    # the preview moves between views
+        self._pf_slot.add_widget(self._pf)
+        pbox.add_widget(self._pf_slot)
 
         # info label (format, size, duration, resolution)
         self._info_lbl = Label(
@@ -607,16 +620,23 @@ class GallerySorterScreen(Screen):
         self._status.bind(size=self._status.setter("text_size"))
         bk = Button(text="Back", size_hint_x=None, width=dp(68))
         bk.bind(on_release=self._go_back)
-        bot.add_widget(self._status); bot.add_widget(bk)
+        self._status_slot = BoxLayout()
+        self._status_slot.add_widget(self._status)
+        bot.add_widget(self._status_slot); bot.add_widget(bk)
         root.add_widget(bot)
 
+        self._full = root
+        self._simple_view = SimpleView(self)
+        self._pf.bind(on_touch_down=self._swipe_start, on_touch_up=self._swipe_end)
         self.add_widget(root)
+        if self._want_simple:
+            self.set_simple(True)
 
     # ── lifecycle ─────────────────────────────────────────────────────────
     def on_enter(self, *a):
         Window.bind(on_key_down=self._key)
         if not self._sources:
-            Clock.schedule_once(lambda dt: self._offer_resume() or self._maybe_dcim_hint(), 0.4)
+            Clock.schedule_once(lambda dt: self._offer_resume() or self._add_camera(), 0.4)
     def on_leave(self, *a):
         Window.unbind(on_key_down=self._key)
         self._autosave_now()
@@ -662,7 +682,7 @@ class GallerySorterScreen(Screen):
         b2 = Button(text="Start fresh", size_hint_y=None, height=dp(46))
         b1.bind(on_release=lambda *a: (popup.dismiss(), self._resume(sess)))
         b2.bind(on_release=lambda *a: (popup.dismiss(), self._autosave_now(forget=True),
-                                       self._maybe_dcim_hint()))
+                                       self._add_camera()))
         layout.add_widget(b1)
         layout.add_widget(b2)
         popup.open()
@@ -683,58 +703,106 @@ class GallerySorterScreen(Screen):
         elif key == 127: self._delete()
         elif key == 32:  self._open_player()
 
-    # ── first-run hint ────────────────────────────────────────────────────
-    def _hint_file(self):
-        return os.path.join(app_data.subdir("gallery_state"), "hints.json")
-
-    def _maybe_dcim_hint(self):
-        if self._sources or self.manager is None or \
-                self.manager.current != "gallery":
+    # ── where to start ───────────────────────────────────────────────────
+    def _add_camera(self):
+        """A phone starts on its camera pictures: a new user needn't know they are
+        in "DCIM". + Source adds or changes folders."""
+        if self._sources or self.manager is None or self.manager.current != "gallery":
             return
         dcim = os.path.join(_home(), "DCIM")
         if not os.path.isdir(dcim):
-            return              # PC / no DCIM: the tip would just be noise
-        seen = read_json(self._hint_file(), {})
-        if isinstance(seen, dict) and seen.get("dcim_hint"):
-            return
+            return              # a computer: nothing obvious to start on
+        camera = os.path.join(dcim, "Camera")
+        start = camera if os.path.isdir(camera) and os.listdir(camera) else dcim
+        self._sources.append(start)
+        self._reload_files()
+        self._status.text = ("Showing your camera photos. + Source adds other folders."
+                             if start == camera else "Showing the DCIM folder.")
+
+    # ── simple view ──────────────────────────────────────────────────────
+    def _view_file(self):
+        return os.path.join(app_data.subdir("gallery_state"), "view.json")
+
+    def _save_view(self):
         try:
-            write_json_atomic(self._hint_file(), {"dcim_hint": True})
-        except Exception:
+            write_json_atomic(self._view_file(),
+                              {"simple": self._simple, "recent": self._recent[:30]})
+        except OSError:
             pass
-        layout = BoxLayout(orientation="vertical", padding=dp(10),
-                           spacing=dp(8))
-        lbl = Label(text=("Where are my photos?\n\n"
-                          "On a phone, camera photos and videos live in a "
-                          "folder called DCIM (Camera = your shots, "
-                          "Screenshots = screenshots).\n\n"
-                          "Start there, or pick any other folder."),
-                    halign="center", valign="middle", font_size=sp(14))
-        lbl.bind(size=lambda i, sz: setattr(i, "text_size", (sz[0], None)))
-        layout.add_widget(lbl)
-        popup = Popup(title="Tip", content=layout, size_hint=(0.9, 0.6),
-                      auto_dismiss=True)
 
-        def use_dcim(*_):
-            popup.dismiss()
-            if os.path.isdir(dcim):
-                self._sources.append(dcim)
-                self._reload_files()
-            else:
-                self._status.text = "No DCIM folder found - pick one."
-                self._add_source()
+    def set_simple(self, on):
+        if on == self._simple:
+            return
+        if on and self._queue:
+            self._status.text = "Commit the queued moves first."
+            return
+        self._simple = bool(on)
+        view = self._simple_view
+        slots = (view.picture, view.status) if on else (self._pf_slot, self._status_slot)
+        for widget, slot in zip((self._pf, self._status), slots):
+            widget.parent.remove_widget(widget)
+            slot.add_widget(widget)
+        self.clear_widgets()
+        self.add_widget(view if on else self._full)
+        if on:
+            self._found_albums = None
+            self._refresh_album_grid()
+        self._show_current()
+        self._save_view()
 
-        def pick(*_):
-            popup.dismiss()
-            self._add_source()
-        b1 = Button(text="Use DCIM", size_hint_y=None, height=dp(46))
-        b2 = Button(text="Pick a folder", size_hint_y=None, height=dp(46))
-        b3 = Button(text="Not now", size_hint_y=None, height=dp(46))
-        b1.bind(on_release=use_dcim)
-        b2.bind(on_release=pick)
-        b3.bind(on_release=lambda *a: popup.dismiss())
-        for b in (b1, b2, b3):
-            layout.add_widget(b)
-        popup.open()
+    def _albums(self):
+        """[(label, path)] for the simple view: your destinations and every album
+        folder on the device, the ones used last first."""
+        mine = []
+        for d in self._dest_tree:
+            mine.append((d["label"], d["path"]))
+            mine += [(f"{d['label']} / {x['label']}", x["path"]) for x in d.get("subs", [])]
+        if self._found_albums is None:
+            self._found_albums = self._scan_albums()
+        known = {p for _l, p in mine}
+        everything = mine + [(os.path.basename(p), p) for _l, p in self._found_albums
+                             if p not in known and p not in self._sources]
+        rank = {p: i for i, p in enumerate(self._recent)}
+        return sorted(everything, key=lambda a: rank.get(a[1], len(rank)))
+
+    def _refresh_album_grid(self):
+        if self._simple:
+            self._simple_view.fill(self._albums())
+
+    def new_album(self, name):
+        """A new folder among the pictures. "" when made, else why not."""
+        name = (name or "").strip()
+        if not name or name in (".", "..") or any(c in name for c in "/\\"):
+            return "Give it a plain name."
+        base = os.path.join(_home(), "Pictures")
+        if not os.path.isdir(base):
+            base = (os.path.dirname(self._sources[0].rstrip("/\\"))
+                    if self._sources else _home())
+        path = os.path.join(base, name)
+        try:
+            os.makedirs(path, exist_ok=True)
+        except OSError as e:
+            return str(e)
+        self._dest_tree.append({"label": name, "path": path, "subs": self._read_subs(path)})
+        self._refresh_dests()
+        return ""
+
+    def _used(self, dest):
+        self._recent = [dest] + [p for p in self._recent if p != dest]
+        self._save_view()
+        self._refresh_album_grid()
+
+    def _swipe_start(self, widget, touch):
+        if self._simple and widget.collide_point(*touch.pos):
+            touch.ud["gallery_swipe"] = touch.pos
+
+    def _swipe_end(self, widget, touch):
+        start = touch.ud.pop("gallery_swipe", None)
+        if start is None or not self._simple:
+            return
+        dx, dy = touch.x - start[0], touch.y - start[1]
+        if abs(dx) > dp(60) and abs(dx) > 2 * abs(dy):
+            self._step(1 if dx < 0 else -1)
 
     # ── clear (memory only, never touches files on disk) ──────────────────
     def _clear_popup(self):
@@ -924,10 +992,7 @@ class GallerySorterScreen(Screen):
             popup.dismiss()
         btn.bind(on_release=_sel); popup.open()
 
-    def _add_albums(self, *a):
-        """List every folder under DCIM / Pictures / Movies / Download (and
-        under the added source folders) so existing albums can be picked as
-        destinations in one go instead of browsing for each."""
+    def _scan_albums(self):
         roots = [os.path.join(_home(), d)
                  for d in ("DCIM", "Pictures", "Movies", "Download")]
         roots += [x for x in self._sources if x not in roots]
@@ -940,6 +1005,13 @@ class GallerySorterScreen(Screen):
                         found.append((f"{os.path.basename(r)}/{name}", p))
             except Exception:
                 pass
+        return found
+
+    def _add_albums(self, *a):
+        """List every folder under DCIM / Pictures / Movies / Download (and
+        under the added source folders) so existing albums can be picked as
+        destinations in one go instead of browsing for each."""
+        found = self._scan_albums()
         known = {d["path"] for d in self._dest_tree}
         found = [(l, p) for l, p in found if p not in known]
         if not found:
@@ -1048,6 +1120,7 @@ class GallerySorterScreen(Screen):
                 sr.add_widget(srm)
                 self._dest_grid.add_widget(sr)
         self._refresh_sort_buttons()
+        self._refresh_album_grid()
 
     def _refresh_sort_buttons(self):
         self._sort_row.clear_widgets()
@@ -1073,7 +1146,10 @@ class GallerySorterScreen(Screen):
         if not self._guard("sort"):
             return
         src = self._files[self._index]
-        if self._instant:
+        if os.path.dirname(os.path.abspath(src)) == os.path.abspath(dest):
+            self._status.text = "It is already in that album."
+            return
+        if self._instant or self._simple:       # the simple view has no Commit button
             # Move on a worker thread (a cross-storage move copies the whole
             # file) and ignore taps until it is finished - queued taps used
             # to fire later and move the NEXT files unseen.
@@ -1097,6 +1173,7 @@ class GallerySorterScreen(Screen):
                         if self._index >= len(self._files):
                             self._index = max(0, len(self._files) - 1)
                         self._show_current()
+                        self._used(dest)
                         self._status.text = f"Moved to {os.path.basename(dest)}"
                     else:
                         self._status.text = f"Move error: {err}"
@@ -1204,6 +1281,9 @@ class GallerySorterScreen(Screen):
 
     # ── preview ───────────────────────────────────────────────────────────
     def _show_current(self):
+        current = self._files[self._index] if self._files and \
+            self._index < len(self._files) else None
+        self._simple_view.show_time(current, self._index, len(self._files))
         if not self._files:
             self._preview_img.source  = ""
             self._file_lbl.text       = ("No files" if self._sources else

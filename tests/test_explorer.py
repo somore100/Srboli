@@ -61,8 +61,42 @@ sc.hold(f, move=False); assert not sc.paste_btn.disabled
 core.video_player_core.trash = lambda p, *a: (os.remove(p), "the trash")[1]
 sc.delete(f); assert not os.path.exists(f) and "trash" in sc.status.text
 sc.actions(a, False)
+from kivy.base import EventLoop
+
+# a folder of hundreds: the first rows at once, the rest over the next frames
+big = tempfile.mkdtemp()
+for i in range(120):
+    open(os.path.join(big, f"f{i:03}.txt"), "w").close()
+sc.go(big)
+assert len(sc.rows.children) == 24 and len(sc._order) == 120
+sc.select_all()
+for _ in range(40):
+    EventLoop.idle()
+assert len(sc.rows.children) == 120 and sc._fill is None
+assert all(b.background_color == sc._rows[sc._order[0]].background_color for b in sc._rows.values())
+sc.clear_selection()
+sc.go(d)                                            # leaving while it fills is fine
+assert sc.rows.ready_at > 0
+
+
+class Tap:
+    pos, is_mouse_scrolling = sc.rows.center, False
+
+
+assert sc.rows.on_touch_down(Tap()) is True         # a tap meant for the old list
+assert not sc.selected and sc.folder == d
+
+# a long press does not fire on a stalled frame before the lift has been read
+from screens.file_explorer_screen import _Row
+held = []
+row = _Row(lambda: None, lambda: held.append(1))
+row._long(1.5)
+assert not held and row._timer is not None
+row._stop()                                         # the queued lift arrives
+for _ in range(10):
+    EventLoop.idle()
+assert not held
 if len(sys.argv) > 1:
-    from kivy.base import EventLoop
     Window.children[0].dismiss(animation=False)
     Window.size = (420, 700)
     for _ in range(20): EventLoop.idle()
