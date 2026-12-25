@@ -15,6 +15,7 @@ TEXT_EXT = {"txt", "md", "markdown", "log", "csv", "tsv", "json", "xml", "yml", 
 MAX_TEXT_BYTES = 2_000_000          # bigger "text" goes to the inspector (hex/preview)
 
 from core import converter_core
+from core import image_view_core
 from core.video_player_core import is_video
 
 
@@ -39,6 +40,7 @@ def plan(item, size=None):
 AUDIO_EXT = {"mp3", "wav", "ogg", "flac", "m4a", "aac", "opus", "oga"}
 
 ROUTE_LABELS = {
+    "image_viewer": ("open_path", "View the picture"),
     "music": ("play", "Play in Music Player"),
     "video": ("play", "Play in Video Player"),
     "text_editor": ("open_path", "Open in Text Editor"),
@@ -89,6 +91,8 @@ def choices(item, size=None, removed=()):
             routes.append("music")
         if is_video(item.get("path") or name) or (mime or "").startswith("video/"):
             routes.append("video")
+        if image_view_core.is_image(name) and "video" not in routes:
+            routes.append("image_viewer")
         if is_texty(name, mime) and (size is None or size <= MAX_TEXT_BYTES):
             routes.append("text_editor")
         extra = ["sticker"] if "video" in routes or _is_picture(name, mime) else []
@@ -97,6 +101,31 @@ def choices(item, size=None, removed=()):
         # the first one is the default: without a player or editor that is the inspector
         routes = routes + extra + ["file_inspector"] if routes else ["file_inspector"] + extra
     return [(r,) + ROUTE_LABELS[r] for r in routes if r not in removed]
+
+
+def wants_original(name, mime, size, limit):
+    """Should a shared file be opened where it lies instead of copied first? A picture
+    always (its folder can then be leafed through), a video or a sound when it is too
+    big to copy. Nothing that a tool edits in place."""
+    if image_view_core.is_image(name) or (mime or "").startswith("image/"):
+        return True
+    media = (mime or "").startswith(("video/", "audio/")) or is_video(name) \
+        or _ext(name) in AUDIO_EXT
+    return media and size > limit
+
+
+def storage_path(link):
+    """The everyday path of an open file on a phone, or "" when it is not in shared
+    storage (the system names it under /mnt/... there too)."""
+    for mark in ("/emulated/0/",):
+        if mark in link:
+            return "/storage/emulated/0/" + link.split(mark, 1)[1]
+    return link if link.startswith("/storage/") else ""
+
+
+def copy_limit(free, least, most=2 * 1024 ** 3, spare=500 * 1024 ** 2):
+    """How big a shared file may be copied with `free` bytes of room."""
+    return max(least, min(most, free - spare))
 
 
 def safe_name(name, default="shared_file"):

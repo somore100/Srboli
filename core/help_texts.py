@@ -16,6 +16,8 @@ HELP = {
     "vault": "Create a password, keep the recovery key it shows, then Add files. Tap a tile to "
              "look, export or delete. Leaving the screen locks the vault.\n\nWith no password, "
              "recovery key or fingerprint, nothing can be read: not by you, not by anyone.",
+    "image_viewer": "Open a picture, then swipe or use < and > for the others in its folder. "
+                    "Pinch, double-tap or the mouse wheel zooms. Nothing is changed.",
     "file_lock": "Press Lock a file, pick it and type a password twice. The locked copy (.srbx) "
                  "sits beside the original, which stays.\n\nTo get it back, press Open a locked "
                  "file and type the password. A forgotten password cannot be recovered.",

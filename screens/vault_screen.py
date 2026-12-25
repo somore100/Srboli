@@ -139,8 +139,8 @@ def _popup(title, widgets, size=(0.94, None)):
     return pop
 
 
-def pick_files(title, button, on_pick, filters=(), multi=True):
-    chooser = FileChooserIconView(path=shared_storage_root(), multiselect=multi,
+def pick_files(title, button, on_pick, filters=(), multi=True, start=None):
+    chooser = FileChooserIconView(path=start or shared_storage_root(), multiselect=multi,
                                   filters=list(filters))
     box = BoxLayout(orientation="vertical", spacing=dp(4))
     box.add_widget(chooser)

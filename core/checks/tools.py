@@ -640,6 +640,18 @@ def floating_button(ctx):
     _eq(overlay_android.encode_items(overlay_android.parse_items(text)), text, "bubble items")
 
 
+@check("image_viewer", home=True)
+def image_viewer(ctx):
+    import os
+    import tempfile
+    from core import image_view_core as v
+    with tempfile.TemporaryDirectory() as tmp:
+        for name in ("p10.png", "p2.png", "note.txt"):
+            open(os.path.join(tmp, name), "wb").close()
+        names = [os.path.basename(p) for p in v.siblings(os.path.join(tmp, "p2.png"))]
+        _eq(names, ["p2.png", "p10.png"], "pictures of the folder, in order")
+
+
 @check("file_lock", home=True)
 def file_lock(ctx):
     ctx.on_main(_file_lock)

@@ -7,10 +7,27 @@
 # (the original is never modified). Cache copies are cleared by "Clear cache".
 
 import os
+import shutil
 
 from core import open_with_core as core
 
-_MAX_COPY = 200 * 1024 * 1024        # don't copy more than 200 MB
+_MAX_COPY = 200 * 1024 * 1024        # always allowed; more when there is room
+
+
+def _original(activity, uri, size):
+    """The file behind a content:// address, when Srboli may read it itself."""
+    try:
+        opened = activity.getContentResolver().openFileDescriptor(uri, "r")
+        try:
+            path = core.storage_path(os.readlink(f"/proc/self/fd/{opened.getFd()}"))
+        finally:
+            opened.close()
+        if path and os.path.isfile(path) and os.access(path, os.R_OK) \
+                and (not size or os.path.getsize(path) == size):
+            return path
+    except Exception:
+        pass
+    return ""
 
 
 def _describe(activity, uri):
@@ -104,10 +121,22 @@ def install(callback, on_error=None, on_copy=None):
 
         def copy(found):
             name, total = _describe(act, found["uri"])
-            dest = core.unique_path(app_data.subdir(os.path.join("cache", "open_with")), name)
             while watching:
                 watching.pop().cancel()         # a newer share replaces the one being copied
-            copier.start(act, found["uri"], dest, _MAX_COPY)
+            if core.wants_original(name, found["mime"], total, _MAX_COPY):
+                path = _original(act, found["uri"], total)
+                if path:
+                    copier.stop()
+                    if on_copy:
+                        on_copy(None, 0, 0)
+                    callback({"kind": "file", "path": path, "name": os.path.basename(path),
+                              "mime": found["mime"],
+                              "from_overlay": found.get("from_overlay", False)})
+                    return
+            folder = app_data.subdir(os.path.join("cache", "open_with"))
+            dest = core.unique_path(folder, name)
+            copier.start(act, found["uri"], dest,
+                         core.copy_limit(shutil.disk_usage(folder).free, _MAX_COPY))
 
             def look(dt):
                 state = str(copier.state())

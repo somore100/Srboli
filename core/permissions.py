@@ -8,7 +8,7 @@
 STORAGE_ROUTES = {"gallery", "file_sorter", "fast_transfer", "music",
                   "converter", "file_inspector", "backup", "sync", "video", "explorer", "speech",
                   "compressor", "volumes", "disk_space", "vault", "file_lock", "image_tools",
-                  "combine", "picture_text", "sticker"}
+                  "combine", "picture_text", "sticker", "image_viewer"}
 NOTIFY_ROUTES = {"reminders", "music"}   # music: the media controls notification
 
 REASONS = {
