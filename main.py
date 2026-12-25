@@ -600,10 +600,9 @@ class SrboliApp(App):
         elif lazy and settings_cfg.get("preload_bg", False):
             from kivy.clock import Clock as _PClock
             from core import dashboard_core
-            from screens.registry import GROUPS
-            from screens.settings_screen import effective_menu_order
+            from screens.settings_screen import effective_menu_order, groups_in_use
             _pending = dashboard_core.load_order(
-                effective_menu_order(), GROUPS, settings_cfg.get("group_overrides"),
+                effective_menu_order(), groups_in_use(), settings_cfg.get("group_overrides"),
                 settings_cfg.get("pinned", ()), settings_cfg.get("recent", ()))
             # a phone takes about a second over these: they wait until they are opened
             _slow = ("fast_transfer", "gallery") if _ON_ANDROID else ()

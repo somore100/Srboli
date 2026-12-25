@@ -13,8 +13,8 @@ from kivy.uix.scrollview import ScrollView
 from core import dashboard_core as dash
 from core import tool_removal
 from core import theme
-from screens.registry import GROUPS, LABELS, default_route_order
-from screens.settings_screen import load_settings, update_dashboard_state
+from screens.registry import LABELS, default_route_order
+from screens.settings_screen import groups_in_use, load_settings, update_dashboard_state
 
 
 class ManageToolsScreen(Screen):
@@ -76,7 +76,7 @@ class ManageToolsScreen(Screen):
                                                 self._restore))
         menu = [(r, LABELS.get(r, r)) for r in cfg["order"]
                 if r not in gone and r not in tool_removal.PROTECTED]
-        for _key, title, members in dash.group_menu(menu, GROUPS):
+        for _key, title, members in dash.group_menu(menu, groups_in_use()):
             self._grid.add_widget(self._head(title))
             for r, label in members:
                 self._grid.add_widget(self._row(r, label, "Remove", self._ask))

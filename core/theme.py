@@ -196,8 +196,37 @@ def field_edge():
     return mix(SURFACE2, TEXT, 0.28)
 
 
+def header_colour():
+    """The tint of a section heading that is a button. Plain Kivy's grey picture turns
+    the panel colour black, so there it is only a shade darker than the other buttons."""
+    return (0.6, 0.6, 0.6, 1) if legacy == "kivy" else SURFACE
+
+
 def button_colour():
     return mix(SURFACE2, TEXT, BTN_LIFT)
+
+
+# ── old looks (Settings > Legacy) ────────────────────────────────────────────
+# Chosen once at start-up like the theme. The home screen reads `legacy` too: names
+# only on the tiles and the six categories of the 5.x releases.
+LEGACY = {"": "Current", "5.54": "5.54", "5.6": "5.6", "kivy": "Plain Kivy"}
+LEGACY_NOTES = {
+    "": "How Srboli looks now.",
+    "5.54": "Rounded buttons, names only on the tiles, the old six categories.",
+    "5.6": "Square buttons, names only, the old six categories and a narrower page.",
+    "kivy": "Grey Kivy buttons as they come, names only, the old six categories. "
+            "Text boxes stay dark so they can be read.",
+}
+legacy = ""
+
+
+def saved_legacy():
+    try:
+        from screens.settings_screen import _raw_settings
+        value = _raw_settings().get("legacy", "")
+    except Exception:
+        return ""
+    return value if value in LEGACY else ""
 
 
 def saved_look():
@@ -338,6 +367,20 @@ KV = """
     title_size: T.FONT['title']
 """
 
+# "Plain Kivy": none of the flat look, only what keeps the screens readable
+PLAIN_KV = """
+#:import T core.theme
+<Button>:
+    on_size: T.fit_text(self)
+    on_text: T.fit_text(self)
+
+<TextInput>:
+    background_color: T.BG if self.disabled else T.SURFACE2
+    foreground_color: T.TEXT
+    hint_text_color: T.MUTED
+    cursor_color: T.ACCENT
+"""
+
 DESKTOP_KV = """
 <ScrollView>:
     bar_width: dp(11)
@@ -350,17 +393,27 @@ _installed = False
 
 
 def install():
-    global _installed
+    global _installed, legacy, MAX_CONTENT_W
     if _installed:
         return
+    legacy = saved_legacy()
     set_custom(saved_custom())
-    apply(saved_name())
-    apply_shape(saved_rounded(), saved_look())
+    apply(DEFAULT_THEME if legacy == "kivy" else saved_name())
     from kivy.core.window import Window
-    Window.clearcolor = BG
-    if look == "glass":
-        glass_backdrop(Window)
-    Builder.load_string(KV)
+    if legacy == "kivy":
+        apply_shape(False)
+        Builder.load_string(PLAIN_KV)
+    else:
+        if legacy:                                  # an old look picks its own shapes
+            apply_shape(legacy == "5.54")
+        else:
+            apply_shape(saved_rounded(), saved_look())
+        Window.clearcolor = BG
+        if look == "glass":
+            glass_backdrop(Window)
+        Builder.load_string(KV)
+    if legacy == "5.6":
+        MAX_CONTENT_W = dp(900)
     # Kivy lets a page be dragged past its end and springs it back; on a phone that felt
     # like being snapped around, with blank space above Settings, Morse and popups
     Builder.load_string('<ScrollView>:\n    effect_cls: "ScrollEffect"\n')

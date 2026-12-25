@@ -23,14 +23,20 @@ from core import dashboard_core as dash
 from core import theme
 from core import tap_slop
 from core.toast import toast
-from screens.registry import ALIASES, DESCRIPTIONS, GROUPS, INTENTS, LABELS
-from screens.settings_screen import (effective_menu_order, left_out_line, load_settings,
-                                     update_dashboard_state)
+from screens.registry import ALIASES, DESCRIPTIONS, INTENTS, LABELS
+from screens.settings_screen import (effective_menu_order, groups_in_use, left_out_line,
+                                     load_settings, update_dashboard_state)
 
 LONG_PRESS = 0.6
 SLOP = dp(10)
 TILE_H = dp(62)
 GAP = dp(9)
+OLD_TILE_H, OLD_GAP = dp(52), dp(5)           # the 5.x looks (Settings > Legacy)
+
+
+def tile_size():
+    """(height, gap) of the home screen's tiles in the look that is on."""
+    return (OLD_TILE_H, OLD_GAP) if theme.legacy else (TILE_H, GAP)
 
 
 class TileGrid(Layout):
@@ -41,6 +47,7 @@ class TileGrid(Layout):
 
     cols = NumericProperty(1)
     spacing = NumericProperty(0)
+    tile_h = NumericProperty(TILE_H)
 
     def __init__(self, **kw):
         super().__init__(**kw)
@@ -52,9 +59,9 @@ class TileGrid(Layout):
         width = (self.width - (cols - 1) * gap) / float(cols)
         for i, tile in enumerate(reversed(self.children)):
             row, col = divmod(i, cols)
-            tile.size = (width, TILE_H)
+            tile.size = (width, self.tile_h)
             tile.pos = (self.x + col * (width + gap),
-                        self.y + self.height - (row + 1) * TILE_H - row * gap)
+                        self.y + self.height - (row + 1) * self.tile_h - row * gap)
 
 
 class ToolButton(Button):
@@ -115,11 +122,17 @@ class Dashboard(Screen):
         self._all_shown = False             # "Show all tools" was pressed (until restart)
         self._open_route = open_route
         self._version = version
-        self._show_desc = load_settings().get("tile_descriptions", True)
+        self._show_desc = self._describes()
         if load_settings().get("start_collapsed"):
-            update_dashboard_state(collapsed=dash.all_group_keys(GROUPS))
+            update_dashboard_state(collapsed=dash.all_group_keys(groups_in_use()))
         self._build()
         Window.bind(width=self._on_width)
+
+    def _describes(self):
+        return not theme.legacy and load_settings().get("tile_descriptions", True)
+
+    def _search_first(self):
+        return not theme.legacy and load_settings().get("start_search", False)
 
     def _content_width(self):
         return min(Window.width, theme.MAX_CONTENT_W)
@@ -156,7 +169,7 @@ class Dashboard(Screen):
 
         # search: type a few letters and only matching tools are listed;
         # Enter opens the first hit, Ctrl+K (main.py) focuses this box
-        search_first = load_settings().get("start_search", False)
+        search_first = self._search_first()
         self._search = TextInput(hint_text=("What do you want to do?" if search_first
                                             else "Search tools...  (Ctrl+K)"),
                                  multiline=False, size_hint_y=None,
@@ -170,7 +183,7 @@ class Dashboard(Screen):
         # no overscroll bounce: it left the list hanging part way down the page
         sv = self._sv = ScrollView(do_scroll_x=False, effect_cls=ScrollEffect)
         self._tile_cache = {}
-        self._grid = GridLayout(cols=1, spacing=GAP, size_hint_y=None,
+        self._grid = GridLayout(cols=1, spacing=tile_size()[1], size_hint_y=None,
                                 padding=(dp(6), dp(6)))
         self._grid.bind(minimum_height=self._grid.setter("height"))
         sv.add_widget(self._grid)
@@ -207,7 +220,7 @@ class Dashboard(Screen):
     def _tool_button(self, route, label, font_size=14, pinned=False):
         text = f"* {label}" if pinned else label
         btn = ToolButton(route, self._goto, self._toggle_pin, text=text,
-                         size_hint_y=None, height=TILE_H, font_size=sp(font_size),
+                         size_hint_y=None, height=tile_size()[0], font_size=sp(font_size),
                          shorten=True, shorten_from="right")
         desc = DESCRIPTIONS.get(route, "") if self._show_desc else ""
         if not desc:
@@ -245,8 +258,9 @@ class Dashboard(Screen):
         """The tools as a grid of `cols` tiles per row."""
         cols = max(1, cols)
         rows = -(-len(items) // cols)
-        box = TileGrid(cols=cols, spacing=GAP, size_hint_y=None,
-                       height=rows * TILE_H + (rows - 1) * GAP)
+        tile_h, gap = tile_size()
+        box = TileGrid(cols=cols, spacing=gap, tile_h=tile_h, size_hint_y=None,
+                       height=rows * tile_h + (rows - 1) * gap)
         for route, label in items:
             box.add_widget(self._cached_button(slot, route, label, font_size,
                                                route in pinned))
@@ -291,8 +305,8 @@ class Dashboard(Screen):
         pinned = dash.visible_recent(cfg["pinned"], menu, shown=dash.PINNED_KEPT)
         recent = [] if not cfg.get("show_recent", True) else dash.visible_recent(
             cfg["recent"], menu, shown=dash.recent_shown(width, dp(1)))
-        search_first = cfg.get("start_search", False) and not self._all_shown
-        new_here = (self._welcome and not cfg["onboarded"] and not cfg["recent"]
+        search_first = self._search_first() and not self._all_shown
+        new_here = (self._welcome and not theme.legacy and not cfg["onboarded"] and not cfg["recent"]
                     and not cfg["pinned"] and not search_first)
         sig = (new_here, search_first, tuple(menu), query, tuple(recent), tuple(pinned),
                tuple(cfg["collapsed"]), cols, tuple(sorted(cfg["group_overrides"].items())))
@@ -345,12 +359,13 @@ class Dashboard(Screen):
             grid.add_widget(show)
             return
 
-        for key, title, members in dash.group_menu(menu, GROUPS, cfg["group_overrides"]):
+        for key, title, members in dash.group_menu(menu, groups_in_use(),
+                                                   cfg["group_overrides"]):
             folded = key in cfg["collapsed"]
             head = Button(text=f"[{'+' if folded else '-'}]  {title}  "
                                f"({len(members)})",
                           size_hint_y=None, height=dp(40), font_size=sp(14),
-                          halign="left", background_color=theme.SURFACE)
+                          halign="left", background_color=theme.header_colour())
             head.bind(size=lambda w, v: setattr(w, "text_size", (v[0] - dp(12), None)))
             head.bind(on_release=lambda inst, k=key: self._toggle_section(k))
             grid.add_widget(head)
@@ -410,9 +425,9 @@ class Dashboard(Screen):
         self._open_route(route)
 
     def _signature(self):
-        self._show_desc = load_settings().get("tile_descriptions", True)
+        self._show_desc = self._describes()
         return (tuple(effective_menu_order()), app_data.get_data_dir(), self._show_desc,
-                load_settings().get("start_search", False))
+                self._search_first())
 
     def on_pre_enter(self, *a):
         # (pre_enter: refresh BEFORE the first frame, otherwise Back shows the

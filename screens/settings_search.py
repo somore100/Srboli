@@ -1,5 +1,5 @@
 # screens/settings_search.py - find a setting by its words: the box above Settings.
-# It scrolls to each match and outlines it; nothing is hidden or moved.
+# It scrolls to each match and outlines it, opening the group it is in.
 import re
 
 from kivy.clock import Clock
@@ -13,6 +13,7 @@ from kivy.uix.scrollview import ScrollView
 from kivy.uix.textinput import TextInput
 
 from core import theme
+from screens.settings_groups import top_down
 
 
 def words_of(widget):
@@ -27,6 +28,7 @@ class SettingsSearch(BoxLayout):
     def __init__(self, scroll, content, **kw):
         super().__init__(size_hint_y=None, height=dp(40), spacing=dp(6), **kw)
         self.scroll, self.content = scroll, content
+        self.groups = None                  # SettingsGroups, set once the page is built
         self.hits, self.at = [], 0
         self._mark = None
         self.box = TextInput(hint_text="Search settings", multiline=False, font_size=sp(14),
@@ -45,14 +47,9 @@ class SettingsSearch(BoxLayout):
         query = self.box.text.strip().lower()
         self.hits, self.at = [], 0
         if query:
-            found = [w for w in self.content.walk(restrict=True) if query in words_of(w)]
-            self.hits = list(reversed(found)) if self._bottom_first(found) else found
+            every = self.groups.widgets() if self.groups else top_down(self.content)
+            self.hits = [w for w in every if query in words_of(w)]
         self._show()
-
-    @staticmethod
-    def _bottom_first(found):
-        return len(found) > 1 and found[0].to_window(*found[0].pos)[1] < \
-            found[-1].to_window(*found[-1].pos)[1]
 
     def go(self, step):
         if self.hits:
@@ -70,10 +67,12 @@ class SettingsSearch(BoxLayout):
             return
         self.count.text = f"{self.at + 1} / {len(self.hits)}"
         widget = self.hits[self.at]
+        opened = bool(self.groups) and self.groups.reveal(widget)
         self._mark = (widget, "settings_search")
         widget.bind(pos=self._outline, size=self._outline)
         self._outline()
-        Clock.schedule_once(lambda dt: self._bring_into_view(widget), 0)
+        # a group just opened needs a moment to be laid out
+        Clock.schedule_once(lambda dt: self._bring_into_view(widget), 0.15 if opened else 0)
 
     def _outline(self, *a):
         widget, group = self._mark

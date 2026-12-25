@@ -11,6 +11,8 @@
 #     "transition": "fade" | "none",       # screen change effect (default fade)
 #     "loading_style": "text" | "logo" | "none",  # what shows while a tool builds ("none" = nothing, the default)
 #     "rounded": bool,                     # rounded buttons (default True)
+#     "legacy": "" | "5.54" | "5.6" | "kivy",  # an old look (core/theme.LEGACY)
+#     "settings_layout": "groups" | "page",    # this screen (default groups)
 #     "theme": "dark" | "blue" | "light",   # colour preset, applied at startup
 #     "show_recent": bool,                 # show the Dashboard "Recent" row (default True)
 #     "tile_descriptions": bool,           # a short line under each Dashboard tile (default True)
@@ -47,7 +49,8 @@ from kivy.metrics import dp, sp
 
 import app_data
 from core.jsonio import read_json, write_json_atomic
-from screens.registry import SCREENS, LABELS, GROUPS, default_route_order, not_here
+from screens.registry import (SCREENS, LABELS, GROUPS, OLD_GROUPS, default_route_order,
+                              not_here)
 from core import dashboard_core as dash
 from core import tool_removal
 from core import presets
@@ -60,6 +63,7 @@ TRANSITIONS = {"fade": "Fade", "none": "Instant"}
 LOADING_STYLES = {"text": "Plain text", "logo": "Logo",
                   "none": "Nothing"}
 DASHBOARD_KEYS = ("recent", "collapsed", "pinned", "onboarded", "removed")
+SETTINGS_LAYOUTS = {"groups": "In groups", "page": "One long page"}
 
 
 def _config_path():
@@ -79,10 +83,21 @@ def _raw_settings():
     return copy.deepcopy(_cache["data"])
 
 
+def groups_in_use():
+    """The home screen's categories: the old six while an old look is on."""
+    from core import theme as _theme
+    return OLD_GROUPS if _theme.legacy else GROUPS
+
+
 def wrapped_label(text):
     lab = Label(text=text, font_size=sp(12), halign="left", valign="middle")
     lab.bind(size=lambda w, v: setattr(w, "text_size", v))
     return lab
+
+
+def _legacy_looks():
+    from core import theme as _theme
+    return _theme.LEGACY
 
 
 def load_settings():
@@ -135,6 +150,8 @@ def load_settings():
     data["onboarded"] = bool(data.get("onboarded", False))
     data["rounded"] = bool(data.get("rounded", True))
     data["look"] = data.get("look") if data.get("look") in ("classic", "modern", "glass") else "classic"
+    data["legacy"] = data.get("legacy") if data.get("legacy") in _legacy_looks() else ""
+    data["settings_layout"] = "page" if data.get("settings_layout") == "page" else "groups"
     data["transition"] = data.get("transition") if data.get("transition") in TRANSITIONS else "fade"
     data["loading_style"] = data.get("loading_style") if data.get("loading_style") in LOADING_STYLES else "none"
     from core import theme as _theme
@@ -275,6 +292,7 @@ class SettingsScreen(Screen):
         scroll.add_widget(content)
         from screens.settings_search import SettingsSearch
         self._finder = SettingsSearch(scroll, content)
+        marks = {}                     # heading -> the group it belongs to
         root.add_widget(self._finder)
         root.add_widget(scroll)
 
@@ -282,7 +300,7 @@ class SettingsScreen(Screen):
         from kivy.utils import platform as _p_
 
         # ── small builders: text that wraps, rows that grow with it ───────
-        def head(text, note=""):
+        def head(text, group, note=""):
             box = BoxLayout(orientation="vertical", size_hint_y=None,
                             height=dp(54 if note else 40), padding=(0, dp(14), 0, 0))
             h = Label(text=f"[b]{text}[/b]", markup=True, font_size=sp(16),
@@ -297,6 +315,7 @@ class SettingsScreen(Screen):
                 n.bind(size=lambda w, v: setattr(w, "text_size", v))
                 box.add_widget(n)
             content.add_widget(box)
+            marks[box] = group
 
         def wrapped(text, size=12, color=None):
             lbl = Label(text=text, font_size=sp(size), halign="left",
@@ -342,7 +361,9 @@ class SettingsScreen(Screen):
         content.add_widget(top_perm)
 
         # ══ Appearance ═══════════════════════════════════════════════════
-        head("Appearance", "Changes here apply after you restart Srboli.")
+        head("Appearance", "look", "Changes here apply after you restart Srboli.")
+        self._legacy_hint = wrapped("", 11, (0.95, 0.75, 0.35, 1))
+        content.add_widget(self._legacy_hint)
         self._look_btns = {}
         choice("Look (shapes and surfaces)", list(_theme.LOOKS.items()),
                self._set_look, self._look_btns, None)
@@ -396,7 +417,7 @@ class SettingsScreen(Screen):
         self._mark_picks()
 
         # ══ Dashboard ════════════════════════════════════════════════════
-        head("Dashboard", "Order, hide or remove the tools on the home screen.")
+        head("Dashboard", "home", "Order, hide or remove the tools on the home screen.")
         self._rec_cb = check("Show a \"Recent\" row (the tools you opened last)",
                              self._cfg.get("show_recent", True),
                              self._toggle_recent)
@@ -458,7 +479,7 @@ class SettingsScreen(Screen):
                lambda *a: setattr(self.manager, "current", "manage_tools"), 40)
 
         # ══ Speed and start-up ═══════════════════════════════════════════
-        head("Speed and start-up", "Both apply after you restart Srboli.")
+        head("Speed and start-up", "startup", "Both apply after you restart Srboli.")
         content.add_widget(wrapped("When should tools be built?", 12, _theme.MUTED))
         from kivy.uix.spinner import Spinner as _Spinner
         now = ("all" if not self._cfg.get("lazy_load", True)
@@ -474,18 +495,19 @@ class SettingsScreen(Screen):
         # ══ Helper programs ══════════════════════════════════════════════
         from core import helpers_core
         if helpers_core.supported():
-            head("Helper programs", "Free programs some tools use. Each download is checked first.")
+            head("Helper programs", "extras",
+                 "Free programs some tools use. Each download is checked first.")
             from screens.helpers_block import HelpersBlock
             content.add_widget(HelpersBlock(self._cfg.get("helpers_auto", True), self._set_helpers_auto))
 
         # ══ Updates ══════════════════════════════════════════════════════
-        head("Updates", "Nothing is installed until you press the button.")
+        head("Updates", "startup", "Nothing is installed until you press the button.")
         action("Check for updates", self._check_updates, 42)
         self._upd_cb = check("Tell me when a new version is out (looks at github.com once a day)",
                              self._cfg.get("update_check", False), self._toggle_update_check)
 
         # ══ Data, permissions and notifications ══════════════════════════
-        head("Your data and permissions")
+        head("Your data and permissions", "data")
         from screens.data_location import DataLocation
         content.add_widget(DataLocation())
         from screens import permissions_block
@@ -494,17 +516,18 @@ class SettingsScreen(Screen):
             self._perm_block = permissions_block.PermissionsBlock()
             content.add_widget(self._perm_block)
             self._scroll = scroll
-            top_perm.bind(on_release=lambda *a: scroll.scroll_to(self._perm_block))
+            top_perm.bind(on_release=lambda *a: self._show_permissions(scroll))
             top_perm.height, top_perm.opacity, top_perm.disabled = dp(42), 1, False
 
         # ══ AI ═══════════════════════════════════════════════════════════
-        head("AI (optional)", "Off by default. Nothing is sent anywhere until you turn it on.")
+        head("AI (optional)", "extras",
+             "Off by default. Nothing is sent anywhere until you turn it on.")
         from screens.ai_settings import AISettings
         self._ai_settings = AISettings()
         content.add_widget(self._ai_settings)
 
         # ══ Background service ═══════════════════════════════════════════
-        head("Background service")
+        head("Background service", "extras")
         content.add_widget(wrapped(
             "A small process that can run reminders, watch folders, and "
             "answer hotkeys even when Srboli's window is closed. Off by "
@@ -545,7 +568,7 @@ class SettingsScreen(Screen):
             feat_btn.text = "Background service: desktop only (not on Android yet)"
 
         # ══ Tests ════════════════════════════════════════════════════════
-        head("Tests")
+        head("Tests", "help")
         action("Test the tools, start-up speed and layout...",
                lambda *a: setattr(self.manager, "current", "tests"), 42)
         action("Check this device (will Srboli work here?)", self._run_device_check, 42)
@@ -553,7 +576,7 @@ class SettingsScreen(Screen):
                self._open_touch_test, 42)
 
         # ══ Help and diagnostics ═════════════════════════════════════════
-        head("Help and diagnostics")
+        head("Help and diagnostics", "help")
         from screens.feedback_popup import open_feedback
         action("Leave feedback", open_feedback, 42)
         if _p_ != "android":
@@ -570,6 +593,23 @@ class SettingsScreen(Screen):
         from core.version import full_version
         content.add_widget(wrapped(f"Srboli v{full_version()}", 11, _theme.MUTED))
 
+        # ══ Legacy ═══════════════════════════════════════════════════════
+        head("Legacy", "legacy", "How Srboli used to look, if you liked that better.")
+        self._legacy_btns = {}
+        choice("Look of the whole app (restart to apply)", list(_theme.LEGACY.items()),
+               self._set_legacy, self._legacy_btns, None)
+        self._legacy_note = wrapped("", 11, _theme.MUTED)
+        content.add_widget(self._legacy_note)
+        self._layout_btns = {}
+        choice("This Settings screen", list(SETTINGS_LAYOUTS.items()),
+               self._set_layout, self._layout_btns, None)
+        self._mark_legacy()
+
+        from screens.settings_groups import SettingsGroups
+        self._groups = SettingsGroups(scroll, content, marks)
+        self._groups.show(self._cfg.get("settings_layout", "groups"))
+        self._finder.groups = self._groups
+
         self._status = Label(text="", size_hint_y=None, height=dp(22),
                              font_size=sp(11), color=(0.4, 1, 0.4, 1))
         root.add_widget(self._status)
@@ -581,6 +621,38 @@ class SettingsScreen(Screen):
         self.add_widget(root)
         self._refresh_list()
 
+    def _show_permissions(self, scroll):
+        self._groups.reveal(self._perm_block)
+        Clock.schedule_once(lambda dt: scroll.scroll_to(self._perm_block), 0.15)
+
+    # ── old looks and the layout of this screen ──────────────────────────
+    def _mark_legacy(self):
+        from core import theme as _theme
+        chosen = self._cfg.get("legacy", "")
+        for store, value in ((self._legacy_btns, chosen),
+                             (self._layout_btns, self._cfg.get("settings_layout", "groups"))):
+            for key, b in store.items():
+                b.background_color = _theme.ACCENT if key == value else _theme.SURFACE2
+        self._legacy_note.text = _theme.LEGACY_NOTES[chosen]
+        self._legacy_hint.text = "" if not chosen else (
+            "An old look is chosen (see Legacy), so Look, Rounded buttons, the lines "
+            "under tools and the search-box start wait until it is off."
+            + (" So does the theme." if chosen == "kivy" else ""))
+
+    def _set_legacy(self, key):
+        self._cfg["legacy"] = key
+        save_settings(self._cfg)
+        self._mark_legacy()
+        self._status.text = "Saved - restart Srboli to apply."
+
+    def _set_layout(self, key):
+        self._cfg["settings_layout"] = key
+        save_settings(self._cfg)
+        self._mark_legacy()
+        self._groups.show(key, "legacy")             # stay where the button was pressed
+        self._status.text = ("Settings are one long page." if key == "page"
+                             else "Settings are in groups.")
+
     # ── list rendering ───────────────────────────────────────────────────
     def _refresh_list(self):
         self._grid.clear_widgets()
@@ -589,7 +661,7 @@ class SettingsScreen(Screen):
         gone = set(self._cfg.get("removed", []))
         gone |= {r for r in self._cfg["order"] if not_here(r)}
         menu = [(r, LABELS.get(r, r)) for r in self._cfg["order"] if r not in gone]
-        for _key, title, members in dash.group_menu(menu, GROUPS):
+        for _key, title, members in dash.group_menu(menu, groups_in_use()):
             head = Label(text=f"[b]{title}[/b]", markup=True, font_size=sp(12),
                          halign="left", size_hint_y=None, height=dp(26),
                          color=(0.55, 0.8, 1, 1))
@@ -753,7 +825,7 @@ class SettingsScreen(Screen):
         # the Dashboard shows each section in the user's order, so a move
         # means: swap with the neighbouring screen of the SAME section
         section = next(([r for r, _l in members]
-                        for _k, _t, members in dash.group_menu(menu, GROUPS)
+                        for _k, _t, members in dash.group_menu(menu, groups_in_use())
                         if self._selected in dict(members)), [self._selected])
         k = section.index(self._selected) + direction
         if not 0 <= k < len(section):
@@ -783,9 +855,10 @@ class SettingsScreen(Screen):
             return
         route = self._selected
         box = BoxLayout(orientation="vertical", spacing=dp(4), padding=dp(6))
+        groups = groups_in_use()
         pop = Popup(title=f"Move {LABELS.get(route, route)} to...", content=box,
-                    size_hint=(0.85, None), height=dp(120 + 44 * (len(GROUPS) + 2)))
-        for key, title, _r in GROUPS + [(dash.OTHER_KEY, dash.OTHER_TITLE, [])]:
+                    size_hint=(0.85, None), height=dp(120 + 44 * (len(groups) + 2)))
+        for key, title, _r in groups + [(dash.OTHER_KEY, dash.OTHER_TITLE, [])]:
             b = Button(text=title, size_hint_y=None, height=dp(40))
             b.bind(on_release=lambda w, k=key, t=title: (pop.dismiss(), self.set_category(route, k, t)))
             box.add_widget(b)

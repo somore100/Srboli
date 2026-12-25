@@ -425,6 +425,30 @@ GROUPS = [
      ["calm_games", "minesweeper", "untangle", "chess", "random_tools", "backrooms", "unhelpful_calc", "draw_guess"]),
 ]
 
+# The six categories of the 5.x releases, for the old looks (Settings > Legacy). Tools
+# added since are placed in whichever of the six fits best.
+OLD_GROUPS = [
+    ("writing", "Writing",
+     ["text_editor", "full_editor", "script_mode", "text_workbench", "learn",
+      "compressor", "script_builder", "ai_chat", "speech"]),
+    ("files", "Files",
+     ["explorer", "file_sorter", "file_inspector", "disk_space", "cleanup", "folder_colors",
+      "fast_transfer", "backup", "sync", "converter", "combine", "volumes", "vault",
+      "file_lock", "gallery", "picture_text", "image_tools", "sticker", "qr"]),
+    ("media", "Media",
+     ["music", "video", "video_dl", "shape_gen", "drawing", "color_picker"]),
+    ("math", "Math and data",
+     ["basic_tools", "math_steps", "plotter", "precision_canvas", "random_tools", "binary",
+      "morse"]),
+    ("system", "System",
+     ["system_stats", "reminders", "loading_timer", "pomodoro", "quickswitcher", "cover",
+      "startup", "clipboard", "cursor_overlay", "hardware_test", "floating_button",
+      "shortcut", "addons"]),
+    ("fun", "Fun",
+     ["calm_games", "minesweeper", "untangle", "chess", "backrooms", "unhelpful_calc",
+      "draw_guess"]),
+]
+
 
 # Tools that cannot work on some devices. They are left out there, not shown broken.
 # route -> (where it works, the words for it)
