@@ -50,6 +50,23 @@ assert pump(lambda: not view._busy and "Removed 1" in s.status.text), s.status.t
 assert os.listdir(root).count("one.txt") == 1 and "one (1).txt" not in os.listdir(root)
 assert os.path.exists(os.path.join(root, dups.SET_ASIDE, "one (1).txt"))
 assert view.result.groups == [] and view.trash_btn.disabled
+# the list can be copied, and the two choices reach the search
+assert s.copy_row.height > 0
+with open(os.path.join(root, "one (1).txt"), "w") as f:
+    f.write("same words")
+os.mkdir(os.path.join(root, "list"))
+with open(os.path.join(root, "list", "one.txt"), "w") as f:
+    f.write("same words")
+view.where.text = "Same folder only"
+assert "again" in s.status.text, s.status.text
+view.toggle_search()
+assert pump(lambda: view.result is not None and not view._busy), s.status.text
+assert [len(paths) for _size, paths in view.result.groups] == [2], view.result.groups
+copied = []
+from screens import disk_space_screen                         # noqa: E402
+disk_space_screen.Clipboard.copy = copied.append
+s.copy()
+assert "one (1).txt" in copied[0] and "list" not in copied[0].split("\n", 1)[1], copied
 s.show_tab("folders")
 assert s.holder.children != [view]
 print("duplicates view: OK")

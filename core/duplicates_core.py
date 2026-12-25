@@ -4,19 +4,28 @@
 #   find(root, ...)          -> Result: groups of identical files, most space wasted first
 #   spare_copies(group)      -> all but the one that looks like the original
 #   remove(result, ticked)   -> to the trash; never the last copy, never a changed file
+#   report(result)           -> the list as text, to copy
 #
-# Files count as identical only when their whole contents hash the same. Sizes are
-# compared first and the two ends of a file second, so most files are never read.
+# Files count as identical only when their whole contents hash the same; names play no
+# part. Sizes are compared first and the two ends of a file second, so most files are
+# never read. Folders that belong to a program are left out unless asked for: their
+# copies are needed where they are.
 import hashlib
 import os
 import re
 import shutil
 
 from core.disk_usage_core import MAX_ENTRIES
+from core.file_inspect_core import human_size
 
 SET_ASIDE = "Srboli removed duplicates"      # where copies go when there is no trash
 SKIP_FOLDERS = {SET_ASIDE, "Deleted files", "Deleted videos", "$RECYCLE.BIN",
                 "System Volume Information"}
+PROGRAM_FOLDERS = {"site-packages", "dist-packages", "node_modules", "__pycache__",
+                   ".git", "steamapps", "AppData", "Program Files", "Program Files (x86)"}
+# a folder holding one of these is an installed environment, or Windows itself
+PROGRAM_MARKS = {"pyvenv.cfg", "conda-meta", "System32"}
+REPORT_LIMIT = 200_000        # characters: a phone's clipboard fails on very long text
 END = 65536                                  # bytes compared at each end
 BLOCK = 1 << 20
 # "photo (1).jpg", "photo - Copy.jpg", "photo_copy2.jpg"
@@ -34,6 +43,7 @@ class Result:
         self.seen = {}           # path -> (size, mtime_ns) when it was read
         self.files = 0           # files looked at
         self.errors = 0
+        self.programs = 0        # program folders left out
         self.stopped = ""        # "", "cancelled" or "limit"
 
     @property
@@ -41,8 +51,9 @@ class Result:
         return sum(size * (len(paths) - 1) for size, paths in self.groups)
 
 
-def _candidates(result, hidden, min_size, cancelled, max_entries):
-    """{size: [paths]} of every ordinary file under the root."""
+def _candidates(result, hidden, min_size, cancelled, max_entries, same_folder,
+                programs):
+    """{(size, folder or ""): [paths]} of every ordinary file under the root."""
     by_size = {}
     stack = [result.root]
     try:
@@ -54,31 +65,40 @@ def _candidates(result, hidden, min_size, cancelled, max_entries):
         if cancelled():
             raise Cancelled
         try:
-            it = os.scandir(folder)
+            with os.scandir(folder) as it:
+                entries = list(it)
         except OSError:
             result.errors += 1
             continue
-        with it:
-            for entry in it:
-                try:
-                    if entry.is_symlink() or (not hidden and entry.name.startswith(".")):
+        # the folder that was chosen is searched whatever it is
+        if not programs and folder != result.root and any(
+                e.name in PROGRAM_MARKS for e in entries):
+            result.programs += 1
+            continue
+        for entry in entries:
+            try:
+                if entry.is_symlink() or (not hidden and entry.name.startswith(".")):
+                    continue
+                if entry.is_dir(follow_symlinks=False):
+                    if entry.name in SKIP_FOLDERS:
                         continue
-                    if entry.is_dir(follow_symlinks=False):
-                        if entry.name in SKIP_FOLDERS:
-                            continue
-                        dev = entry.stat(follow_symlinks=False).st_dev
-                        if not (root_dev and dev and dev != root_dev):     # another drive
-                            stack.append(entry.path)
-                    elif entry.is_file(follow_symlinks=False):
-                        size = entry.stat(follow_symlinks=False).st_size
-                        if size >= min_size:
-                            by_size.setdefault(size, []).append(entry.path)
-                            result.files += 1
-                except OSError:
-                    result.errors += 1
-                if result.files >= max_entries:
-                    result.stopped = "limit"
-                    break
+                    if not programs and entry.name in PROGRAM_FOLDERS:
+                        result.programs += 1
+                        continue
+                    dev = entry.stat(follow_symlinks=False).st_dev
+                    if not (root_dev and dev and dev != root_dev):     # another drive
+                        stack.append(entry.path)
+                elif entry.is_file(follow_symlinks=False):
+                    size = entry.stat(follow_symlinks=False).st_size
+                    if size >= min_size:
+                        key = (size, folder if same_folder else "")
+                        by_size.setdefault(key, []).append(entry.path)
+                        result.files += 1
+            except OSError:
+                result.errors += 1
+            if result.files >= max_entries:
+                result.stopped = "limit"
+                break
     return by_size
 
 
@@ -109,9 +129,11 @@ def keep_order(path, mtime_ns=0):
 
 
 def find(root, hidden=False, min_size=1, progress=None, cancelled=None,
-         max_entries=MAX_ENTRIES):
+         max_entries=MAX_ENTRIES, same_folder=False, programs=False):
     """progress(text) is called now and then; cancelled() -> True stops early, keeping
-    the groups already confirmed."""
+    the groups already confirmed. same_folder: only copies lying side by side count, so
+    a song kept in "all" and again in a playlist's folder is not a duplicate. programs:
+    also search folders that belong to programs."""
     cancelled = cancelled or (lambda: False)
     say = progress or (lambda text: None)
     root = os.path.abspath(os.path.expanduser(root))
@@ -120,13 +142,15 @@ def find(root, hidden=False, min_size=1, progress=None, cancelled=None,
     result = Result(root)
     try:
         say("Listing files...")
-        by_size = _candidates(result, hidden, max(1, min_size), cancelled, max_entries)
-        sizes = sorted((s for s, paths in by_size.items() if len(paths) > 1), reverse=True)
-        total = sum(len(by_size[s]) for s in sizes)
+        by_size = _candidates(result, hidden, max(1, min_size), cancelled, max_entries,
+                              same_folder, programs)
+        keys = sorted((k for k, paths in by_size.items() if len(paths) > 1), reverse=True)
+        total = sum(len(by_size[k]) for k in keys)
         done = 0
-        for size in sizes:                       # biggest first: stopping early is useful
+        for key in keys:                         # biggest first: stopping early is useful
+            size = key[0]
             ends, inodes = {}, set()
-            for path in by_size[size]:
+            for path in by_size[key]:
                 done += 1
                 if done % 50 == 0 or size > 50 * BLOCK:
                     say(f"Comparing {done:,} of {total:,} files that have a size twin...")
@@ -166,6 +190,23 @@ def find(root, hidden=False, min_size=1, progress=None, cancelled=None,
 
 def spare_copies(group):
     return group[1][1:]
+
+
+def report(result, limit=REPORT_LIMIT):
+    """Every set with its paths, most space wasted first, cut off at `limit`."""
+    count = len(result.groups)
+    lines = [f"Duplicates in {result.root}: {count:,} set{'s' if count != 1 else ''}, "
+             f"{human_size(result.wasted)} in extra copies"]
+    length = len(lines[0])
+    for n, (size, paths) in enumerate(result.groups):
+        block = [f"\n{len(paths)} copies, {human_size(size)} each"]
+        block += ["  " + os.path.relpath(p, result.root) for p in paths]
+        length += sum(len(line) + 1 for line in block)
+        if length > limit:
+            lines.append(f"\n... and {count - n:,} more sets.")
+            break
+        lines += block
+    return "\n".join(lines)
 
 
 def _unchanged(result, path):

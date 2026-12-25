@@ -22,6 +22,7 @@ SIZES = {"Any size": 1, "Over 100 KB": 100_000, "Over 1 MB": 1_000_000,
          "Over 100 MB": 100_000_000}
 TICKED = (0.45, 0.25, 0.25, 1)
 PLAIN = (0.16, 0.16, 0.16, 1)
+ANYWHERE, SAME_FOLDER = "Copies anywhere", "Same folder only"
 
 
 def _row(h=40):
@@ -42,6 +43,7 @@ class DuplicatesView(BoxLayout):
         self.result = None
         self.ticked = set()
         self.hidden = False
+        self.programs = False
         self._busy = self._cancel = False
         self._rows = {}
 
@@ -57,6 +59,14 @@ class DuplicatesView(BoxLayout):
         top.add_widget(self.hidden_btn)
         self.add_widget(top)
 
+        options = _row(36)
+        self.where = Spinner(text=ANYWHERE, values=[ANYWHERE, SAME_FOLDER], font_size=sp(12))
+        self.where.bind(text=lambda *a: self._changed())
+        options.add_widget(self.where)
+        self.programs_btn = _button("Program folders: skipped", self._flip_programs)
+        options.add_widget(self.programs_btn)
+        self.add_widget(options)
+
         self.list_box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(2))
         self.list_box.bind(minimum_height=self.list_box.setter("height"))
         scroller = ScrollView(do_scroll_x=False, bar_width=dp(8),
@@ -70,13 +80,29 @@ class DuplicatesView(BoxLayout):
         self.trash_btn = _button("Move ticked to trash", self.ask_remove, disabled=True)
         bottom.add_widget(self.trash_btn)
         self.add_widget(bottom)
-        self._note("Finds files with exactly the same contents. Nothing is removed until "
-                   "you tick files and confirm.")
+        self._note("Finds files with exactly the same contents, whatever their names. "
+                   "Nothing is removed until you tick files and confirm.\n\n"
+                   "Choose \"Same folder only\" when copies in other folders are there on "
+                   "purpose, like a song that is also in a playlist's folder.")
 
     # ── searching ───────────────────────────────────────────────────────
     def _flip_hidden(self):
         self.hidden = not self.hidden
         self.hidden_btn.text = "Hidden: on" if self.hidden else "Hidden: off"
+        self._changed()
+
+    def _flip_programs(self):
+        self.programs = not self.programs
+        self.programs_btn.text = ("Program folders: searched" if self.programs
+                                  else "Program folders: skipped")
+        self._changed()
+
+    def _changed(self):
+        if self.result and not self._busy:
+            self.say("Press Find duplicates again to search with the new choice.")
+
+    def report(self):
+        return dups.report(self.result) if self.result else ""
 
     def toggle_search(self):
         if self._busy:
@@ -92,6 +118,7 @@ class DuplicatesView(BoxLayout):
         self.result, self.ticked = None, set()
         self._show()
         hidden, at_least = self.hidden, SIZES[self.smallest.text]
+        same, programs = self.where.text == SAME_FOLDER, self.programs
 
         def progress(text):
             Clock.schedule_once(lambda dt: self.say(text))
@@ -100,7 +127,8 @@ class DuplicatesView(BoxLayout):
             res = err = None
             try:
                 res = dups.find(folder, hidden=hidden, min_size=at_least, progress=progress,
-                                cancelled=lambda: self._cancel)
+                                cancelled=lambda: self._cancel, same_folder=same,
+                                programs=programs)
             except Exception as e:                  # never crash the app
                 err = str(e) or "The search failed."
             Clock.schedule_once(lambda dt: self._done(res, err))
@@ -116,6 +144,9 @@ class DuplicatesView(BoxLayout):
         self.result = res
         notes = {"cancelled": " Stopped early: there may be more.",
                  "limit": " Too many files; only part was searched."}.get(res.stopped, "")
+        if res.programs:
+            notes += (f" Left out {res.programs:,} program folder"
+                      f"{'s' if res.programs != 1 else ''}.")
         if res.errors:
             notes += f" {res.errors} item(s) couldn't be read."
         self.say((f"{len(res.groups):,} set{'s' if len(res.groups) != 1 else ''} of identical files, {human_size(res.wasted)} "

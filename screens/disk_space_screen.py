@@ -278,10 +278,6 @@ class DiskSpaceScreen(ToolScreen):
             row.height = dp(height) if shown else 0
         for k, b in self.view_btns.items():
             b.background_color = ON if k == self.view else OFF
-        if hasattr(self, "copy_row"):                  # the report is about the scan
-            report = key != "dups"
-            self.copy_row.opacity, self.copy_row.disabled = (1 if report else 0), not report
-            self.copy_row.height = dp(40) if report else 0
         self.list_box.clear_widgets()
         self.holder.clear_widgets()
         if key == "dups":                    # has its own search; no scan needed
@@ -429,6 +425,12 @@ class DiskSpaceScreen(ToolScreen):
             self._line(f"{head}{' ' * 11}{kind} ({count:,} files)", meter=(len(head), 10, share))
 
     def copy(self):
+        if self.tab == "dups":                         # its own list, not the scan's
+            text = self.dups.report()
+            if text:
+                Clipboard.copy(text)
+            self.status.text = "Report copied." if text else "Search for duplicates first."
+            return
         if self.result:
             Clipboard.copy(core.report(self.result))
             self.status.text = "Report copied."

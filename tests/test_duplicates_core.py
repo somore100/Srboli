@@ -74,4 +74,25 @@ taken = []
 removed, _f, aside, left = d.remove(r, [os.path.join(root, "t2.bin")],
                                     trash=lambda p: taken.append(p) or os.remove(p) or True)
 assert removed == taken and aside == 0 and not left
+# same folder only: the copy a playlist keeps elsewhere is not a duplicate
+root = tempfile.mkdtemp()
+make("all/song.mp3", b"tune" * 5), make("all/song (1).mp3", b"tune" * 5)
+make("playlist/song.mp3", b"tune" * 5)
+assert len(d.find(root).groups[0][1]) == 3
+r = d.find(root, same_folder=True)
+assert [[os.path.relpath(p, root) for p in paths] for _s, paths in r.groups] == [
+    [os.path.join("all", "song.mp3"), os.path.join("all", "song (1).mp3")]], r.groups
+text = d.report(r)
+assert "1 set, 20 bytes in extra copies" in text and "song (1).mp3" in text, text
+assert "... and 1 more sets" in d.report(r, limit=10)
+
+# folders belonging to programs are left out, unless asked for or chosen themselves
+root = tempfile.mkdtemp()
+make("env/pyvenv.cfg", b"home = x"), make("env/lib/big.so", b"so" * 50)
+make("tool/node_modules/big.so", b"so" * 50), make("mine/big.so", b"so" * 50)
+r = d.find(root)
+assert not r.groups and r.programs == 2, (r.groups, r.programs)
+assert len(d.find(root, programs=True).groups[0][1]) == 3
+make("env/copy/big.so", b"so" * 50)
+assert len(d.find(os.path.join(root, "env")).groups[0][1]) == 2
 print("duplicates core: OK")
