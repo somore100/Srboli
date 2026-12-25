@@ -42,6 +42,7 @@ except ImportError:
     HAS_CV2 = False
 
 import app_data
+from core import theme
 from core.jsonio import read_json, write_json_atomic
 from core import gallery_session as gsess
 from core import safe_write, file_safety
@@ -760,8 +761,14 @@ class GallerySorterScreen(Screen):
         if self._found_albums is None:
             self._found_albums = self._scan_albums()
         known = {p for _l, p in mine}
-        everything = mine + [(os.path.basename(p), p) for _l, p in self._found_albums
-                             if p not in known and p not in self._sources]
+        device = [p for _l, p in self._found_albums
+                  if p not in known and p not in self._sources]
+        names = [os.path.basename(p) for p in device]
+        # two "Screenshots" folders are told apart by the folder they are in
+        everything = mine + [
+            (os.path.basename(p) if names.count(os.path.basename(p)) == 1
+             else f"{os.path.basename(os.path.dirname(p))}/{os.path.basename(p)}", p)
+            for p in device]
         rank = {p: i for i, p in enumerate(self._recent)}
         return sorted(everything, key=lambda a: rank.get(a[1], len(rank)))
 
@@ -942,6 +949,8 @@ class GallerySorterScreen(Screen):
             self._index = found.index(keep) if keep in seen else 0
             self._src_lbl.text = (f"{len(self._sources)} src, "
                                   f"{len(self._files)} files")
+            self._found_albums = None          # the sources say where to look
+            self._refresh_dests()
             self._show_current()
 
         def worker():
@@ -1119,8 +1128,30 @@ class GallerySorterScreen(Screen):
                     dd["subs"].remove(ss), self._refresh_dests()))
                 sr.add_widget(srm)
                 self._dest_grid.add_widget(sr)
+        self._add_album_rows()
         self._refresh_sort_buttons()
         self._refresh_album_grid()
+
+    def _add_album_rows(self):
+        """The albums already on the device, under your own destinations: tap to move
+        the picture there, without adding each one first."""
+        mine = set()
+        for d in self._dest_tree:
+            mine.add(d["path"])
+            mine.update(x["path"] for x in d.get("subs", []))
+        albums = [(l, p) for l, p in self._albums() if p not in mine]
+        if not albums:
+            return
+        self._dest_grid.add_widget(Label(text="On this device", size_hint_y=None,
+                                         height=dp(20), font_size=sp(10),
+                                         color=theme.MUTED))
+        for label, path in albums:
+            b = Button(text=label, size_hint_y=None, height=dp(34), font_size=sp(11),
+                       background_color=(0.25, 0.45, 0.65, 1), shorten=True,
+                       shorten_from="right")
+            b.bind(size=lambda w, v: setattr(w, "text_size", (v[0] - dp(8), None)),
+                   on_release=lambda inst, p=path: self._sort_to(p))
+            self._dest_grid.add_widget(b)
 
     def _refresh_sort_buttons(self):
         self._sort_row.clear_widgets()

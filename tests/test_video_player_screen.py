@@ -89,4 +89,10 @@ sc.step(-1)
 assert sc.queue.index == 0 and sc.video is not None
 sc.on_leave()
 assert sc.video is None
+# one video off the list: the file stays, and the chosen one stays chosen
+files = list(sc.queue.items)
+sc.queue.select(1)
+sc.remove(0)
+assert sc.queue.items == files[1:] and sc.queue.current == files[1]
+assert os.path.isfile(files[0]) and len(sc.list_box.children) == len(files) - 1
 print("video player screen OK")

@@ -70,6 +70,10 @@ public class VideoActivity extends Activity {
         @Override
         public void run() {
             showWhere();
+            if (controls != null) {
+                // VideoView rebuilds the controller's views on every load: paint the new bar
+                paint(controls, getIntent().getIntExtra("accent", 0));
+            }
             if (controls != null && top != null) {      // they come and go together
                 top.setVisibility(controls.isShowing() ? View.VISIBLE : View.GONE);
             }
@@ -259,8 +263,9 @@ public class VideoActivity extends Activity {
         if (colour == 0) {
             return;
         }
-        if (view instanceof SeekBar) {
+        if (view instanceof SeekBar && view.getTag() != Boolean.TRUE) {
             SeekBar bar = (SeekBar) view;
+            bar.setTag(Boolean.TRUE);       // done: this is called several times a second
             LayerDrawable track = new LayerDrawable(new android.graphics.drawable.Drawable[] {
                     line(0x66FFFFFF),
                     new ClipDrawable(line(0xAAFFFFFF), Gravity.START, ClipDrawable.HORIZONTAL),

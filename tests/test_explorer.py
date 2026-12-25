@@ -86,6 +86,21 @@ class Tap:
 assert sc.rows.on_touch_down(Tap()) is True         # a tap meant for the old list
 assert not sc.selected and sc.folder == d
 
+# several picked files open together
+from kivy.app import App
+sent = []
+real_app = App.get_running_app
+App.get_running_app = staticmethod(lambda: type("A", (), {"_open_external": lambda s, i: sent.append(i)})())
+picked = [os.path.join(d, n) for n in os.listdir(d) if os.path.isfile(os.path.join(d, n))][:3]
+sc.selected = list(picked)
+sc.open_selected()
+assert sent and sent[0]["path"] == picked[0] and sent[0]["more"] == picked[1:], sent
+sc.selected = [d]
+sc.open_selected()
+assert len(sent) == 1 and "files" in sc.status.text
+App.get_running_app = real_app
+sc.clear_selection()
+
 # a long press does not fire on a stalled frame before the lift has been read
 from screens.file_explorer_screen import _Row
 held = []

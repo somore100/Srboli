@@ -371,7 +371,8 @@ class SrboliApp(App):
                     if action == "set_text":
                         scr.set_text(item["text"])
                     elif action == "open_path":
-                        scr.open_path(item["path"])
+                        # the viewer takes several pictures, the editor one file
+                        scr.open_path(*(files if route == "image_viewer" else [item["path"]]))
                     elif action == "play":
                         scr.play(*files)
                     elif action == "use":
@@ -431,7 +432,8 @@ class SrboliApp(App):
                 _bl.log(f"open-with: a {os.path.splitext(item.get('path', ''))[1] or 'plain'} file")
             # a sound opens the small player first; "Open in Srboli" there
             # leads to the full chooser
-            if open_with_core.is_audio(item) and not item.get("from_overlay"):
+            if open_with_core.is_audio(item) and not item.get("from_overlay") \
+                    and not item.get("more"):
                 try:
                     from core.mini_player import MiniPlayer
                     if self.root.has_screen("music"):       # one song at a time

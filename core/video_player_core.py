@@ -74,6 +74,16 @@ class Queue:
             self.index = min(self.index, len(self.items) - 1)
         return self.current
 
+    def remove(self, i):
+        """Take one video off the list; the file stays. The chosen one stays chosen."""
+        if not 0 <= i < len(self.items):
+            return
+        del self.items[i]
+        if i < self.index:
+            self.index -= 1
+        else:
+            self.index = min(self.index, len(self.items) - 1)
+
     def clear(self):
         self.items, self.index = [], -1
 

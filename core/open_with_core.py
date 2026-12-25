@@ -61,7 +61,7 @@ def _convertible(name):
     return any(not converter_core.unavailable_reason(name, t) for t in targets)
 
 
-MANY = ("music", "video", "converter")       # tools that take several files at once
+MANY = ("music", "video", "converter", "image_viewer")       # tools that take several files at once
 
 
 def taken(route, item):

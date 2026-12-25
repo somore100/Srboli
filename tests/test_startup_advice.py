@@ -22,12 +22,12 @@ os.environ["ANDROID_ARGUMENT"] = "x"
 import screens.settings_screen as ss
 ss._cache.update(path=None, data=None)
 phone = load_settings()
-assert phone["lazy_load"] is True and phone["preload_bg"] is True
+assert phone["lazy_load"] is True and phone["preload_bg"] is False
 save_settings(dict(phone, lazy_load=False, preload_bg=False))
 ss._cache.update(path=None, data=None)
 assert load_settings()["lazy_load"] is False              # the later choice sticks
 del os.environ["ANDROID_ARGUMENT"]
-save_settings(dict(load_settings(), lazy_load=True, preload_bg=False, phone_start=False))
+save_settings(dict(load_settings(), lazy_load=True, preload_bg=False, phone_start2=False))
 ss._cache.update(path=None, data=None)
 
 if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):

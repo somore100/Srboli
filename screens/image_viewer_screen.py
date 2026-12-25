@@ -127,8 +127,9 @@ class ImageViewerScreen(ToolScreen):
                    filters=["*." + e for e in core.IMAGE_EXT]
                    + ["*." + e.upper() for e in core.IMAGE_EXT], multi=False, start=start)
 
-    def open_path(self, path):
-        self.files = core.siblings(path)
+    def open_path(self, path, *more):
+        """One picture: leaf through its folder. Several: leaf through those."""
+        self.files = [path, *more] if more else core.siblings(path)
         self._show(path)
 
     def step(self, by):

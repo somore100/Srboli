@@ -278,6 +278,13 @@ class VideoPlayerScreen(ToolScreen):
         self._refresh()
         return n
 
+    def remove(self, i):
+        """One video off the list; the file is not touched."""
+        if i == self.queue.index:
+            self._unload()
+        self.queue.remove(i)
+        self._refresh()
+
     def clear(self):
         self._unload()
         self.queue.clear()
@@ -292,7 +299,11 @@ class VideoPlayerScreen(ToolScreen):
             b.bind(size=lambda w, v: setattr(w, "text_size", (v[0] - dp(16), v[1])))
             if i == self.queue.index:
                 b.background_color = theme.ACCENT
-            self.list_box.add_widget(b)
+            row = BoxLayout(size_hint_y=None, height=dp(38), spacing=dp(4))
+            row.add_widget(b)
+            row.add_widget(_btn("x", lambda i=i: self.remove(i), size_hint=(None, None),
+                                width=dp(44), height=dp(38)))
+            self.list_box.add_widget(row)
         path = self.queue.current
         self.now.text = (f"{self.queue.index + 1} / {len(self.queue.items)}   "
                          f"{os.path.basename(path)}" if path else "Add some videos to start.")

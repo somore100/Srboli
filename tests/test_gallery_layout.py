@@ -87,6 +87,22 @@ assert os.path.isdir(os.path.join(home, "Pictures", "Food"))
 pop = view.show_all()
 pop.dismiss()
 sc.set_simple(False)
+# the full view lists the device's albums too: a tap moves, without adding them first
+def album_rows():
+    return {w.text: w for w in sc._dest_grid.children if type(w).__name__ == "Button"
+            and w.size_hint_x == 1}
+assert "Cats" in album_rows() and "Trips" in album_rows(), list(album_rows())
+here = sc._files[sc._index]
+time.sleep(0.5)                                  # past the double-tap guard
+album_rows()["Cats"].dispatch("on_release")
+pump(lambda: not sc._busy and not os.path.exists(here))
+assert os.path.exists(os.path.join(cats, os.path.basename(here)))
+# two albums of one name are told apart
+for base in ("DCIM", "Pictures"):
+    os.makedirs(os.path.join(home, base, "Shots"), exist_ok=True)
+sc._found_albums = None
+labels = [label for label, _p in sc._albums()]
+assert "DCIM/Shots" in labels and "Pictures/Shots" in labels and "Shots" not in labels, labels
 assert sc._pf.parent is sc._pf_slot and sc._status.parent is sc._status_slot
 assert GallerySorterScreen(name="g2")._simple is False
 sc.set_simple(True)

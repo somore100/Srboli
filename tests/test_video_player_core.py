@@ -26,4 +26,13 @@ item = {"kind": "file", "name": "clip.mp4", "mime": "video/mp4"}
 assert ow.plan(item) == ("video", "play")
 got = [c[0] for c in ow.choices(item)]              # the converter only where ffmpeg is
 assert got[:2] == ["video", "sticker"] and got[-1] == "file_inspector", got
+q = core.Queue()
+q.items, q.index = ["a", "b", "c"], 2
+q.remove(0)
+assert q.items == ["b", "c"] and q.current == "c"
+q.remove(1)
+assert q.current == "b"
+q.remove(5)
+q.remove(0)
+assert q.items == [] and q.current is None
 print("video player core OK")

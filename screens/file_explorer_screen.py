@@ -154,14 +154,21 @@ class FileExplorerScreen(ToolScreen):
         self.body.add_widget(sv)
 
         # shown only while something is selected
-        self.pick_bar = BoxLayout(size_hint_y=None, height=dp(42), spacing=dp(4))
-        self.pick_label = Label(font_size=sp(12), size_hint_x=None, width=dp(70))
-        self.pick_bar.add_widget(self.pick_label)
+        self.pick_bar = BoxLayout(orientation="vertical", size_hint_y=None, height=dp(84),
+                                  spacing=dp(4))
+        top = BoxLayout(spacing=dp(4))
+        self.pick_label = Label(font_size=sp(12))
+        top.add_widget(self.pick_label)
+        top.add_widget(_btn("Open in Srboli", self.open_selected, font_size=sp(12),
+                            background_color=theme.ACCENT))
+        self.pick_bar.add_widget(top)
+        picked_row = BoxLayout(spacing=dp(4))
+        self.pick_bar.add_widget(picked_row)
         for text, cb in (("All", self.select_all), ("Copy", lambda: self.hold_selected(False)),
                          ("Move", lambda: self.hold_selected(True)),
                          ("Rename", self.rename_selected),
                          ("Delete", self._ask_delete_selected), ("Cancel", self.clear_selection)):
-            self.pick_bar.add_widget(_btn(text, cb, font_size=sp(12)))
+            picked_row.add_widget(_btn(text, cb, font_size=sp(12)))
 
         self.status = Label(text="", font_size=sp(11), color=theme.MUTED, size_hint_y=None,
                             height=dp(20), shorten=True, halign="left", valign="middle")
@@ -383,6 +390,17 @@ class FileExplorerScreen(ToolScreen):
         App.get_running_app()._open_external({
             "kind": "file", "path": path, "name": os.path.basename(path),
             "mime": mimetypes.guess_type(path)[0] or ""})
+
+    def open_selected(self):
+        """The picked files together: several videos, songs or pictures in one go."""
+        files = [p for p in self.selected if os.path.isfile(p)]
+        if not files:
+            self.status.text = "Pick one or more files (not folders)."
+            return
+        first = files[0]
+        App.get_running_app()._open_external({
+            "kind": "file", "path": first, "name": os.path.basename(first),
+            "mime": mimetypes.guess_type(first)[0] or "", "more": files[1:]})
 
     def open_outside(self, path):
         try:
