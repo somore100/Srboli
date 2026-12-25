@@ -59,7 +59,8 @@ fails with "Failed to load Python DLL".
 - **Backup**: Full or incremental backups
 - **Folder Sync**: Mirror one folder to another
 - **Folder Colors**: Colour and icon for folders
-- **Vault**: Encrypted pictures and files, and a password on a single file
+- **Vault**: Encrypted pictures and files
+- **File Lock**: A password on a single file
 - **Combine**: Put several files together into one
 - **Add-ons**: Extra tools made by others, installed when you want them
 

@@ -55,6 +55,22 @@ assert d.objects[-1]["n"] == 6
 sc.set_tool("point"); drag(to_screen(60, 300), to_screen(60, 300))
 assert d.objects[-1]["type"] == "point"
 n = len(d.objects)
+# a pinch that starts on the Point, Text or Polyline tool leaves nothing behind
+for tool in ("point", "text", "polyline"):
+    sc.set_tool(tool)
+    n = len(d.objects)
+    t1, t2 = T(*to_screen(100, 100)), T(*to_screen(300, 300))
+    c.on_touch_down(t1); c.on_touch_down(t2)
+    t2.move(t2.x + 20, t2.y + 20); c.on_touch_move(t2)
+    c.on_touch_up(t2); c.on_touch_up(t1)
+    assert len(d.objects) == n and not c._poly and sc._popups == 0, (tool, d.objects[n:], c._poly)
+c.fit()
+assert sc.set_page("2*105", "297", "mm") == "" and (d.settings["width"], d.settings["units"]) == (210, "mm")
+assert sc.set_page("0", "5", "mm") and sc.set_page("x", "5", "mm") and d.settings["width"] == 210
+sc.undo(); assert d.settings["width"] == 800
+sc.page_size_dialog()
+c.fit()
+n = len(d.objects)
 sc.set_tool("polyline")
 for p in ((100, 400), (160, 400), (160, 460)):
     t = T(*to_screen(*p)); c.on_touch_down(t); c.on_touch_up(t)

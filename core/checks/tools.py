@@ -541,6 +541,14 @@ def calm_games(ctx):
     for _ in range(2):
         w.rub(2, 2, radius=4)
     assert w.clean() == 1
+    from core import pipes_core as p
+    assert not p.Turn(1, rng=random.Random(1)).solved
+    j = p.Join(1, rng=random.Random(1))
+    for path in j.answer:
+        j.start(path[0])
+        for cell in path[1:]:
+            j.extend(cell)
+    assert j.solved
 
 
 @check("shortcut", home=True)
@@ -630,6 +638,24 @@ def floating_button(ctx):
     _eq(calc_core.fmt(calc_core.safe_eval("2+3*4")), "14", "bubble calculator")
     text = "srboli\n+calc\napp|org.example.app|Example"
     _eq(overlay_android.encode_items(overlay_android.parse_items(text)), text, "bubble items")
+
+
+@check("file_lock", home=True)
+def file_lock(ctx):
+    ctx.on_main(_file_lock)
+
+
+def _file_lock():
+    import os
+    import tempfile
+    from core import vault_core as v
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "note.txt")
+        with open(path, "wb") as f:
+            f.write(b"secret")
+        locked = v.encrypt_file(path, "password1")
+        with open(v.decrypt_file(locked, "password1"), "rb") as f:
+            _eq(f.read(), b"secret", "opened again")
 
 
 @check("vault", home=True)

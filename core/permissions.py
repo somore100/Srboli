@@ -7,7 +7,7 @@
 # like "no files" in the Music Player.
 STORAGE_ROUTES = {"gallery", "file_sorter", "fast_transfer", "music",
                   "converter", "file_inspector", "backup", "sync", "video", "explorer", "speech",
-                  "compressor", "volumes", "disk_space", "vault", "image_tools",
+                  "compressor", "volumes", "disk_space", "vault", "file_lock", "image_tools",
                   "combine", "picture_text", "sticker"}
 NOTIFY_ROUTES = {"reminders", "music"}   # music: the media controls notification
 
@@ -37,7 +37,7 @@ def needed(route, on_android, has_storage, has_notify, asked):
 # only the tools that need it ask again (or stay limited).
 TOOLS = {
     "storage": "File Explorer, Gallery Sorter, Music, Video Player, Backup, Sync, File Converter, File Inspector, "
-               "Fast Transfer, File Rules, Disk Space, Vault, Image Tools, Combine, "
+               "Fast Transfer, File Rules, Disk Space, Vault, File Lock, Image Tools, Combine, "
                "Picture to Text, Sticker & GIF Maker",
     "notify": "Reminders, Music (play / pause controls in the notification)",
 }

@@ -3,9 +3,8 @@
 # Chess: play the built-in AI (you are White), pass-and-play two players, or
 # watch the AI play itself (AI vs AI, with a speed setting and pause).
 # Rules + AI live in core/chess_core.py (pure Python, unit-tested).
-#   - Pieces are drawn as letters, White in capitals (K Q R B N P) and Black in
-#     lowercase (k q r b n p): Kivy's default Roboto has no
-#     chess glyphs, same reason Minesweeper avoids emoji.
+#   - Pieces are the solid chess symbols from DejaVu Sans, which comes with Kivy
+#     (the default Roboto has none), coloured white or black with an edge of the other.
 #   - Tap a piece, then a highlighted square. Tapping another own piece
 #     re-selects. Pawn promotion is automatic (queen).
 #   - The AI searches in a worker thread so the UI never freezes.
@@ -43,6 +42,9 @@ TARGET_D = (0.35, 0.60, 0.30, 1)
 LAST_L = (0.80, 0.80, 0.45, 1)
 LAST_D = (0.62, 0.58, 0.28, 1)
 CHECK = (0.90, 0.25, 0.25, 1)
+# the filled symbols for both sides; the colour says whose piece it is
+PIECES = {"k": "\u265a", "q": "\u265b", "r": "\u265c", "b": "\u265d", "n": "\u265e", "p": "\u265f"}
+PIECE_FONT = "DejaVuSans"
 WHITE_PIECE = (1, 1, 1, 1)
 BLACK_PIECE = (0.05, 0.05, 0.05, 1)
 
@@ -239,7 +241,7 @@ class ChessScreen(Screen):
         order = range(63, -1, -1) if self._flipped() else range(64)
         self._flip_built = self._flipped()
         for i in order:
-            b = Button(text="", bold=True, background_normal="",
+            b = Button(text="", font_name=PIECE_FONT, background_normal="",
                        background_down="", outline_width=2)
             b.bind(on_release=lambda inst, s=i: self._tap(s))
             self._grid.add_widget(b)
@@ -252,9 +254,10 @@ class ChessScreen(Screen):
             return
         cell = max(min(w, h) / 8, 8)
         self._grid.size = (cell * 8, cell * 8)
-        fs = max(int(cell * 0.62), 8)
+        fs = max(int(cell * 0.78), 8)
         for b in self._cells.values():
             b.font_size = fs
+            b.outline_width = max(1, int(cell * 0.025))
 
     def _refresh(self):
         if self._flipped() != self._flip_built:
@@ -274,7 +277,7 @@ class ChessScreen(Screen):
                 col = CHECK
             b.background_color = col
             p = pos.board[i]
-            b.text = p if p != "." else ""      # White K Q R B N P, Black k q r b n p
+            b.text = PIECES[p.lower()] if p != "." else ""
             if p != ".":
                 white = p.isupper()
                 b.color = WHITE_PIECE if white else BLACK_PIECE

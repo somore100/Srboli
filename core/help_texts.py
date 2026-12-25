@@ -14,9 +14,11 @@ HELP = {
                      "own files. Files still being written are left alone, and a moved file is "
                      "checked before the original is removed.",
     "vault": "Create a password, keep the recovery key it shows, then Add files. Tap a tile to "
-             "look, export or delete. Leaving the screen locks the vault.\n\n'Lock one file' "
-             "puts a password on a single file, to send or store it.\n\nWith no password, "
+             "look, export or delete. Leaving the screen locks the vault.\n\nWith no password, "
              "recovery key or fingerprint, nothing can be read: not by you, not by anyone.",
+    "file_lock": "Press Lock a file, pick it and type a password twice. The locked copy (.srbx) "
+                 "sits beside the original, which stays.\n\nTo get it back, press Open a locked "
+                 "file and type the password. A forgotten password cannot be recovered.",
     "addons": "Paste a GitHub link (or a program's name) and press Add. Srboli shows what it will "
               "download and asks first: it is someone else's program and can reach your files.\n\n"
               "Then pick a command, fill the fields and press Run. 'Arrange' renames, moves and "

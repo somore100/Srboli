@@ -23,17 +23,77 @@ while s.step():
 assert not s.won and s.ball[1] == 1                      # sand holds it until you dig
 assert s.dig(s.ball[0] + 0.5, 3, radius=1.5) > 0 and s.step()
 
+# a ledge: the ball rolls off it instead of sitting there
+s = c.Sand(rng=random.Random(3))
+s.grid = [[c.EMPTY] * s.cols for _ in range(s.rows)]
+s.ball, s.cup = (8, 4), (8, s.rows - 1)
+for col in range(6, 12):
+    s.grid[5][col] = c.STONE
+for _ in range(200):
+    if not s.step():
+        break
+assert s.won, s.ball
+s.ball, s.cup = (3, s.rows - 1), (9, s.rows - 1)          # along the floor into the cup
+while s.step():
+    pass
+assert s.won
+s = c.Sand(rng=random.Random(4))
+s.grid = [[c.EMPTY] * s.cols for _ in range(s.rows)]
+s.ball, s.cup = (5, 4), (12, s.rows - 1)
+s.grid[4][4] = s.grid[4][6] = c.STONE
+for col in (4, 5, 6):
+    s.grid[5][col] = c.STONE
+assert not s.step() and s.stuck
+
 b = c.Blob()
-b.grab(1.0, 0.0)
-b.drag(5.0, 0.0)
-assert abs(b.point(b.held)[0] - 2.4) < 1e-6              # stretches only so far
-b.release()
-for _ in range(600):
+b.grab(1, 1.0, 0.0)
+b.drag(1, 5.0, 0.0)                                        # stretches only so far
+assert abs(b.point(0)[0] - 2.0) < 1e-6, b.point(0)
+b.grab(2, -1.0, 0.0)
+b.drag(1, 0.2, 0.0)
+b.drag(2, -0.2, 0.0)                                       # squeezed from both sides
+ring = b.shape()
+assert ring[0][0] < 0.7 and ring[b.n // 2][0] > -0.7 and ring[b.n // 4][1] > 1.02, ring
+b.drag(1, -9, 0.0)
+assert b.point(0)[0] > 0.3                                 # never through the middle
+b.release(1)
+b.release(2)
+for feel in range(len(c.Blob.FEELS)):
+    b.feel = feel
+    b.poke(0.3, 0.2)
     b.step()
-assert not b.moving()
-b.poke(0.3, 0.2)
-b.step()
-assert b.moving()
+    assert b.moving()
+    for _ in range(1200):
+        b.step()
+    assert not b.moving(), feel
+
+from core import pipes_core as p                          # noqa: E402
+
+assert p.turned(p.N) == p.E and p.turned(p.W) == p.N and p.turned(p.N | p.E, 4) == p.N | p.E
+for level in range(1, 10):
+    t = p.Turn(level, rng=random.Random(level))
+    assert not t.solved and t.source in t.fed()
+    answer = p.Turn(level, rng=random.Random(level))._tree(random.Random(level))
+    assert all(0 < bin(m).count("1") < 4 for row in answer for m in row)
+    t.grid = answer
+    assert t.solved, level
+    j = p.Join(level, rng=random.Random(level))
+    cells = [x for path in j.answer for x in path]
+    assert len(cells) == len(set(cells)) == j.cols * j.rows
+    for path in j.answer:                                   # the answer can be drawn
+        j.start(path[0])
+        for cell in path[1:]:
+            j.extend(cell)
+        j.stop()
+    assert j.solved, level
+j = p.Join(1, rng=random.Random(1))
+first = j.answer[0]
+j.start(first[0])
+j.extend(first[-1])
+j.extend(j.answer[1][0])                                    # cannot run over another dot
+assert j.answer[1][0] not in j.paths[0]
+j.start(first[0])
+assert j.paths[0] == [first[0]]
 
 w = c.Wipe()
 assert w.clean() == 0
@@ -52,8 +112,11 @@ from screens.calm_games_screen import CalmGamesScreen    # noqa: E402
 
 
 class T:
+    _n = 0
+
     def __init__(self, x, y):
-        self.pos, self.grab_current = (x, y), None
+        T._n += 1
+        self.uid, self.pos, self.grab_current = T._n, (x, y), None
 
     def grab(self, w):
         self.grab_current = w
@@ -68,7 +131,7 @@ sc.size = Window.size
 for _ in range(5):
     Clock.tick()
 sc.on_enter()
-for key in ("sand", "squish", "wipe"):
+for key in ("sand", "squish", "wipe", "pipes"):
     sc.show_game(key)
     for _ in range(3):
         Clock.tick()
@@ -82,6 +145,29 @@ for key in ("sand", "squish", "wipe"):
     g.tick(0.2)
     g.next()
     g.fresh()
+sc.show_game("squish")
+assert sc.extra.children and sc.extra.height > 0
+g = sc.game
+a, b2 = T(g.center_x - g.radius(), g.center_y), T(g.center_x + g.radius(), g.center_y)
+assert g.on_touch_down(a) and g.on_touch_down(b2) and len(g.blob.holds) == 2
+g.on_touch_up(a)
+g.on_touch_up(b2)
+assert not g.blob.holds
+sc.show_game("wipe")
+for _ in range(4):                                          # every scene draws
+    sc.game.next()
+    sc.game.rub(sc.game.center_x, sc.game.center_y)
+    sc.game.draw()
+sc.show_game("pipes")
+for _ in range(2):                                          # Turn and Join, both looks
+    for _ in range(2):
+        g = sc.game
+        x, y = g.corner(0, 0)
+        t = T(x + g.cell() / 2, y + g.cell() / 2)
+        assert g.on_touch_down(t)
+        g.on_touch_up(t)
+        g.change_look()
+    g.change_mode()
 sc.on_leave()
 assert sc._ev is None
 print("calm games: OK")

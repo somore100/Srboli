@@ -1,5 +1,5 @@
-# screens/vault_screen.py - "Vault": pictures and files kept encrypted, and locking a
-# single file with a password. The encryption itself is core/vault_core.py.
+# screens/vault_screen.py - "Vault": pictures and files kept encrypted in one folder.
+# The encryption itself is core/vault_core.py. A single file is locked in File Lock.
 import io
 import os
 import threading
@@ -180,7 +180,6 @@ class VaultScreen(ToolScreen):
     def __init__(self, **kw):
         super().__init__(**kw)
         self.vault = None
-        self.tab = "vault"
         self.folder = saved_folder()
         self.message = ""
         self.busy = False
@@ -269,29 +268,18 @@ class VaultScreen(ToolScreen):
         self._stop_thumbs()
         body = self.body
         body.clear_widgets()
-        tabs = []
-        for key, text in (("vault", "My vault"), ("file", "Lock one file")):
-            b = _btn(text, lambda key=key: self.switch(key), 42, primary=self.tab == key)
-            tabs.append(b)
-        body.add_widget(_row(*tabs, height=42))
         self.status = _text(self.message, 13, 36, color=(0.95, 0.85, 0.55, 1))
         missing = vc.available()
         if missing:
             body.add_widget(_text(missing))
             body.add_widget(Widget())
             return
-        if self.tab == "file":
-            self._draw_single()
-        elif self.vault is not None:
+        if self.vault is not None:
             self._draw_open()
         elif V.exists(self.folder):
             self._draw_locked()
         else:
             self._draw_new()
-
-    def switch(self, tab):
-        self.tab, self.message = tab, ""
-        self.draw()
 
     # ── no vault yet ──
     def _folder_row(self):
@@ -751,39 +739,3 @@ class VaultScreen(ToolScreen):
             self.run("Exporting everything...", work,
                      lambda r: self.say(f"All files are decrypted in {folder}"))
         pick_folder("Export everything (decrypted) to", shared_storage_root(), into)
-
-    # ── one file ──
-    def _draw_single(self):
-        body = self.body
-        body.add_widget(_text("Lock a single file with a password, to send or store it. You get "
-                              f"a {V.EXT} copy; the original stays. Whoever opens it needs "
-                              "Srboli and the password. There is no recovery key for these."))
-        body.add_widget(_btn("Lock a file", lambda: pick_files(
-            "Lock which file?", "Lock this file",
-            lambda p: self.ask_file_password(p[0], True), multi=False), 54, primary=True))
-        body.add_widget(_btn("Open a locked file", lambda: pick_files(
-            "Open which file?", "Open this file", lambda p: self.ask_file_password(p[0], False),
-            filters=["*" + V.EXT], multi=False), 54))
-        body.add_widget(self.status)
-        body.add_widget(Widget())
-
-    def ask_file_password(self, path, locking):
-        first = _secret("Password")
-        second = _secret("The same password again") if locking else None
-        note = _text("", 13, 30, color=(0.95, 0.85, 0.55, 1))
-
-        def go():
-            if locking and first.text != second.text:
-                note.text = "The two passwords differ."
-                return
-            password = first.text
-            fn = V.encrypt_file if locking else V.decrypt_file
-            pop.dismiss()
-            self.run("Working...", lambda: fn(path, password),
-                     lambda out: (bio.scan_media(out), self.say(f"Saved as {out}")))
-        pop = _popup(os.path.basename(path),
-                     [first] + ([second] if locking else []) +
-                     [note, _btn("Lock it" if locking else "Open it", go, primary=True),
-                      _btn("Cancel", lambda: pop.dismiss(), 40)])
-        pop.open()
-        return pop

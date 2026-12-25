@@ -87,15 +87,19 @@ sc.unlock("password3")
 tick(sc)
 assert sc.vault is not None
 
-sc.switch("file")
+from screens.file_lock_screen import FileLockScreen    # noqa: E402
+
+lock = FileLockScreen(name="file_lock")
 send = os.path.join(tmp, "send.txt")
 open(send, "w").write("for a friend")
-pop = sc.ask_file_password(send, True)
-for w in [w for w in pop.walk() if hasattr(w, "hint_text")]:
-    w.text = "friendpass"
-press(pop, "Lock it")
-tick(sc)
-assert os.path.exists(send + ".srbx"), sc.status.text
+for locking, button in ((True, "Lock it"), (False, "Open it")):
+    pop = lock.ask_password(send if locking else send + ".srbx", locking)
+    for w in [w for w in pop.walk() if hasattr(w, "hint_text")]:
+        w.text = "friendpass"
+    press(pop, button)
+    tick(lock)
+    assert lock.status.text.startswith("Saved as "), lock.status.text
+assert os.path.exists(send + ".srbx")
 
 # a vault kept inside Srboli's data follows that data when it is moved
 from screens import vault_screen as vs_                  # noqa: E402
@@ -125,7 +129,7 @@ if shutil.which("ffmpeg"):
     subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
                     "testsrc=size=320x180:rate=15:duration=3", "-pix_fmt", "yuv420p", clip],
                    check=True)
-    sc.switch("vault")
+    sc.draw()
     sc.unlock("password3")
     tick(sc)
     V.clear_played()

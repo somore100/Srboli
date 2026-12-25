@@ -1,4 +1,4 @@
-# core/calm_core.py - three small, unhurried games: dig a path for a ball, squish a soft
+# core/calm_core.py - small, unhurried games: dig a path for a ball, squish a soft
 # toy, wipe a dirty window. Original, with no timers or scores to lose. No Kivy.
 import math
 import random
@@ -58,7 +58,10 @@ class Sand:
         return dug
 
     def step(self):
-        """The ball falls one cell if it can. A slant goes toward the cup first."""
+        """The ball falls one cell if it can, a slant going toward the cup first.
+        On flat ground it rolls toward the nearest hole it can reach."""
+        if self.won:
+            return False
         c, r = self.ball
         toward = 1 if self.cup[0] > c else -1
         for dc in (0, toward, -toward):
@@ -66,7 +69,37 @@ class Sand:
             if 0 <= x < self.cols and y < self.rows and self.grid[y][x] == EMPTY:
                 self.ball = (x, y)
                 return True
+        way = self._roll_way(toward)
+        if way:
+            self.ball = (c + way, r)
+            return True
         return False
+
+    def _roll_way(self, toward):
+        """-1 or 1 to roll along the row, 0 to stay."""
+        c, r = self.ball
+        floor = r == self.rows - 1          # the bottom row only leads to the cup
+        open_ways = [toward, -toward]
+        for far in range(1, self.cols):
+            for way in list(open_ways):
+                x = c + way * far
+                if not (0 <= x < self.cols) or self.grid[r][x] != EMPTY:
+                    open_ways.remove(way)
+                elif (x, r) == self.cup if floor else self.grid[r + 1][x] == EMPTY:
+                    return way
+        return 0
+
+    @property
+    def stuck(self):
+        """No amount of digging gets the ball to the cup from where it is."""
+        seen, todo = {self.ball}, [self.ball]
+        while todo:
+            c, r = todo.pop()
+            for x, y in list(self.moves(c, r)) + [(c - 1, r), (c + 1, r)]:
+                if 0 <= x < self.cols and self.grid[y][x] != STONE and (x, y) not in seen:
+                    seen.add((x, y))
+                    todo.append((x, y))
+        return self.cup not in seen
 
     @property
     def won(self):
@@ -78,13 +111,18 @@ class Sand:
 
 
 class Blob:
-    """A soft toy: a ring of points on springs round a circle of radius 1."""
+    """A soft toy: a ring of points on springs round a circle of radius 1. Several
+    fingers can hold it at once, so it can be squeezed from two sides."""
 
-    def __init__(self, points=28):
+    FEELS = (("Firm", 200.0, 9.0, 0.6), ("Soft", 90.0, 5.0, 1.0),
+             ("Jelly", 45.0, 2.2, 1.4))          # name, spring, damping, stretch
+
+    def __init__(self, points=48, feel=1):
         self.n = points
+        self.feel = feel
         self.off = [[0.0, 0.0] for _ in range(points)]
         self.vel = [[0.0, 0.0] for _ in range(points)]
-        self.held = None
+        self.holds = {}                          # finger -> [index, start, moved by]
 
     def rest(self, i):
         a = 2 * math.pi * i / self.n
@@ -94,25 +132,53 @@ class Blob:
         x, y = self.rest(i)
         return x + self.off[i][0], y + self.off[i][1]
 
-    def grab(self, x, y):
-        self.held = min(range(self.n), key=lambda i: math.dist(self.point(i), (x, y)))
+    def _near(self, i, j):
+        """How much a hold on point i moves point j: a smooth bell, no corners."""
+        gap = min((i - j) % self.n, (j - i) % self.n)
+        return math.exp(-(gap / (self.n / 7)) ** 2)
 
-    def drag(self, x, y):
-        if self.held is None:
+    def _limit(self, i):
+        """It stretches only so far, and no side can be pushed through the middle."""
+        most = self.FEELS[self.feel][3]
+        ox, oy = self.off[i]
+        far = math.hypot(ox, oy)
+        if far > most:
+            ox, oy = ox * most / far, oy * most / far
+        rx, ry = self.rest(i)
+        inward = ox * rx + oy * ry
+        if inward < -0.65:
+            ox, oy = ox - rx * (inward + 0.65), oy - ry * (inward + 0.65)
+        self.off[i] = [ox, oy]
+
+    def grab(self, finger, x, y):
+        i = round(math.atan2(y, x) / (2 * math.pi) * self.n) % self.n
+        self.holds[finger] = [i, (x, y), (0.0, 0.0)]
+
+    def drag(self, finger, x, y):
+        hold = self.holds.get(finger)
+        if hold is None:
             return
-        rx, ry = self.rest(self.held)
-        dx, dy = x - rx, y - ry
+        dx, dy = x - hold[1][0], y - hold[1][1]
+        most = self.FEELS[self.feel][3]
         far = math.hypot(dx, dy)
-        if far > 1.4:                                   # it stretches only so far
-            dx, dy = dx * 1.4 / far, dy * 1.4 / far
-        for k in range(-4, 5):                          # neighbours come along
-            i = (self.held + k) % self.n
-            share = 1 - abs(k) / 5
-            self.off[i] = [dx * share, dy * share]
-            self.vel[i] = [0.0, 0.0]
+        if far > most:
+            dx, dy = dx * most / far, dy * most / far
+        hold[2] = (dx, dy)
+        self._follow()
 
-    def release(self):
-        self.held = None
+    def _follow(self):
+        for j in range(self.n):
+            pulls = [(self._near(i, j), d) for i, _start, d in self.holds.values()]
+            total = max(1.0, sum(w for w, _d in pulls))
+            self.off[j] = [sum(w * d[a] for w, d in pulls) / total for a in (0, 1)]
+            self.vel[j] = [0.0, 0.0]
+            self._limit(j)
+
+    def release(self, finger):
+        self.holds.pop(finger, None)
+
+    def pulled(self):
+        return any(d != (0.0, 0.0) for _i, _s, d in self.holds.values())
 
     def poke(self, x, y, strength=2.5):
         for i in range(self.n):
@@ -124,19 +190,38 @@ class Blob:
                 self.vel[i][1] -= py * push
 
     def step(self, dt=1 / 60):
-        if self.held is not None:
+        if self.pulled():
             return
+        _name, spring, damping, _most = self.FEELS[self.feel]
         dt = min(dt, 1 / 30)
         old = [o[:] for o in self.off]
         for i in range(self.n):
             for a in (0, 1):
                 beside = (old[i - 1][a] + old[(i + 1) % self.n][a]) / 2
-                force = -90 * old[i][a] + 220 * (beside - old[i][a]) - 5 * self.vel[i][a]
+                force = -spring * old[i][a] + 300 * (beside - old[i][a]) - damping * self.vel[i][a]
                 self.vel[i][a] += force * dt
                 self.off[i][a] += self.vel[i][a] * dt
+            self._limit(i)
 
     def moving(self):
         return max(abs(v) for pair in self.off + self.vel for v in pair) > 0.002
+
+    def shape(self):
+        """The outline to draw: what one side loses, the free sides bulge out by."""
+        pts = [self.point(i) for i in range(self.n)]
+        for _ in range(2):                       # smooth away any kink
+            pts = [tuple((pts[i - 1][a] + 2 * pts[i][a] + pts[(i + 1) % self.n][a]) / 4
+                         for a in (0, 1)) for i in range(self.n)]
+        area = abs(sum(pts[i - 1][0] * pts[i][1] - pts[i][0] * pts[i - 1][1]
+                       for i in range(self.n))) / 2
+        whole = self.n / 2 * math.sin(2 * math.pi / self.n)
+        grow = min(1.25, max(0.9, math.sqrt(whole / max(area, 1e-6))))
+        out = []
+        for j, (x, y) in enumerate(pts):
+            held = max((self._near(i, j) for i, _s, _d in self.holds.values()), default=0.0)
+            k = 1 + (grow - 1) * (1 - held)
+            out.append((x * k, y * k))
+        return out
 
 
 class Wipe:

@@ -52,6 +52,8 @@ HINTS = {
 MODES = {"Strict": "strict", "Assisted": "assisted", "Free": "free"}
 MODE_NAMES = {v: k for k, v in MODES.items()}
 FOLDER = "precision"
+PAGE_SIZES = (("A4 paper (mm)", 210, 297, "mm"), ("Square 1000", 1000, 1000, "px"),
+              ("Screen 1920 x 1080", 1920, 1080, "px"), ("Phone 1080 x 1920", 1080, 1920, "px"))
 
 
 def _label(text, size=12, color=None, h=None, **kw):
@@ -300,24 +302,14 @@ class PCanvas(StencilView):
         t = self.tool
         if t == "select":
             self._select_down(touch, x, y)
-        elif t == "point":
-            self._add(pc.make("point", x=x, y=y, style=copy.deepcopy(self.style)))
+        elif t == "polyline" and touch.is_double_tap:
+            self.finish_polyline()
             self._mode = "done"
-        elif t == "text":
-            self._mode = "done"
-            self.on_text_request(x, y)
-        elif t == "polyline":
-            if touch.is_double_tap:
-                self.finish_polyline()
-                self._mode = "done"
-            else:
-                if self._poly:
-                    p = self._angle_lock(tuple(self._poly[-1]), (x, y), kind)
-                else:
-                    p = (x, y)
-                self._poly.append([p[0], p[1]])
-                self._mode = "poly"
-                self._hover = p
+        elif t in ("point", "text", "polyline"):
+            # nothing is placed until the finger lifts: a second one may start a pinch
+            self._mode = "tap"
+            if t == "polyline":
+                self._hover = self._corner(touch.pos)
         elif t == "freehand":
             if self.doc.settings["mode"] != "free":
                 self.doc.settings["mode"] = "free"
@@ -330,6 +322,24 @@ class PCanvas(StencilView):
             self._mode = "create"
         self.redraw()
         return True
+
+    def _corner(self, pos):
+        x, y, kind = self._point(pos)
+        self._snapk = (x, y, kind)
+        return self._angle_lock(tuple(self._poly[-1]), (x, y), kind) if self._poly else (x, y)
+
+    def _tap(self, pos):
+        """A finger lifted without becoming a pinch: place what the tool places."""
+        if self.tool == "polyline":
+            x, y = self._corner(pos)
+            self._poly.append([x, y])
+            self._hover = (x, y)
+            return
+        x, y, _kind = self._point(pos)
+        if self.tool == "point":
+            self._add(pc.make("point", x=x, y=y, style=copy.deepcopy(self.style)))
+        elif self.tool == "text":
+            self.on_text_request(x, y)
 
     def _select_down(self, touch, x, y):
         tol = 8 / self.view.zoom
@@ -389,7 +399,12 @@ class PCanvas(StencilView):
         if self._mode is None or self._mode == "done":
             return True
         mode = self._mode
-        if mode == "freehand":
+        if mode == "tap":
+            if self.tool == "polyline":
+                self._hover = self._corner(touch.pos)
+            else:
+                self._snapk = self._point(touch.pos)
+        elif mode == "freehand":
             fx, fy = self.view.to_doc(*self._loc(touch.pos))
             lx, ly = self._free[-1]
             if math.hypot(fx - lx, fy - ly) * self.view.zoom >= 2.5:
@@ -401,8 +416,6 @@ class PCanvas(StencilView):
             self._cur = (x, y)
             self._snapk = (x, y, kind)
             self._hint_for(self._preview())
-        elif mode == "poly":
-            pass
         elif mode == "move":
             self._move(touch)
         elif mode == "handle":
@@ -470,7 +483,9 @@ class PCanvas(StencilView):
                 self._pinch = None
             return True
         mode, self._mode = self._mode, None
-        if mode == "create":
+        if mode == "tap":
+            self._tap(touch.pos)
+        elif mode == "create":
             o = self._build(self._start, self._cur)
             if o is not None:
                 self._add(o)
@@ -478,9 +493,6 @@ class PCanvas(StencilView):
             if len(self._free) > 1:
                 self._add(pc.make("freehand", points=self._free, style=copy.deepcopy(self.style)))
             self._free = []
-        elif mode == "poly":
-            self._mode = "poly"      # stays active between clicks
-            self._mode = None
         elif mode == "move" or mode == "handle":
             if self._moved:
                 self.on_change()
@@ -810,6 +822,8 @@ class PrecisionCanvasScreen(Screen):
                   size_hint_x=None, width=dp(140))
         self.title_label = t
         bar.add_widget(t)
+        add("Size", self.page_size_dialog, 52)
+        self.panel_btn = add("Panel", self.toggle_panel, 60)
         add("New", self.new_doc, 50)
         add("Open", self.open_dialog, 56)
         add("Save", self.save, 54)
@@ -825,7 +839,6 @@ class PrecisionCanvasScreen(Screen):
         add("Zoom +", lambda: self.canvas_w.zoom_by(1.25), 62)
         add("Fit", self.canvas_w_fit, 44)
         add("Export", self.export_dialog, 62)
-        self.panel_btn = add("Panel", self.toggle_panel, 60)
         sv.add_widget(bar)
         return sv
 
@@ -1121,6 +1134,57 @@ class PrecisionCanvasScreen(Screen):
         p.bind(on_open=lambda *a: setattr(self, "_popups", self._popups + 1),
                on_dismiss=lambda *a: setattr(self, "_popups", max(0, self._popups - 1)))
         return p
+
+    def set_page(self, width, height, units):
+        """Set the page from typed text (maths allowed). '' when done, else why not."""
+        try:
+            w, h = pc.calc(width), pc.calc(height)
+        except ValueError as e:
+            return str(e)
+        if not (1 <= w <= 100000 and 1 <= h <= 100000):
+            return "Use sizes from 1 to 100000."
+        s = self.doc.settings
+        if (w, h, units) != (s["width"], s["height"], s["units"]):
+            self.doc.checkpoint()
+            s.update(width=w, height=h, units=units)
+            self._doc_changed()
+        self.canvas_w.fit()
+        return ""
+
+    def page_size_dialog(self):
+        s = self.doc.settings
+        lay = BoxLayout(orientation="vertical", spacing=dp(6), padding=dp(6))
+        fields = {}
+        for label, key in (("Width", "width"), ("Height", "height")):
+            row = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(6))
+            row.add_widget(Label(text=label, size_hint_x=0.4))
+            fields[key] = TextInput(text=pc.fmt(s[key]).replace(",", ""), multiline=False,
+                                    font_size=sp(15))
+            row.add_widget(fields[key])
+            lay.add_widget(row)
+        units = Spinner(text=s["units"], values=list(pc.UNITS), size_hint_y=None, height=dp(38))
+        lay.add_widget(units)
+        presets = GridLayout(cols=2, spacing=dp(4), size_hint_y=None, height=dp(84))
+        for name, w, h, unit in PAGE_SIZES:
+            b = Button(text=name, font_size=sp(12))
+            b.bind(on_release=lambda *a, w=w, h=h, u=unit: (
+                setattr(fields["width"], "text", str(w)),
+                setattr(fields["height"], "text", str(h)), setattr(units, "text", u)))
+            presets.add_widget(b)
+        lay.add_widget(presets)
+        msg = _label("", 12, theme.MUTED)
+        lay.add_widget(msg)
+        ok = Button(text="Set size", size_hint_y=None, height=dp(44))
+        lay.add_widget(ok)
+        pop = self._popup("Page size", lay, 0.9, dp(390))
+
+        def go(*a):
+            msg.text = self.set_page(fields["width"].text, fields["height"].text, units.text)
+            if not msg.text:
+                pop.dismiss()
+
+        ok.bind(on_release=go)
+        pop.open()
 
     def ask_text(self, x, y):
         ti = TextInput(text="Text", multiline=True, font_size=sp(16), size_hint_y=None,
