@@ -1,9 +1,10 @@
 # core/bootlog.py - answers "where did the app get stuck?" without adb.
 #
 # 1. Breadcrumbs: log("stage") appends a timestamped line to Srboli_boot.log
-#    (phone: shared storage root, PC: the data dir's parent fallback). The
-#    previous run's file is kept as Srboli_boot.prev.log. If the app freezes
-#    during start-up, the LAST line says which stage it never finished.
+#    (phone: shared storage root, PC: the home folder). The two runs before are
+#    kept as Srboli_boot.prev.log and .prev2.log, and the last run that froze as
+#    Srboli_boot.freeze.log, however often the app is started after it. If the app
+#    freezes during start-up, the LAST line says which stage it never finished.
 # 2. Watchdog: a daemon thread checks a heartbeat that the Kivy main loop
 #    updates every 0.5 s. If the main loop stops beating for STALL seconds it
 #    writes the main thread's Python stack to the same file - that stack is
@@ -14,6 +15,7 @@
 # Never raises.
 
 import os
+import shutil
 import sys
 import time
 import threading
@@ -26,6 +28,24 @@ _started = False
 _lock = threading.Lock()
 
 
+STALL_MARK = "!! MAIN LOOP STALLED"
+
+
+def _keep_older(base, path):
+    """Make room for a new log without losing the ones worth reading."""
+    def named(tail):
+        return os.path.join(base, f"Srboli_boot.{tail}.log")
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            if STALL_MARK in f.read():
+                shutil.copyfile(path, named("freeze"))
+    except OSError:
+        pass
+    if os.path.exists(named("prev")):
+        os.replace(named("prev"), named("prev2"))
+    os.replace(path, named("prev"))
+
+
 def _resolve_path():
     global _path
     if _path:
@@ -34,7 +54,7 @@ def _resolve_path():
         try:
             p = os.path.join(base, "Srboli_boot.log")
             if os.path.exists(p):
-                os.replace(p, os.path.join(base, "Srboli_boot.prev.log"))
+                _keep_older(base, p)
             with open(p, "w", encoding="utf-8") as f:
                 f.write(f"=== boot {time.strftime('%Y-%m-%d %H:%M:%S')} ===\n")
             _path = p
@@ -114,7 +134,7 @@ def start_watchdog():
                         if frame else "(no main frame)"
                 except Exception as e:
                     stack = f"(could not read stack: {e})"
-                log(f"!! MAIN LOOP STALLED {late:.1f}s - main thread stack:\n"
+                log(f"{STALL_MARK} {late:.1f}s - main thread stack:\n"
                     + stack)
             elif late <= STALL and reported_at:
                 log(f"main loop recovered after a stall")
