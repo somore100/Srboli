@@ -12,9 +12,9 @@ source.include_exts = py,png,jpg,jpeg,json,ttf,txt,wav
 # would overwrite a user's defaults with the developer's, and leak personal
 # files. The app recreates it at first run. Same for tests/ and local state.
 source.exclude_dirs = tests,docs,.git,.github,__pycache__,srboli_data,.venv,venv,build,dist,bin,.buildozer
-source.exclude_patterns = *.pyc,*.spec,.srboli_config.json,*.log,*.zip,*.7z,*.keystore,*.apk,*.egg-info,build.txt,license.txt,README.md,SrboliLight.spec,requirements-desktop.txt,requirements.txt
+source.exclude_patterns = *.pyc,*.spec,.srboli_config.json,*.log,*.zip,*.7z,*.keystore,*.apk,*.egg-info,build.txt,README.md,SrboliLight.spec,requirements-desktop.txt,requirements.txt
 
-version = 5.99
+version = 6.0
 
 # Core dependencies. Don't pin python3's own version here — p4a.branch
 # below is what actually controls which CPython gets built.

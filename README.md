@@ -124,7 +124,17 @@ Good to know:
 
 ## Status and roadmap
 
-Latest release: **5.99**.
+Latest release: **6.0**.
+
+**New in 6.0**
+
+- **New licence:** Apache-2.0 with the Commons Clause, and the name and logo stay Srboli's (see [License](#license)).
+- **Image Viewer** and **Media Player:** look at pictures, or go through pictures, videos and sounds in one list.
+- **Sharing to Srboli:** several files at once, and big videos open without the "too big" message.
+- **Looks:** choose the current look or an older one, and Settings is sorted into groups.
+- **Duplicates:** a same-folder mode, program folders skipped, and the list can be copied.
+- **Linux:** no more freeze or silent sound when opening a sound, and the packages work on older systems.
+- **Phone:** previews in list view, albums in the Gallery Sorter, one video can be removed from the list, and the video bar keeps its colour.
 
 **New in 5.99** (some of it still being tried on real devices)
 
@@ -322,8 +332,12 @@ packaging improvements are all fair game. Run `./tests.sh` before opening a pull
 
 ## License
 
-This project is source-available software. You are free to view, study,
-modify, fork, and share the project for non-commercial purposes. Addons,
-plugins, extensions, and integrations are also permitted under the license
-terms. See [license.txt](license.txt) for full terms. Other people's code in the builds is listed in
+From version 6.0, Srboli is licensed under the **Apache License 2.0 with the
+Commons Clause**: you may use, study, change and share it, but you may not sell
+it, or a service that is mostly Srboli. It is source-available, not OSI open
+source. Versions up to 5.99 stay under the licence that came with them. Full
+text in [license.txt](license.txt).
+
+The name and logo are not part of that: a copy or fork needs its own. See
+[BRAND.md](BRAND.md). Other people's code in the builds is listed in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
