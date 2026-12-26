@@ -117,4 +117,23 @@ bound["on_new_intent"](Intent("SEND", "video/mp4", stream="second"))
 assert len(copier.started) == 1
 pump(1.0)
 assert len(copier.started) == 2 and not got and errors == ["That file is too big to open this way."]
+
+
+# several shared at once: all fetched, one after another, and handed over together
+class Many(list):
+    size = list.__len__
+    get = list.__getitem__
+
+
+class Several(Intent):
+    def getParcelableArrayListExtra(self, key):
+        return Many(["one", "two"])
+
+
+del got[:], errors[:]
+copier.states[:] = ["done"]
+bound["on_new_intent"](Several("SEND_MULTIPLE", "*/*"))
+pump(1.5)
+assert len(got) == 1 and len(got[0]["more"]) == 1 and not errors, (got, errors)
+assert got[0]["mime"] == "video/mp4" and len(copier.started) == 4, (got, copier.started)
 print("android share: OK")

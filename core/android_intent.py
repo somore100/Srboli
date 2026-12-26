@@ -6,6 +6,7 @@
 # copied (java/.../SharedCopy.java) into the app's cache folder, the tool gets that copy
 # (the original is never modified). Cache copies are cleared by "Clear cache".
 
+import mimetypes
 import os
 import shutil
 
@@ -79,6 +80,10 @@ def read_intent(intent, activity):
         except Exception:
             pass
         return found
+    if action == "android.intent.action.SEND_MULTIPLE":
+        streams = intent.getParcelableArrayListExtra("android.intent.extra.STREAM")
+        uris = [_as_uri(streams.get(i)) for i in range(streams.size())] if streams else []
+        return {"kind": "content", "uri": uris[0], "uris": uris, "mime": mime} if uris else None
     if action == "android.intent.action.SEND":
         stream = intent.getParcelableExtra("android.intent.extra.STREAM")
         if stream is not None:
@@ -120,41 +125,66 @@ def install(callback, on_error=None, on_copy=None):
                 on_error(why)
 
         def copy(found):
-            name, total = _describe(act, found["uri"])
+            """Fetch what was shared, one file after another, then hand it over."""
+            uris = list(found.get("uris") or [found["uri"]])
+            queue, got, failed = list(uris), [], []
             while watching:
                 watching.pop().cancel()         # a newer share replaces the one being copied
-            if core.wants_original(name, found["mime"], total, _MAX_COPY):
-                path = _original(act, found["uri"], total)
-                if path:
-                    copier.stop()
-                    if on_copy:
-                        on_copy(None, 0, 0)
-                    callback({"kind": "file", "path": path, "name": os.path.basename(path),
-                              "mime": found["mime"],
-                              "from_overlay": found.get("from_overlay", False)})
-                    return
-            folder = app_data.subdir(os.path.join("cache", "open_with"))
-            dest = core.unique_path(folder, name)
-            copier.start(act, found["uri"], dest,
-                         core.copy_limit(shutil.disk_usage(folder).free, _MAX_COPY))
 
-            def look(dt):
-                state = str(copier.state())
-                if state == "copying":
-                    if on_copy:
-                        on_copy(os.path.basename(dest), copier.copied(), total)
-                    return True
-                del watching[:]
+            def finish():
                 if on_copy:
                     on_copy(None, 0, 0)
-                if state == "done":
-                    callback({"kind": "file", "path": dest, "name": os.path.basename(dest),
-                              "mime": found["mime"],
-                              "from_overlay": found.get("from_overlay", False)})
-                elif state != "stopped":
-                    fail(state)
-                return False
-            watching.append(Clock.schedule_interval(look, 0.2))
+                if got:
+                    name = os.path.basename(got[0])
+                    mime = found["mime"] if len(uris) == 1 else \
+                        mimetypes.guess_type(name)[0] or ""
+                    item = {"kind": "file", "path": got[0], "name": name, "mime": mime,
+                            "from_overlay": found.get("from_overlay", False)}
+                    if len(got) > 1:
+                        item["more"] = got[1:]
+                    callback(item)
+                if failed:
+                    fail(failed[0] if len(uris) == 1 else
+                         f"{len(failed)} of {len(uris)} files: {failed[0]}")
+
+            def following():
+                while queue:
+                    uri = queue.pop(0)
+                    name, total = _describe(act, uri)
+                    mime = found["mime"] if len(uris) == 1 else \
+                        mimetypes.guess_type(name)[0] or ""
+                    if core.wants_original(name, mime, total, _MAX_COPY):
+                        path = _original(act, uri, total)
+                        if path:
+                            copier.stop()
+                            got.append(path)
+                            continue
+                    folder = app_data.subdir(os.path.join("cache", "open_with"))
+                    dest = core.unique_path(folder, name)
+                    copier.start(act, uri, dest,
+                                 core.copy_limit(shutil.disk_usage(folder).free, _MAX_COPY))
+                    return watch(dest, total)
+                finish()
+
+            def watch(dest, total):
+                def look(dt):
+                    state = str(copier.state())
+                    if state == "copying":
+                        if on_copy:
+                            on_copy(os.path.basename(dest), copier.copied(), total)
+                        return True
+                    del watching[:]
+                    if state == "stopped":              # Cancel: nothing is opened
+                        if on_copy:
+                            on_copy(None, 0, 0)
+                        return False
+                    (got if state == "done" else failed).append(
+                        dest if state == "done" else state)
+                    following()
+                    return False
+                watching.append(Clock.schedule_interval(look, 0.2))
+
+            following()
 
         def receive(intent):
             try:

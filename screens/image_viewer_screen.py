@@ -87,6 +87,28 @@ class _Area(StencilView, FloatLayout):
         return used
 
 
+def read_picture(path):
+    """(size on screen, RGBA bytes, the file's own size), or False. Off the screen's thread."""
+    try:
+        from PIL import Image as Pil, ImageOps
+        with Pil.open(path) as im:
+            size = im.size
+            im = ImageOps.exif_transpose(im)             # phones store photos sideways
+            im.thumbnail((core.MAX_SIDE, core.MAX_SIDE))
+            im = im.convert("RGBA")
+            return im.size, im.tobytes(), size
+    except Exception:
+        return False
+
+
+def texture_of(got):
+    size, data, _full = got
+    texture = Texture.create(size=size, colorfmt="rgba")
+    texture.blit_buffer(data, colorfmt="rgba", bufferfmt="ubyte")
+    texture.flip_vertical()
+    return texture
+
+
 class ImageViewerScreen(ToolScreen):
     title = "Image Viewer"
 
@@ -152,16 +174,7 @@ class ImageViewerScreen(ToolScreen):
             return self._describe(ticket, path, None)
 
         def work():
-            try:
-                from PIL import Image as Pil, ImageOps
-                with Pil.open(path) as im:
-                    size = im.size
-                    im = ImageOps.exif_transpose(im)     # phones store photos sideways
-                    im.thumbnail((core.MAX_SIDE, core.MAX_SIDE))
-                    im = im.convert("RGBA")
-                    got = (im.size, im.tobytes(), size)
-            except Exception:
-                got = False
+            got = read_picture(path)
             Clock.schedule_once(lambda dt: self._describe(ticket, path, got))
 
         threading.Thread(target=work, daemon=True).start()
@@ -174,12 +187,9 @@ class ImageViewerScreen(ToolScreen):
             return self._say(f"Can't show this picture: {os.path.basename(path)}")
         parts = [os.path.basename(path)]
         if got:
-            (w, h), data, full = got
+            full = got[2]
             self.area.picture.source = ""
-            texture = Texture.create(size=(w, h), colorfmt="rgba")
-            texture.blit_buffer(data, colorfmt="rgba", bufferfmt="ubyte")
-            texture.flip_vertical()
-            self.area.picture.texture = texture
+            self.area.picture.texture = texture_of(got)
             parts.append(f"{full[0]}x{full[1]}")
         try:
             parts.append(human_size(os.path.getsize(path)))

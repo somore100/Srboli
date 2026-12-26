@@ -7,6 +7,7 @@ def rd(p):
 x = rd("intent_filters.xml")
 main_part = x.split("</activity>")[0]
 assert "audio/*" not in main_part.split("<action android:name=\"android.intent.action.SEND\"")[0]
+assert "android.intent.action.SEND_MULTIPLE" in main_part
 assert "MiniPlayerActivity" in x and "PlayerService" in x
 # two extra activities: the self-closed video player, then the mini player, which
 # the template's own closing tag ends

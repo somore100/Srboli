@@ -653,7 +653,27 @@ def _icon_texture(kind):
     return _ICON_TEX[kind]
 
 
-def _add_icon(node):
+def _wants_thumb(ctrl, path, kind):
+    """A small picture of this file instead of its type icon?"""
+    from core import file_icons
+    return (ctrl is not None and THUMBS_ON() and not locations.is_remote(path)
+            and file_icons.can_thumb(kind))
+
+
+def _list_thumb(ctrl, icon, path, kind):
+    def arrived(png):
+        def put(dt):
+            try:
+                icon.texture = _texture(png)
+            except Exception:
+                pass
+        Clock.schedule_once(put)
+
+    gen = ctrl._gen
+    _thumbs().request(path, kind, 160, arrived, lambda: ctrl._gen == gen)
+
+
+def _add_icon(node, ctrl=None):
     """A type icon in front of the name of a line in the tree list (Kivy's FileListEntry:
     a box holding the name and the size). Tiles and big folders draw their own."""
     if not LIST_ICONS() or getattr(node, "_icon_added", False) or not hasattr(node, "is_leaf"):
@@ -668,6 +688,9 @@ def _add_icon(node):
                      fit_mode="contain")
         box.add_widget(icon, index=len(box.children))
         node._icon_added = True
+        if not os.path.isdir(node.path) and _wants_thumb(ctrl, node.path, kind):
+            icon.width = dp(44)
+            _list_thumb(ctrl, icon, node.path, kind)
     except Exception as e:                  # a different Kivy layout: names only
         print(f"list icon skipped: {e}")
 
@@ -721,9 +744,7 @@ class IconEntry(Widget):
         self._mark()
         self._token += 1
         token = self._token
-        if (ctrl is not None and not isdir and not up and THUMBS_ON()
-                and not locations.is_remote(self.path)
-                and file_icons.can_thumb(self.kind)):
+        if not isdir and not up and _wants_thumb(ctrl, self.path, self.kind):
             gen = ctrl._gen
             _thumbs().request(self.path, self.kind, 160, lambda png: self._arrived(png, token),
                               lambda: self._token == token and ctrl._gen == gen)
@@ -771,8 +792,8 @@ class RowEntry(IconEntry):
     def __init__(self, **kw):
         super().__init__(**kw)
         self.size_hint = (1, None)
-        self.size = (dp(100), dp(34))
-        self._img.size = (dp(26), dp(26))
+        self.size = (dp(100), dp(44))
+        self._img.size = (dp(38), dp(38))
         self._name.halign = "left"
         self._name.shorten_from = "right"
         self._size.halign = "right"
@@ -782,13 +803,9 @@ class RowEntry(IconEntry):
         self._img.pos = (self.x + dp(6), self.y + (self.height - self._img.height) / 2)
         self._size.pos, self._size.size = (self.right - dp(96), self.y), (dp(90), self.height)
         self._size.text_size = self._size.size
-        self._name.pos = (self.x + dp(40), self.y)
-        self._name.size = (max(dp(20), self.width - dp(140)), self.height)
+        self._name.pos = (self.x + dp(50), self.y)
+        self._name.size = (max(dp(20), self.width - dp(150)), self.height)
         self._name.text_size = self._name.size
-
-    def fill(self, ctx):
-        super().fill(ctx)
-        self._token += 1                         # rows keep the type icon: no thumbnails here
 
 
 from kivy.uix.filechooser import FileChooserLayout                    # noqa: E402
@@ -831,7 +848,7 @@ class VirtualLayout(FileChooserLayout):
                 lay.cols = max(1, int((v - dp(16)) // (wide + dp(6))))
             self.rv.bind(width=fit)
         else:
-            lay = RecycleBoxLayout(orientation="vertical", default_size=(None, dp(34)),
+            lay = RecycleBoxLayout(orientation="vertical", default_size=(None, dp(44)),
                                    default_size_hint=(1, None), size_hint_y=None,
                                    padding=dp(4), spacing=dp(2))
         lay.bind(minimum_height=lay.setter("height"))
@@ -1290,11 +1307,11 @@ class _Extras:
 
     # the list view of a small folder is Kivy's own, which has names only
     def on_entry_added(self, node, parent=None):
-        _add_icon(node)
+        _add_icon(node, self)
         super().on_entry_added(node, parent)
 
     def on_subentry_to_entry(self, subentry, entry):
-        _add_icon(subentry)
+        _add_icon(subentry, self)
         super().on_subentry_to_entry(subentry, entry)
 
     def entry_subselect(self, entry):

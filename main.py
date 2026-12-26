@@ -371,8 +371,9 @@ class SrboliApp(App):
                     if action == "set_text":
                         scr.set_text(item["text"])
                     elif action == "open_path":
-                        # the viewer takes several pictures, the editor one file
-                        scr.open_path(*(files if route == "image_viewer" else [item["path"]]))
+                        # the viewers take several files, the editor one
+                        scr.open_path(*(files if route in ("image_viewer", "media_viewer")
+                                        else [item["path"]]))
                     elif action == "play":
                         scr.play(*files)
                     elif action == "use":

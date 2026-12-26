@@ -652,6 +652,13 @@ def image_viewer(ctx):
         _eq(names, ["p2.png", "p10.png"], "pictures of the folder, in order")
 
 
+@check("media_viewer", home=True)
+def media_viewer(ctx):
+    from core import media_view_core as m
+    files = m.media(["a.jpg", "b.mp3", "notes.txt", "a.jpg"])
+    _eq((files, m.mixed(files)), (["a.jpg", "b.mp3"], True), "pictures and sounds together")
+
+
 @check("file_lock", home=True)
 def file_lock(ctx):
     ctx.on_main(_file_lock)

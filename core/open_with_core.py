@@ -16,6 +16,7 @@ MAX_TEXT_BYTES = 2_000_000          # bigger "text" goes to the inspector (hex/p
 
 from core import converter_core
 from core import image_view_core
+from core import media_view_core
 from core.video_player_core import is_video
 
 
@@ -41,6 +42,7 @@ AUDIO_EXT = {"mp3", "wav", "ogg", "flac", "m4a", "aac", "opus", "oga"}
 
 ROUTE_LABELS = {
     "image_viewer": ("open_path", "View the picture"),
+    "media_viewer": ("open_path", "Open all together in Media Player"),
     "music": ("play", "Play in Music Player"),
     "video": ("play", "Play in Video Player"),
     "text_editor": ("open_path", "Open in Text Editor"),
@@ -61,7 +63,7 @@ def _convertible(name):
     return any(not converter_core.unavailable_reason(name, t) for t in targets)
 
 
-MANY = ("music", "video", "converter", "image_viewer")       # tools that take several files at once
+MANY = ("music", "video", "converter", "image_viewer", "media_viewer")   # take several at once
 
 
 def taken(route, item):
@@ -69,6 +71,8 @@ def taken(route, item):
     it can take too."""
     if item.get("kind") != "file":
         return []
+    if route == "media_viewer":
+        return media_view_core.media([item["path"], *item.get("more", [])])
     out = [item["path"]]
     for path in item.get("more", []) if route in MANY else []:
         other = {"kind": "file", "path": path, "name": os.path.basename(path),
@@ -100,6 +104,10 @@ def choices(item, size=None, removed=()):
             extra.append("converter")
         # the first one is the default: without a player or editor that is the inspector
         routes = routes + extra + ["file_inspector"] if routes else ["file_inspector"] + extra
+        if item.get("more"):
+            together = media_view_core.media([item.get("path") or name, *item["more"]])
+            if len(together) > 1:       # first choice when they differ in kind
+                routes.insert(0 if media_view_core.mixed(together) else 1, "media_viewer")
     return [(r,) + ROUTE_LABELS[r] for r in routes if r not in removed]
 
 

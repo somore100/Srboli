@@ -1,5 +1,6 @@
 <!-- Added to Srboli's main activity by buildozer (android.manifest.intent_filters).
-     "Open with" for text, images, video, PDFs and zips; "Share" for text and files. -->
+     "Open with" for text, images, video, PDFs and zips; "Share" for text and files,
+     one or several (several of different kinds are "*/*"). -->
 <intent-filter>
     <action android:name="android.intent.action.VIEW" />
     <category android:name="android.intent.category.DEFAULT" />
@@ -21,6 +22,11 @@
     <data android:mimeType="video/*" />
     <data android:mimeType="application/pdf" />
     <data android:mimeType="application/zip" />
+</intent-filter>
+<intent-filter>
+    <action android:name="android.intent.action.SEND_MULTIPLE" />
+    <category android:name="android.intent.category.DEFAULT" />
+    <data android:mimeType="*/*" />
 </intent-filter>
 <!-- The main activity is closed here on purpose: the template's own closing tag
      ends the overlay-player activity below instead. Sounds opened with Srboli

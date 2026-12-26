@@ -2,7 +2,7 @@
 
 **Unlock abilities you didn't know you had.**
 
-A pocket swiss-army knife: **61 tools in one app**, for Linux, Windows,
+A pocket swiss-army knife: **62 tools in one app**, for Linux, Windows,
 macOS and Android. Built with Python and Kivy.
 
 ![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20Android-lightgrey)
@@ -78,6 +78,7 @@ fails with "Failed to load Python DLL".
 - **Music Player**: Playlists, repeat, seek
 - **Video Player**: Watch a batch of videos in a row
 - **Image Viewer**: Look at pictures, one after another
+- **Media Player**: Pictures, videos, sounds together
 - **Video Downloader**: Save videos from a link (yt-dlp)
 
 ### Time

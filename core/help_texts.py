@@ -16,6 +16,8 @@ HELP = {
     "vault": "Create a password, keep the recovery key it shows, then Add files. Tap a tile to "
              "look, export or delete. Leaving the screen locks the vault.\n\nWith no password, "
              "recovery key or fingerprint, nothing can be read: not by you, not by anyone.",
+    "media_viewer": "Add files, or share several to Srboli. Swipe or use < and > to go through them; "
+                    "Play starts a video or a sound. x in the List takes one off; no file is changed.",
     "image_viewer": "Open a picture, then swipe or use < and > for the others in its folder. "
                     "Pinch, double-tap or the mouse wheel zooms. Nothing is changed.",
     "file_lock": "Press Lock a file, pick it and type a password twice. The locked copy (.srbx) "
