@@ -230,3 +230,17 @@ capped at about 1.5 MB). Each line is timestamped and tagged:
 
 A separate `Srboli_boot.log` of start-up breadcrumbs is always kept, to show
 where the app got stuck if it freezes on launch.
+
+## Android signing
+
+`ci/sign_apk.sh` signs the APK after the build. Two keys, both GitHub secrets:
+
+- `ANDROID_DEBUG_KEYSTORE_B64`: the key every release up to 6.1 used. Keep it:
+  Android 7 and 8 still check it, and it vouches for the new one.
+- `ANDROID_RELEASE_KEYSTORE_B64` + `ANDROID_RELEASE_KEY_PASSWORD`: the release
+  key, created once with `bash ci/make_release_key.sh`. Android 9 and newer see
+  this one.
+
+A phone that has installed an APK signed with the release key will not accept a
+later one signed only with the old key, so never remove those secrets. The
+`android-signing-lineage` file from a build holds no private keys; keep a copy.
