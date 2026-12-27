@@ -146,15 +146,20 @@ def install_reopen(text_input_cls, ime=ime_height_px, clock=Clock):
     orig = text_input_cls.on_touch_down
 
     def on_touch_down(self, touch):
+        reopen = False
         try:
             tapped = not self.disabled and self.collide_point(*touch.pos)
-            if tapped and self.focus and should_reopen(True, True, ime()):
-                self.focus = False
-                clock.schedule_once(lambda dt: setattr(self, "focus", True), 0)
-                return True
+            reopen = tapped and self.focus and should_reopen(True, True, ime())
         except Exception:
             pass
-        return orig(self, touch)
+        # the box still gets the touch, so holding it keeps showing Paste
+        handled = orig(self, touch)
+        if reopen:
+            def again(dt):
+                self.focus = False
+                clock.schedule_once(lambda dt: setattr(self, "focus", True), 0)
+            clock.schedule_once(again, 0)
+        return handled
 
     text_input_cls.on_touch_down = on_touch_down
     return on_touch_down

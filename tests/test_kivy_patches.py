@@ -22,3 +22,25 @@ assert ModalView.open.__name__ == "open" and ModalView.dismiss.__name__ == "dism
 kp.INTERNALS = kp.INTERNALS + (("kivy.uix.spinner", "Spinner", "_gone"),)
 assert kp.missing_internals() == ["Spinner._gone"]
 print("kivy_patches OK")
+
+# holding a text box: a wobbling finger is not a drag, and the menu waits 0.6 s, not longer
+from kivy.uix.textinput import TextInput
+
+
+class Finger:
+    def __init__(self, box, dx):
+        self.grab_current = box
+        self.osx = self.osy = self.sy = 0.5
+        self.sx = 0.5 + dx / Window.width
+
+
+box, moved = TextInput(), []
+type_ = type("Box", (TextInput,), {"long_touch": TextInput.long_touch,
+                                   "on_touch_move": lambda s, t: moved.append(t)})
+kp.install_hold_menu(type_)
+b = type_()
+assert b.on_touch_move(Finger(b, 5)) is True and not moved
+b.on_touch_move(Finger(b, 200))
+assert len(moved) == 1
+assert abs(kp.HOLD_SECONDS - 0.6) < 1e-9
+print("hold menu OK")

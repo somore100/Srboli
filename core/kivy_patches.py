@@ -114,6 +114,47 @@ def install_pause_recovery(_bl=None):
     WindowSDL._srboli_pause_fix = True
 
 
+HOLD_SECONDS = 0.6          # Kivy's own 0.5 s is met by a slow tap; 1 s felt broken
+HOLD_SLACK_DP = 12          # how far a resting finger may wobble
+
+
+def install_hold_menu(text_input_cls):
+    """Holding a text box shows Select All / Paste."""
+    from kivy.clock import Clock
+    from kivy.core.window import Window
+    from kivy.metrics import dp
+    orig_long = text_input_cls.long_touch
+    orig_cancel = text_input_cls.cancel_long_touch_event
+    orig_move = text_input_cls.on_touch_move
+
+    # NOTE: Kivy's Clock stores callbacks by function __name__ and looks them up
+    # on the object later (WeakMethod), so these replacements MUST be named
+    # exactly like the methods they replace.
+    def long_touch(self, dt):
+        if not getattr(self, "_lt_second", False):
+            self._lt_second = True
+            self._long_touch_ev = Clock.schedule_once(self.long_touch, HOLD_SECONDS - 0.5)
+            return
+        self._lt_second = False
+        orig_long(self, dt)
+
+    def cancel_long_touch_event(self):
+        self._lt_second = False
+        orig_cancel(self)
+
+    def on_touch_move(self, touch):
+        # a small wobble would move the cursor or start a selection, and either hides the menu
+        if (touch.grab_current is self
+                and abs(touch.sx - touch.osx) * Window.width < dp(HOLD_SLACK_DP)
+                and abs(touch.sy - touch.osy) * Window.height < dp(HOLD_SLACK_DP)):
+            return True
+        return orig_move(self, touch)
+
+    text_input_cls.long_touch = long_touch
+    text_input_cls.cancel_long_touch_event = cancel_long_touch_event
+    text_input_cls.on_touch_move = on_touch_move
+
+
 def apply_android(Window, _bl=None):
     """Install the Android-only patches (call once, before building the UI)."""
     check(_bl.log if _bl else None)
@@ -125,29 +166,7 @@ def apply_android(Window, _bl=None):
     from kivy.uix.textinput import TextInput as _TextInput
 
     try:
-        # Kivy shows the Select All / Paste bubble after a 0.5 s hold, which a
-        # normal tap on a phone often exceeds. Require ~1 s instead.
-        from kivy.clock import Clock as _Clock
-        _orig_long = _TextInput.long_touch
-        _orig_cancel = _TextInput.cancel_long_touch_event
-
-        # NOTE: Kivy's Clock stores callbacks by function __name__ and looks
-        # them up on the object later (WeakMethod), so these replacements MUST
-        # be named exactly like the methods they replace.
-        def long_touch(self, dt):
-            if not getattr(self, "_lt_second", False):
-                self._lt_second = True
-                self._long_touch_ev = _Clock.schedule_once(self.long_touch, 0.55)
-                return
-            self._lt_second = False
-            _orig_long(self, dt)
-
-        def cancel_long_touch_event(self):
-            self._lt_second = False
-            _orig_cancel(self)
-
-        _TextInput.long_touch = long_touch
-        _TextInput.cancel_long_touch_event = cancel_long_touch_event
+        install_hold_menu(_TextInput)
     except Exception as _e:
         print(f'long-press patch skipped: {_e}')
 

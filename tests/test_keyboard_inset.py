@@ -48,7 +48,7 @@ install_reopen(FakeTI, ime=lambda: ime[0], clock=FakeClock())
 ti = FakeTI(); seen = []
 ti.__class__.__setattr__ = lambda o, k, v: (seen.append((k, v)) if k == "focus" else None, object.__setattr__(o, k, v))[1]
 ti.on_touch_down(T())
-assert seen == [("focus", False), ("focus", True)] and ti.downs == 0, seen
+assert seen == [("focus", False), ("focus", True)] and ti.downs == 1, seen    # the box keeps the touch
 seen.clear(); ime[0] = 600; ti.on_touch_down(T())
-assert seen == [] and ti.downs == 1            # keyboard is up: a normal tap (move the cursor)
+assert seen == [] and ti.downs == 2            # keyboard is up: a normal tap (move the cursor)
 print("keyboard inset OK")
