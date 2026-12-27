@@ -114,3 +114,16 @@ if os.name != "nt":
     assert not left and os.path.exists(os.path.join(out, "keep.mp4")), left
     v.module_version = real_import
 print("video dl core OK")
+
+# names phone storage and USB sticks accept, whatever the video is called
+assert v.module_options("/out", "Sound only", None)["windowsfilenames"] is True
+assert "--windows-filenames" in v.program_args("yt-dlp", "https://x.test/v", "/out", "Sound only")
+try:
+    import yt_dlp
+except ImportError:
+    pass
+else:
+    name = yt_dlp.YoutubeDL(v.module_options("/out", "Sound only", None)).prepare_filename(
+        {"title": 'a: why "this"? <1*2|3>', "id": "7", "ext": "mp4"})
+    assert not set(':?*"<>|') & set(os.path.basename(name)), name
+    print("safe names OK")

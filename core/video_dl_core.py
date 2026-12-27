@@ -178,7 +178,8 @@ def module_options(out_dir, label, hook, ffmpeg=True, playlist=False):
         "no_warnings": True,
         "noprogress": True,
         "restrictfilenames": False,
-        "windowsfilenames": sys.platform.startswith("win"),
+        # phone storage, USB sticks and Windows refuse : ? * " < > | in a name
+        "windowsfilenames": True,
         "continuedl": True,
         "socket_timeout": 20,       # a dead connection must end, not wait for ever
         "retries": 3,
@@ -201,6 +202,7 @@ def program_args(path, url, out_dir, label, ffmpeg=True, playlist=False):
     # --print alone silences yt-dlp: ask for the progress and the file names back
     args = head + ["--newline", "--progress", "--no-quiet", "--no-warnings",
             "--socket-timeout", "20", "--retries", "3", "--extractor-retries", "1", "-f", sel,
+            "--windows-filenames",
             "-o", os.path.join(out_dir, OUT_TEMPLATE),
             "--print", "after_move:SRBOLI_FILE %(filepath)s",
             "--no-playlist" if not playlist else "--yes-playlist"]
