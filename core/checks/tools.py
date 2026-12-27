@@ -321,6 +321,10 @@ def text_workbench(ctx):
     op = "sort_az" if "sort_az" in t.LINE_OPS else next(iter(t.LINE_OPS))
     assert t.apply_lines(op, "b\na")
     assert t.extract("emails", "mail a@b.co now")[0] == ["a@b.co"]
+    from core import encode_core, link_check, network_core
+    _eq(encode_core.convert("base64", "hi"), "aGk=", "base64")
+    assert link_check.check("http://a@10.0.0.1/")[1]
+    assert network_core.my_addresses()
 
 
 @check("compressor")

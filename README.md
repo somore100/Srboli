@@ -43,7 +43,7 @@ fails with "Failed to load Python DLL".
 
 ### Developer
 
-- **Text Workbench**: Lines, regex, JSON, diff
+- **Text Workbench**: Lines, regex, JSON, encode, links
 - **Text Compressor**: Shrink long logs and repeated text
 - **Script Builder**: Build scripts from blocks
 - **Number Bases (Bin / Hex)**: Text to binary, hex, decimal

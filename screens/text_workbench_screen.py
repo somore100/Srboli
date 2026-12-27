@@ -1,6 +1,6 @@
-# screens/text_workbench_screen.py - Text Workbench: one screen, six tabs
-# (Lines, Extract, Regex, Diff, Stats, JSON) over the same text. The logic lives in
-# core/text_workbench_core.py; this file only lays it out.
+# screens/text_workbench_screen.py - Text Workbench: one screen, nine tabs
+# (Lines, Extract, Regex, Diff, Stats, JSON, Encode, Tokens, Link) over the same
+# text. The logic lives in core/; this file only lays it out.
 #
 # Input on top, result below. "Use result as input" chains the tools: sort,
 # then dedupe, then number, without copying anything out.
@@ -18,12 +18,16 @@ from kivy.uix.popup import Popup
 from kivy.uix.spinner import Spinner
 from kivy.uix.textinput import TextInput
 
+from core import encode_core
+from core import link_check
 from core import text_workbench_core as core
 from core import theme
 from screens.scaffold import ToolScreen
 
 TABS = [("lines", "Lines"), ("extract", "Extract"), ("regex", "Regex"),
-        ("diff", "Diff"), ("stats", "Stats"), ("json", "JSON")]
+        ("diff", "Diff"), ("stats", "Stats"), ("json", "JSON"), ("encode", "Encode"),
+        ("tokens", "Tokens"), ("link", "Link")]
+PER_ROW = 5
 ON = (0.2, 0.45, 0.75, 1)
 OFF = (0.25, 0.25, 0.25, 1)
 
@@ -51,15 +55,16 @@ class TextWorkbenchScreen(ToolScreen):
         self.tab = "lines"
         root = self.body
 
-        tabs = _row(38)
         self.tab_btns = {}
-        for key, label in TABS:
-            b = Button(text=label, font_size=sp(12), background_normal="",
-                       background_color=OFF)
-            b.bind(on_release=lambda i, k=key: self.show_tab(k))
-            self.tab_btns[key] = b
-            tabs.add_widget(b)
-        root.add_widget(tabs)
+        for start in range(0, len(TABS), PER_ROW):
+            tabs = _row(34)
+            for key, label in TABS[start:start + PER_ROW]:
+                b = Button(text=label, font_size=sp(12), background_normal="",
+                           background_color=OFF)
+                b.bind(on_release=lambda i, k=key: self.show_tab(k))
+                self.tab_btns[key] = b
+                tabs.add_widget(b)
+            root.add_widget(tabs)
 
         self.input = TextInput(hint_text="Paste or type your text here "
                                          "(or use Open file...)",
@@ -78,6 +83,9 @@ class TextWorkbenchScreen(ToolScreen):
         self._build_diff()
         self._build_stats()
         self._build_json()
+        self._build_encode()
+        self._build_tokens()
+        self._build_link()
         self.opt_holder = BoxLayout(orientation="vertical", size_hint_y=None,
                                     height=0, spacing=dp(4))
         root.add_widget(self.opt_holder)
@@ -143,6 +151,8 @@ class TextWorkbenchScreen(ToolScreen):
             self.input_b.height = 0
         if key == "stats":
             self.run_stats()
+        elif key == "tokens":
+            self.run_tokens()
 
     # ── Lines ───────────────────────────────────────────────────────────
     def _build_lines(self):
@@ -311,6 +321,62 @@ class TextWorkbenchScreen(ToolScreen):
                                       self.js_path.text)
             self.show_result(text, note)
         self._guard(go)
+
+    # ── Encode ──────────────────────────────────────────────────────────
+    def _build_encode(self):
+        r1 = _row()
+        self.enc_kind = Spinner(text=encode_core.KINDS["base64"][0],
+                                values=[v[0] for v in encode_core.KINDS.values()],
+                                font_size=sp(12))
+        r1.add_widget(self.enc_kind)
+        r2 = _row()
+        for text, fn in (("Encode", lambda: self.run_convert(False)),
+                         ("Decode", lambda: self.run_convert(True)),
+                         ("Read JWT", self.run_jwt)):
+            b = Button(text=text, font_size=sp(12))
+            b.bind(on_release=lambda i, f=fn: f())
+            r2.add_widget(b)
+        self.opts["encode"] = [r1, r2]
+
+    def run_convert(self, decode):
+        kind = next((k for k, v in encode_core.KINDS.items()
+                     if v[0] == self.enc_kind.text), "base64")
+        self._guard(lambda: self.show_result(
+            encode_core.convert(kind, self.input.text, decode),
+            "Decoded." if decode else "Encoded."))
+
+    def run_jwt(self):
+        self._guard(lambda: self.show_result(encode_core.jwt_report(self.input.text),
+                                             "Read on this device; nothing is saved."))
+
+    # ── Tokens ──────────────────────────────────────────────────────────
+    def _build_tokens(self):
+        r = _row()
+        self.tk_window = TextInput(multiline=False, font_size=sp(12),
+                                   hint_text="context size, e.g. 8000 or 128k")
+        self.tk_window.bind(on_text_validate=lambda *a: self.run_tokens())
+        r.add_widget(self.tk_window)
+        run = Button(text="Count", size_hint_x=None, width=dp(80),
+                     background_color=(0.2, 0.55, 0.2, 1))
+        run.bind(on_release=lambda *a: self.run_tokens())
+        r.add_widget(run)
+        self.opts["tokens"] = [r]
+
+    def run_tokens(self):
+        self._guard(lambda: self.show_result(
+            encode_core.token_report(self.input.text, self.tk_window.text)))
+
+    # ── Link ────────────────────────────────────────────────────────────
+    def _build_link(self):
+        r = _row()
+        run = Button(text="Check the link(s) without opening them", font_size=sp(12),
+                     background_color=(0.2, 0.55, 0.2, 1))
+        run.bind(on_release=lambda *a: self.run_links())
+        r.add_widget(run)
+        self.opts["link"] = [r]
+
+    def run_links(self):
+        self._guard(lambda: self.show_result(link_check.report(self.input.text)))
 
     # ── bottom buttons ──────────────────────────────────────────────────
     def copy_result(self):

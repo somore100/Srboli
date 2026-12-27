@@ -18,6 +18,7 @@ from kivy.core.clipboard import Clipboard
 
 import app_data
 from core import qr_core as core
+from core import link_check
 from core import theme
 from screens.scaffold import ToolScreen
 
@@ -233,3 +234,8 @@ class QRScreen(ToolScreen):
         except Exception:
             self.status.text = "Read it. The text is in the box."
         self.status.color = theme.SUCCESS
+        if text.lower().startswith(("http://", "https://", "www.")):
+            warnings = link_check.check(text)[1]
+            if warnings:
+                self.status.text = f"Careful: {warnings[0]}"
+                self.status.color = theme.DANGER

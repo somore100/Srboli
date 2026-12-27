@@ -47,4 +47,10 @@ open(p, "wb").write(b"\x00\x01bin"); s.input.text = ""; s._load(p)
 assert s.input.text == "" and "binary" in s.status.text
 s.clear(); assert s.input.text == s.output.text == ""
 s.set_text("shared words"); assert s.input.text == "shared words" and "Shared" in s.status.text
+# Encode, Tokens and Link tabs
+s.show_tab("encode"); s.input.text = "hi"; s.run_convert(False); assert s.output.text == "aGk="
+s.input.text = "aGk="; s.run_convert(True); assert s.output.text == "hi"
+s.input.text = "nope"; s.run_jwt(); assert "three parts" in s.status.text
+s.input.text = "a" * 400; s.show_tab("tokens"); assert "About 100 tokens" in s.output.text
+s.show_tab("link"); s.input.text = "http://1.2.3.4/x"; s.run_links(); assert "number" in s.output.text
 print("text workbench screen: all ok")

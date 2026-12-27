@@ -15,6 +15,7 @@ from kivy.uix.scrollview import ScrollView
 from kivy.uix.checkbox import CheckBox
 from kivy.graphics import Color, Line, Rectangle
 from kivy.clock import Clock
+from kivy.core.clipboard import Clipboard
 from kivy.metrics import dp, sp
 
 try:
@@ -31,6 +32,7 @@ except ImportError:
 
 from screens.sys_info import gpu_info_lines as _gpu_info_lines, do_ping as _do_ping
 from core import stats_overlay
+from core import network_core
 
 HISTORY = 60
 PING_HOST_DEFAULT = "8.8.8.8"
@@ -114,7 +116,9 @@ class SystemStatsScreen(Screen):
         self.tabs = TabbedPanel(do_default_tab=False, tab_height=dp(40))
         self.tabs.add_widget(self._build_system_tab())
         self.tabs.add_widget(self._build_graphs_tab())
+        self.tabs.add_widget(self._build_network_tab())
         self.tabs.add_widget(self._build_overlay_tab())
+        self.tabs.bind(width=lambda w, v: setattr(w, "tab_width", (v - dp(8)) / 4))
         root.add_widget(self.tabs)
 
         self.add_widget(root)
@@ -170,6 +174,60 @@ class SystemStatsScreen(Screen):
         layout.add_widget(self._ping_graph)
         tab.add_widget(layout)
         return tab
+
+    # ── Network tab ───────────────────────────────────────────────────────
+    def _build_network_tab(self):
+        tab = TabbedPanelItem(text="Network")
+        layout = BoxLayout(orientation="vertical", padding=8, spacing=6)
+        row = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(6))
+        self.net_host = TextInput(hint_text="site, e.g. example.com", multiline=False,
+                                  font_size=sp(13))
+        self.net_port = TextInput(text="443", hint_text="port", multiline=False,
+                                  font_size=sp(13), size_hint_x=None, width=dp(70),
+                                  input_filter="int")
+        row.add_widget(self.net_host)
+        row.add_widget(self.net_port)
+        layout.add_widget(row)
+        buttons = GridLayout(cols=2, size_hint_y=None, height=dp(86), spacing=dp(6))
+        for text, fn in (("My addresses", lambda: network_core.my_addresses()),
+                         ("Look up the name", lambda: network_core.lookup(self.net_host.text)),
+                         ("Connect to the port", lambda: network_core.connect(
+                             self.net_host.text, self.net_port.text)),
+                         ("Check the web page", lambda: network_core.web(self.net_host.text))):
+            b = Button(text=text, font_size=sp(12))
+            b.bind(on_release=lambda i, f=fn: self.run_network(f))
+            buttons.add_widget(b)
+        layout.add_widget(buttons)
+        self.net_out = TextInput(readonly=True, font_size=sp(13),
+                                 hint_text="Results appear here. Nothing is sent until "
+                                           "you press a button.")
+        layout.add_widget(self.net_out)
+        copy = Button(text="Copy results", size_hint_y=None, height=dp(40), font_size=sp(12))
+        copy.bind(on_release=lambda *a: self.net_out.text and Clipboard.copy(self.net_out.text))
+        layout.add_widget(copy)
+        tab.add_widget(layout)
+        return tab
+
+    def run_network(self, check):
+        """Run one check off the UI thread; the newest result goes on top."""
+        earlier = self.net_out.text
+        self.net_out.text = "Checking..." + ("\n\n" + earlier if earlier else "")
+
+        def work():
+            try:
+                text = check()
+            except ValueError as e:
+                text = str(e)
+            except Exception as e:
+                text = f"The check failed: {e}"
+
+            def done(dt):
+                rest = self.net_out.text.replace("Checking...", "", 1).lstrip("\n")
+                self.net_out.text = (text + ("\n\n" + rest if rest else ""))[:6000]
+                self.net_out.cursor = (0, 0)
+            Clock.schedule_once(done)
+
+        threading.Thread(target=work, daemon=True).start()
 
     # ── Overlay tab ───────────────────────────────────────────────────────
     def _build_overlay_tab(self):
