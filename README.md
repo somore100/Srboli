@@ -124,7 +124,15 @@ Good to know:
 
 ## Status and roadmap
 
-Latest release: **6.0**.
+Latest release: **6.1**.
+
+**New in 6.1** (some of it still being tried on real devices)
+
+- **Text Workbench:** four new tabs: encode and decode, JWT reader, token count, and a link check. A suspicious link scanned from a QR code now shows a warning.
+- **System Stats:** a Network tab.
+- **Cursor Overlay:** can stay in the middle of the screen, as a crosshair, on Linux too.
+- **Video Downloader:** fixed "Operation not permitted" on phones for titles with characters such as `:`.
+- **Phone text boxes:** holding one shows Select All / Paste again.
 
 **New in 6.0**
 
