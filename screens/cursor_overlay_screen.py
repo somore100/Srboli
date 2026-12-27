@@ -1,6 +1,6 @@
 # screens/cursor_overlay_screen.py - Cursor Overlay: a ring / dot / crosshair / square /
-# arrow that follows the mouse pointer on screen (for presentations and recordings), with
-# your colour, size, thickness and see-through level, and a flash while a button is held.
+# arrow that follows the mouse pointer on screen (for presentations and recordings) or stays
+# in the middle of it, with your colour, size, thickness and see-through level, and a flash while a button is held.
 # Windows for now: the overlay is its own process (core/cursor_app.py, `Srboli --cursor`).
 # Settings are saved and a running overlay picks changes up within a moment.
 from kivy.clock import Clock
@@ -108,6 +108,10 @@ class CursorOverlayScreen(ToolScreen):
             self.try_btn.bind(on_release=lambda *a: self.toggle_try())
             self.body.add_widget(self.try_btn)
 
+        self.centre_btn = Button(size_hint_y=None, height=dp(38), font_size=sp(13))
+        self.centre_btn.bind(on_release=lambda *a: self.toggle_centre())
+        self.body.add_widget(self.centre_btn)
+
         row = _row()
         self.shape_sp = Spinner(text=core.SHAPES[self.cfg["shape"]], values=list(core.SHAPES.values()),
                                 font_size=sp(13))
@@ -181,6 +185,10 @@ class CursorOverlayScreen(ToolScreen):
         self.cfg["click_flash"] = not self.cfg["click_flash"]
         self._changed()
 
+    def toggle_centre(self):
+        self.cfg["centre"] = not self.cfg["centre"]
+        self._changed()
+
     def toggle_visible(self):
         self.cfg["visible"] = not self.cfg["visible"]
         self._changed()
@@ -217,13 +225,19 @@ class CursorOverlayScreen(ToolScreen):
         self.flash_btn.text = "Flash on click: " + ("on" if self.cfg["click_flash"] else "off")
         self.flash_btn.background_color = theme.ACCENT if self.cfg["click_flash"] else OFF
         self.show_btn.text = "Hide" if self.cfg["visible"] else "Show"
+        self.centre_btn.text = ("Stays in the middle of the screen" if self.cfg["centre"]
+                                else "Follows the mouse")
+        self.centre_btn.background_color = theme.ACCENT if self.cfg["centre"] else OFF
         if self.try_btn is not None:
             on = self.cfg.get("try_linux")
             self.try_btn.text = "Try it on Linux anyway (experimental): " + ("on" if on else "off")
             self.try_btn.background_color = theme.ACCENT if on else OFF
         if core.experimental() and self.cfg.get("try_linux"):
-            self.info.text = ("Experimental on Linux. With Wayland the marker only follows over "
-                              "X11 windows (Srboli is one), not over native Wayland apps.")
+            self.info.text = (
+                "Experimental on Linux. The marker stays in the middle of the main screen, "
+                "for example as a crosshair." if self.cfg["centre"] else
+                "Experimental on Linux. With Wayland the marker only follows over "
+                "X11 windows (Srboli is one), not over native Wayland apps.")
             self.info.color = (1, 0.8, 0.4, 1)
             self.run_btn.disabled = False
             if self.run_btn.text == "Not available on this system":
@@ -238,7 +252,8 @@ class CursorOverlayScreen(ToolScreen):
             self.run_btn.text = "Not available on this system"
             self.run_btn.background_color = OFF
         else:
-            self.info.text = ("A marker that follows your mouse pointer, on top of everything. "
+            self.info.text = ("A marker on top of everything: it follows your mouse pointer or "
+                              "stays in the middle of the screen. "
                               "Changes apply to a running overlay within a moment.")
             self.run_btn.disabled = False
 

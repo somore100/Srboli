@@ -15,6 +15,8 @@ sc.set_color("#E53935"); assert sc.cfg["color"] == "#E53935" and sc.hex_in.text 
 sc.hex_in.text = "00ff00"; sc._hex(); assert sc.cfg["color"] == "#00FF00"
 sc.hex_in.text = "zzz"; sc._hex(); assert "Not a colour" in sc.status.text
 sc.toggle_flash(); assert sc.cfg["click_flash"] is False
+sc.toggle_centre(); assert saved[-1]["centre"] is True and "middle" in sc.centre_btn.text
+sc.toggle_centre(); assert sc.cfg["centre"] is False and "Follows" in sc.centre_btn.text
 sc.toggle_visible(); assert sc.cfg["visible"] is False and sc.show_btn.text == "Show"
 for name in core.SHAPES.values():
     sc.shape_sp.text = name                                  # every shape draws without error

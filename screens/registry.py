@@ -223,7 +223,7 @@ ALIASES = {
     "script_mode":    ["prompter", "teleprompter", "script", "script / teleprompter"],
     "disk_space":     ["disk", "space", "storage", "largest", "big files", "folder size", "treemap", "free space", "analyzer",
                        "duplicate", "duplicates", "same files", "duplicate finder"],
-    "cursor_overlay": ["cursor", "mouse", "pointer", "highlight", "presentation", "recording", "ring", "crosshair"],
+    "cursor_overlay": ["cursor", "mouse", "pointer", "highlight", "presentation", "recording", "ring", "crosshair", "centre", "center", "aim"],
     "hardware_test":  ["keyboard", "ghosting", "anti ghosting", "rollover", "key test", "dead pixel", "stuck pixel", "screen test", "monitor"],
     "calm_games":     ["game", "relax", "calm", "squishy", "jelly", "toy", "sand", "dig", "cleaning", "fidget", "pipes", "snow", "wires", "puzzle"],
     "floating_button": ["overlay", "bubble", "floating ball", "on top", "android", "record", "screen recorder"],

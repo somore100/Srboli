@@ -30,4 +30,20 @@ d.x.XFlush(d.display)
 assert d.pointer()[:2] == (300, 200)
 assert x.run(log.append, max_ms=700) == 0, log
 assert log[0].startswith("started"), log
+# in the middle: the window sits on the screen's centre wherever the pointer is
+import tkinter as tk
+cc.save(dict(cc.clean({}), try_linux=True, quit=False, visible=True, centre=True, shape="crosshair"))
+seen, destroy = [], tk.Tk.destroy
+
+
+def measure(root):
+    root.update_idletasks()
+    seen.append((root.winfo_rootx() + root.winfo_width() // 2, root.winfo_rooty() + root.winfo_height() // 2))
+    destroy(root)
+
+
+tk.Tk.destroy = measure
+assert x.run(log.append, max_ms=700) == 0, log
+tk.Tk.destroy = destroy
+assert seen == [d.centre()], (seen, d.centre())
 print("cursor x11 OK")

@@ -3,7 +3,8 @@
 # A borderless always-on-top tkinter window in the marker's colour, cut to the marker's shape
 # with the X11 Shape extension (there is no see-through colour key on X11), with an empty
 # input shape so clicks pass through. It follows XQueryPointer. On a Wayland desktop this
-# runs through XWayland: the pointer is only reported while it is over X11 windows.
+# runs through XWayland: the pointer is only reported while it is over X11 windows. In the
+# middle of the screen ("centre") no pointer is needed.
 import ctypes
 import ctypes.util
 import os
@@ -58,6 +59,13 @@ def mask_rects(cfg):
     return rects
 
 
+class Monitor(ctypes.Structure):
+    _fields_ = [("name", ctypes.c_ulong), ("primary", ctypes.c_int), ("automatic", ctypes.c_int),
+                ("noutput", ctypes.c_int), ("x", ctypes.c_int), ("y", ctypes.c_int),
+                ("width", ctypes.c_int), ("height", ctypes.c_int), ("mwidth", ctypes.c_int),
+                ("mheight", ctypes.c_int), ("outputs", ctypes.c_void_p)]
+
+
 class X11:
     def __init__(self):
         self.x = ctypes.CDLL(ctypes.util.find_library("X11") or "libX11.so.6")
@@ -87,6 +95,31 @@ class X11:
         mask = ctypes.c_uint()
         self.x.XQueryPointer(self.display, self.root, r, c, rx, ry, wx, wy, mask)
         return rx.value, ry.value, bool(mask.value & (LEFT_DOWN | RIGHT_DOWN))
+
+    def centre(self):
+        """Middle of the primary monitor; of the whole screen if XRandR is missing."""
+        try:
+            r = ctypes.CDLL(ctypes.util.find_library("Xrandr") or "libXrandr.so.2")
+            r.XRRGetMonitors.restype = ctypes.POINTER(Monitor)
+            r.XRRGetMonitors.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int,
+                                         ctypes.POINTER(ctypes.c_int)]
+            r.XRRFreeMonitors.argtypes = [ctypes.POINTER(Monitor)]
+            count = ctypes.c_int()
+            found = r.XRRGetMonitors(self.display, self.root, 1, ctypes.byref(count))
+            if found and count.value > 0:
+                all_ = [found[i] for i in range(count.value)]
+                m = next((m for m in all_ if m.primary), all_[0])
+                middle = m.x + m.width // 2, m.y + m.height // 2
+                r.XRRFreeMonitors(found)
+                return middle
+        except (OSError, AttributeError):
+            pass
+        for f in (self.x.XDisplayWidth, self.x.XDisplayHeight):
+            f.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        self.x.XDefaultScreen.argtypes = [ctypes.c_void_p]
+        screen = self.x.XDefaultScreen(self.display)
+        return (self.x.XDisplayWidth(self.display, screen) // 2,
+                self.x.XDisplayHeight(self.display, screen) // 2)
 
     def toplevel(self, window):
         """The window manager's child of the root that holds `window`."""
@@ -121,7 +154,8 @@ def run(log, max_ms=0):
         return 1
     root.overrideredirect(True)
     root.attributes("-topmost", True)
-    state = {"cfg": cc.load(), "mtime": 0.0, "shown": True, "drawn": None}
+    state = {"cfg": cc.load(), "mtime": 0.0, "shown": True, "drawn": None,
+             "centre": x11.centre()}
 
     def redraw(cfg, flash):
         c = dict(cfg)
@@ -148,6 +182,9 @@ def run(log, max_ms=0):
             state["mtime"] = m
             state["cfg"] = cc.load()
             state["drawn"] = None
+        if state["cfg"]["centre"] and state["cfg"]["visible"]:
+            state["centre"] = x11.centre()          # the screen may have changed
+            root.lift()                             # nothing moves it back up otherwise
         root.after(RELOAD_MS, reload_cfg)
 
     def beat():
@@ -168,6 +205,8 @@ def run(log, max_ms=0):
                 root.deiconify()
                 state["shown"], state["drawn"] = True, None
             x, y, down = x11.pointer()
+            if cfg["centre"]:
+                x, y = state["centre"]
             c = redraw(cfg, bool(cfg["click_flash"] and down))
             hx, hy = cc.hotspot(c)
             root.geometry(f"+{x - hx}+{y - hy}")

@@ -2,7 +2,8 @@
 # No Kivy, no tkinter: the overlay window itself is core/cursor_app.py.
 #
 # The overlay is a small see-through, click-through window that follows the mouse
-# pointer (a ring, dot, crosshair... in your colour) so an audience can follow it.
+# pointer (a ring, dot, crosshair... in your colour) so an audience can follow it, or stays
+# in the middle of the main screen ("centre").
 # It runs as its own process (`Srboli --cursor`); this file holds what the screen and
 # the process share: the saved settings, the drawing instructions and the "is it alive"
 # check.
@@ -17,7 +18,8 @@ from core.jsonio import read_json, write_json_atomic
 SHAPES = {"ring": "Ring", "dot": "Dot", "target": "Ring with dot", "crosshair": "Crosshair",
           "square": "Square", "arrow": "Arrow"}
 DEFAULTS = {"try_linux": False, "shape": "ring", "color": "#FFD400", "size": 56, "thickness": 4, "opacity": 0.8,
-            "click_flash": True, "visible": True, "quit": False}
+            "click_flash": True, "visible": True, "quit": False,
+            "centre": False}                     # stay in the middle of the main screen
 LIMITS = {"size": (16, 200), "thickness": (1, 16)}
 ALIVE_SECONDS = 3.0
 
@@ -55,7 +57,7 @@ def clean(d):
         out["opacity"] = max(0.2, min(1.0, float(d.get("opacity", DEFAULTS["opacity"]))))
     except (TypeError, ValueError):
         pass
-    for k in ("click_flash", "visible", "quit"):
+    for k in ("click_flash", "visible", "quit", "centre"):
         if isinstance(d.get(k), bool):
             out[k] = d[k]
     return out

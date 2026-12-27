@@ -139,7 +139,11 @@ def run():
             if flash:
                 c["size"] = int(cfg["size"] * 1.35)
             hx, hy = cc.hotspot(c)
-            x, y = _pointer(ctypes)
+            if cfg["centre"]:                   # the primary screen starts at 0,0
+                metric = ctypes.windll.user32.GetSystemMetrics
+                x, y = metric(0) // 2, metric(1) // 2
+            else:
+                x, y = _pointer(ctypes)
             root.geometry(f"+{x - hx}+{y - hy}")
             root.attributes("-topmost", True)
         root.after(TICK_MS, tick)
