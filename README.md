@@ -2,7 +2,7 @@
 
 **Unlock abilities you didn't know you had.**
 
-A pocket swiss-army knife: **62 tools in one app**, for Linux, Windows,
+A pocket swiss-army knife: **65 tools in one app**, for Linux, Windows,
 macOS and Android. Built with Python and Kivy.
 
 ![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20Android-lightgrey)
@@ -86,6 +86,8 @@ fails with "Failed to load Python DLL".
 - **Countdown & Task Timer**: Countdown, or act when a task ends
 - **Pomodoro**: Focus and break timer
 - **Reminders**: Todos with alarms
+- **Calendar**: A month view with your entries
+- **Notebook & Diary**: Pages of notes, and one text for each day
 - **Clock & Calculator**: Clock, stopwatch, alarm, calculator
 
 ### System
@@ -110,6 +112,7 @@ fails with "Failed to load Python DLL".
 - **Unhelpful Calculator**: Never the right answer
 - **Draw & Guess**: Multiplayer drawing game (LAN)
 - **Untangle**: Move the dots until no lines cross
+- **Last Card**: A card game against up to three bots
 - **Little Games**: Small quiet games
 
 What each one can do in detail: [docs/TOOLS.md](docs/TOOLS.md).

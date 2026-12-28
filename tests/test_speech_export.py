@@ -14,6 +14,11 @@ assert punctuate("really question mark") == "Really?"
 assert punctuate("hello period", auto=False) == "hello. "[:-1]
 assert punctuate("Already done.", before="x") == "Already done."
 assert punctuate("") == ""
+from core.punctuate import PAUSES
+assert punctuate("I went home and", auto=PAUSES) == "I went home and..."
+assert punctuate("and.", auto=PAUSES) == "And..."
+assert punctuate("then slept", before="I went home and...", auto=PAUSES) == "then slept."
+assert punctuate("I went home and") == "I went home and."
 
 labels = sc.voice_labels([("en-us-x-iol-local", "English (United States)", False),
                           ("en-us-x-sfg-network", "English (United States)", True)])

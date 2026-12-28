@@ -24,7 +24,7 @@ from core import dictation_core as dictation
 from core import kokoro_core as kokoro
 from core import speech_core as core
 from core import theme
-from core.punctuate import punctuate
+from core.punctuate import PAUSES, punctuate
 from core.jsonio import read_json, write_json_atomic
 from core import voice_prefs
 from core.voice_prefs import KOKORO, SYSTEM as SYSTEM_VOICE
@@ -40,6 +40,9 @@ def _row(*buttons):
         b.bind(on_release=lambda i, f=fn: f())
         row.add_widget(b)
     return row
+
+
+EXAMPLE = "This is how this voice sounds. Is it the one you want?"
 
 
 class SpeechScreen(ToolScreen):
@@ -107,6 +110,8 @@ class SpeechScreen(ToolScreen):
             self.read_box.add_widget(self.phone_voice)
             threading.Thread(target=self._load_phone_voices, daemon=True).start()
 
+        self.read_box.add_widget(_row(("Hear example", self.hear_example)))
+
         # what is on this device and what is still to be downloaded
         self.voice_state, self.voice_get = None, None
         if self.voice:
@@ -136,7 +141,8 @@ class SpeechScreen(ToolScreen):
         row, self.model_state, self.model_get = self._model_row(
             None if dictation.is_android() else self.ask_download)
         self.dictate_box.add_widget(row)
-        self.punct_on = bool((read_json(self._prefs_path(), {}) or {}).get("punctuate", True))
+        kept = (read_json(self._prefs_path(), {}) or {}).get("punctuate", True)
+        self.punct_on = kept if kept == PAUSES else bool(kept)
         punct = _row(("", self.toggle_punctuation))
         self.punct_btn = punct.children[0]
         self._show_punct()
@@ -207,11 +213,14 @@ class SpeechScreen(ToolScreen):
         return os.path.join(get_data_dir(), "speech", "dictation.json")
 
     def _show_punct(self):
-        self.punct_btn.text = ("Punctuation: on (say \"comma\", \"question mark\", \"new line\")"
-                               if self.punct_on else "Punctuation: off (words only)")
+        self.punct_btn.text = {
+            True: "Punctuation: automatic (full stop at a pause)",
+            PAUSES: "Punctuation: automatic (\"and...\" when you trail off)",
+            False: "Punctuation: off (words only)"}[self.punct_on]
 
     def toggle_punctuation(self):
-        self.punct_on = not self.punct_on
+        order = [True, PAUSES, False]
+        self.punct_on = order[(order.index(self.punct_on) + 1) % len(order)]
         self._show_punct()
         try:
             write_json_atomic(self._prefs_path(), {"punctuate": self.punct_on})
@@ -245,10 +254,15 @@ class SpeechScreen(ToolScreen):
         def picked(widget, label):
             if label in names:
                 self.android.set_voice(names[label])
-                self.say("That voice isn't installed. Get it in the phone's "
-                         "Settings > Text-to-speech output."
-                         if names[label] in missing else
-                         "Voice changed. Press Read aloud to hear it.")
+                if names[label] in missing:
+                    self.say("That voice isn't installed. Get it in the phone's "
+                             "Settings > Text-to-speech output.")
+                    return
+                self.say("Voice changed.")
+                if self.voice and self.voice.text != SYSTEM_VOICE:
+                    self.voice.text = SYSTEM_VOICE      # which plays the example
+                else:
+                    self.hear_example()
         self.phone_voice.bind(text=picked)
 
     def _show_speed(self, *a):
@@ -267,11 +281,29 @@ class SpeechScreen(ToolScreen):
 
     def _voice_picked(self, name):
         if name != SYSTEM_VOICE and not kokoro.installed(get_data_dir()):
+            self._quiet = True              # going back is not a pick to be heard
             self.voice.text = SYSTEM_VOICE
+            self._quiet = False
             self.ask_voice_download(name)
             return
         self._use_voice(name)
         voice_prefs.save(get_data_dir(), name)
+        if not getattr(self, "_quiet", False):
+            self.hear_example()
+
+    def hear_example(self):
+        """One sentence in the chosen voice. The Kokoro ones come recorded."""
+        self.stop_listening()
+        self.speaker.stop()
+        self.stop_sample()
+        if self.voice and self.voice.text != SYSTEM_VOICE:
+            self.play_sample(self.voice.text)
+            return
+        try:
+            self.speaker.speak(EXAMPLE, self.speed.value,
+                               on_done=lambda error: error and self._later(error))
+        except Exception as e:
+            self.say(str(e))
 
     def ask_voice_download(self, name):
         self._ask("Download the Kokoro voices?",

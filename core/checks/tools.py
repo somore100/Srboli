@@ -713,6 +713,35 @@ def untangle(ctx):
     _eq((u.crossings(ring)[1], u.roundness(ring)), (0, 100), "a ring")
 
 
+@check("last_card")
+def last_card(ctx):
+    import random
+    from core import lastcard_core as c
+    g = c.Game(3, random.Random(1))
+    g.draw()
+    g.pass_turn()
+    for _ in range(3):
+        g.bot_move()
+    assert len(g.hands[0]) >= 8, "the drawn card was lost"     # a bot may add more
+
+
+@check("notebook", home=True)
+def notebook(ctx):
+    from core import notes_core as n
+    store = n.Store(ctx.folder)
+    store.new_note()["text"] = "hello"
+    store.save_notes()
+    _eq(n.note_name(n.Store(ctx.folder).notes[0]), "hello")
+
+
+@check("calendar", home=True)
+def calendar(ctx):
+    from core import notes_core as n
+    store = n.Store(ctx.folder)
+    store.add_event("2026-12-31", "party")
+    _eq(n.Store(ctx.folder).events["2026-12-31"], ["party"])
+
+
 @check("minesweeper", home=True)
 def minesweeper(ctx):
     from core import infinite_mines_core as m
