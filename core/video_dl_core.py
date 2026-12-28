@@ -167,7 +167,7 @@ def format_for(label, ffmpeg=True):
     return sel, mode
 
 
-def module_options(out_dir, label, hook, ffmpeg=True, playlist=False):
+def module_options(out_dir, label, hook, ffmpeg=True, playlist=False, impersonate=False):
     sel, mode = format_for(label, ffmpeg)
     opts = {
         "format": sel,
@@ -185,6 +185,9 @@ def module_options(out_dir, label, hook, ffmpeg=True, playlist=False):
         "retries": 3,
         "extractor_retries": 1,
     }
+    if impersonate:
+        from yt_dlp.networking.impersonate import ImpersonateTarget
+        opts["impersonate"] = ImpersonateTarget.from_str(BROWSER)
     if js_runtime() == "node":      # yt-dlp only looks for deno by itself
         opts["js_runtimes"] = {"node": {}}
     if mode in ("audio", "mp3") and ffmpeg:
@@ -196,7 +199,7 @@ def module_options(out_dir, label, hook, ffmpeg=True, playlist=False):
     return opts
 
 
-def program_args(path, url, out_dir, label, ffmpeg=True, playlist=False):
+def program_args(path, url, out_dir, label, ffmpeg=True, playlist=False, impersonate=False):
     sel, mode = format_for(label, ffmpeg)
     head = list(path) if isinstance(path, (list, tuple)) else [path]
     # --print alone silences yt-dlp: ask for the progress and the file names back
@@ -214,6 +217,8 @@ def program_args(path, url, out_dir, label, ffmpeg=True, playlist=False):
         args += ["--merge-output-format", "mp4"]
     if js_runtime() == "node":
         args += ["--js-runtimes", "node"]
+    if impersonate:
+        args += ["--impersonate", BROWSER]
     return args + ["--", url]
 
 
@@ -370,19 +375,63 @@ def fix_streams():
             setattr(sys, name, _TextStream(stream))
 
 
+# Some sites turn away anything that doesn't look like a web browser. yt-dlp can
+# pose as one with the curl_cffi module (its downloadable program has it built in,
+# phones can't have it).
+BROWSER = "chrome"
+_REFUSED = re.compile(r"HTTP (Error )?(403|410)\b")
+
+
+def can_impersonate(kind):
+    """The module needs curl_cffi beside it; a program is simply tried."""
+    if "ANDROID_ARGUMENT" in os.environ:
+        return False
+    return kind == "program" or importlib.util.find_spec("curl_cffi") is not None
+
+
 def download(url, out_dir, label=DEFAULT_FORMAT, on_progress=None, cancel=None,
              on_line=None, playlist=False):
     """Download one link into out_dir. Blocking: run it in a thread.
     on_progress(dict) gets progress (see parse_progress), on_line(text) status lines,
     cancel is a threading.Event. Returns the saved file path ('' if unknown).
+    A site that refuses the request is asked once more, posing as a browser.
     Raises Cancelled, RuntimeError (with yt-dlp's message) or OSError."""
+    say = on_line or (lambda t: None)
+
+    def attempt(impersonate):
+        return _download(url, out_dir, label, on_progress, cancel, say, playlist,
+                         impersonate)
+
+    try:
+        return attempt(False)
+    except RuntimeError as e:
+        if not _REFUSED.search(str(e)):
+            raise
+        kind = backend()[0]
+        if not can_impersonate(kind):
+            if kind == "module" and "ANDROID_ARGUMENT" not in os.environ \
+                    and not getattr(sys, "frozen", False):
+                raise RuntimeError(f"{e} Installing curl_cffi may fix this: "
+                                   "pip install curl_cffi")
+            raise
+        if cancel is not None and cancel.is_set():
+            raise Cancelled()
+        say("The site refused. Trying again as a web browser...")
+        try:
+            return attempt(True)
+        except RuntimeError as again:
+            if "mpersonat" in str(again):   # it couldn't pose: the refusal is the news
+                raise e
+            raise
+
+
+def _download(url, out_dir, label, on_progress, cancel, say, playlist, impersonate):
     url = clean_url(url)
     if not url:
         raise ValueError("That doesn't look like a link (it should start with https://).")
     os.makedirs(out_dir, exist_ok=True)
     kind, where = backend()
     ff = has_ffmpeg()
-    say = on_line or (lambda t: None)
     if kind == "module" and not in_process():
         kind, where = "program", [sys.executable, "-m", "yt_dlp"]
     if kind == "module":
@@ -400,7 +449,8 @@ def download(url, out_dir, label=DEFAULT_FORMAT, on_progress=None, cancel=None,
                 say("Download finished, tidying up...")
 
         try:
-            with yt_dlp.YoutubeDL(module_options(out_dir, label, hook, ff, playlist)) as y:
+            with yt_dlp.YoutubeDL(module_options(out_dir, label, hook, ff, playlist,
+                                                  impersonate)) as y:
                 info = y.extract_info(url, download=True)
                 path = ""
                 if info:
@@ -415,7 +465,8 @@ def download(url, out_dir, label=DEFAULT_FORMAT, on_progress=None, cancel=None,
                 raise Cancelled()
             raise RuntimeError(_short_error(str(e)))
     if kind == "program":
-        return _run_program(program_args(where, url, out_dir, label, ff, playlist),
+        return _run_program(program_args(where, url, out_dir, label, ff, playlist,
+                                         impersonate),
                             on_progress, cancel, say)
     raise RuntimeError(install_hint())
 

@@ -71,7 +71,34 @@ try:
     v.download("https://site.test/v/2", out, cancel=stop); raise SystemExit("not cancelled")
 except v.Cancelled:
     pass
+# a site that refuses is asked once more as a browser
+net = types.ModuleType("yt_dlp.networking"); imp = types.ModuleType("yt_dlp.networking.impersonate")
+imp.ImpersonateTarget = types.SimpleNamespace(from_str=lambda s: s)
+sys.modules["yt_dlp.networking"] = net; sys.modules["yt_dlp.networking.impersonate"] = imp
+tries = []
+def refusing(self, url, download=True):
+    tries.append(self.o.get("impersonate"))
+    if "impersonate" not in self.o or "gone" in url:
+        raise Exception("ERROR: Unable to download webpage: HTTP Error 410: Gone")
+    return {"requested_downloads": [{"filepath": "ok.mp4"}]}
+YDL.extract_info = refusing
+real_can = v.can_impersonate
+v.can_impersonate = lambda kind: True
+assert v.download("https://site.test/v", out) == "ok.mp4" and tries == [None, "chrome"], tries
+del tries[:]
+try:
+    v.download("https://site.test/gone", out); raise SystemExit("error not raised")
+except RuntimeError as e:
+    assert "410" in str(e) and len(tries) == 2, (e, tries)
+del tries[:]
+v.can_impersonate = lambda kind: False
+try:
+    v.download("https://site.test/v", out); raise SystemExit("error not raised")
+except RuntimeError as e:
+    assert "pip install curl_cffi" in str(e) and len(tries) == 1, (e, tries)
+v.can_impersonate = real_can
 del sys.modules["yt_dlp"], sys.modules["yt_dlp.version"]
+del sys.modules["yt_dlp.networking"], sys.modules["yt_dlp.networking.impersonate"]
 
 # ---- program backend (fake yt-dlp script on PATH)
 if os.name != "nt":
@@ -112,6 +139,19 @@ if os.name != "nt":
     time.sleep(2.5)
     left = [n for n in os.listdir(out) if n.startswith("Slow") or n == "child-lived"]
     assert not left and os.path.exists(os.path.join(out, "keep.mp4")), left
+    # the program is simply tried as a browser; if it can't pose, the refusal is shown
+    log = os.path.join(out, "calls")
+    for extra, want in (("echo 'SRBOLI_FILE ok.mp4'; exit 0", None),
+                        ("echo 'ERROR: Impersonate target \"chrome\" is not available'", "410")):
+        with open(prog, "w") as f:
+            f.write("#!/bin/sh\necho \"$*\" >> '%s'\ncase \"$*\" in *--impersonate*) %s;; "
+                    "*) echo 'ERROR: HTTP Error 410: Gone';; esac\nexit 1\n" % (log, extra))
+        try:
+            got = v.download("https://site.test/v", out)
+            assert want is None and got == "ok.mp4", got
+        except RuntimeError as e:
+            assert want and want in str(e), e
+    assert open(log).read().count("--impersonate chrome") == 2
     v.module_version = real_import
 print("video dl core OK")
 
