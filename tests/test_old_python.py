@@ -1,4 +1,4 @@
-# The phone build compiles with Python 3.11 and the Windows build with 3.10: every file must
+# The Windows build compiles with Python 3.10 and some systems still run 3.11: every file must
 # be valid there too, not only on the newer Python the tests run on.
 import os
 import shutil

@@ -377,15 +377,13 @@ def fix_streams():
 
 # Some sites turn away anything that doesn't look like a web browser. yt-dlp can
 # pose as one with the curl_cffi module (its downloadable program has it built in,
-# phones can't have it).
+# the phone app carries it on 64-bit phones).
 BROWSER = "chrome"
 _REFUSED = re.compile(r"HTTP (Error )?(403|410)\b")
 
 
 def can_impersonate(kind):
     """The module needs curl_cffi beside it; a program is simply tried."""
-    if "ANDROID_ARGUMENT" in os.environ:
-        return False
     return kind == "program" or importlib.util.find_spec("curl_cffi") is not None
 
 

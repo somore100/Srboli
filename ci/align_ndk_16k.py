@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make every library the Android build links 16 KB aligned.
 
-NDK r25b links for 4 KB memory pages. Newer phones can use 16 KB pages, and
+NDK r25b linked for 4 KB memory pages (r28 aligns by itself; this stays as a safety). Newer phones can use 16 KB pages, and
 Android warns about (or cannot load) libraries that are not aligned for them.
 The build compiles many libraries in different ways (make, ndk-build, CMake,
 setup.py), but all of them link through the NDK's linker, so the linker is

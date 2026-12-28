@@ -11,9 +11,8 @@ jobs:
   android:
     name: Android APK
     # Pinned OS: the kivy/buildozer "latest" Docker image moved to Ubuntu 26.04
-    # (CMake 4.x, which rejects libjpeg-turbo 2.0.1's cmake_minimum_required),
-    # and p4a v2024.01.21 predates that toolchain. Building directly on a
-    # pinned runner with pinned tools keeps this reproducible.
+    # (CMake 4.x, which rejects some recipes' cmake_minimum_required). Building
+    # directly on a pinned runner with pinned tools keeps this reproducible.
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -72,7 +71,7 @@ jobs:
           path: |
             .buildozer
             ~/.buildozer
-          key: buildozer-v6-16k-${{ hashFiles('buildozer.spec') }}
+          key: buildozer-v7-py314-${{ hashFiles('buildozer.spec') }}
 
       - name: Restore stable debug signing key
         env:
@@ -93,10 +92,10 @@ jobs:
         run: |
           # Buildozer only downloads the NDK when this folder is missing, so
           # put it there first and patch its linker before anything compiles.
-          NDK=$HOME/.buildozer/android/platform/android-ndk-r25b
+          NDK=$HOME/.buildozer/android/platform/android-ndk-r28c
           if [ ! -d "$NDK" ]; then
             mkdir -p "$(dirname "$NDK")"
-            curl -fsSL --retry 3 -o /tmp/ndk.zip https://dl.google.com/android/repository/android-ndk-r25b-linux.zip
+            curl -fsSL --retry 3 -o /tmp/ndk.zip https://dl.google.com/android/repository/android-ndk-r28c-linux.zip
             unzip -q /tmp/ndk.zip -d "$(dirname "$NDK")"
             rm /tmp/ndk.zip
           fi
