@@ -173,6 +173,9 @@ class VideoDlScreen(ToolScreen):
                 text = "Download yt-dlp"
             elif where == core.own_program():
                 text = "Update yt-dlp (try this if a site stops working)"
+            elif kind == "program":
+                # the computer's own may be unable to pose as a browser
+                text = "Download Srboli's yt-dlp (try this if a site refuses)"
         self.get_btn.text = text
         self.get_btn.height = dp(40) if text else 0
         self.get_btn.opacity = 1 if text else 0

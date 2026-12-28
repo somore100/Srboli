@@ -130,3 +130,11 @@ assert s3.folder == os.path.join(vs._downloads(), "Srboli", "Videos") and not s3
 write_json_atomic(vs._settings_path(), {"folder": vs._downloads(), "chosen": True})
 assert vs.VideoDlScreen(name="v4").folder == vs._downloads()
 print("video dl screen OK")
+
+# a yt-dlp the computer has may lack what the downloaded one has: ours stays on offer
+core.asset_for = lambda *a: "yt-dlp_linux"
+s._offer_program("program", "/usr/bin/yt-dlp")
+assert "Srboli's yt-dlp" in s.get_btn.text and not s.get_btn.disabled
+s._offer_program("module", "2099.1.1")
+assert s.get_btn.disabled
+print("own copy offered beside the computer's")
