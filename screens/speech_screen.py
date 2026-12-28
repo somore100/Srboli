@@ -107,6 +107,17 @@ class SpeechScreen(ToolScreen):
             self.read_box.add_widget(self.phone_voice)
             threading.Thread(target=self._load_phone_voices, daemon=True).start()
 
+        # what is on this device and what is still to be downloaded
+        self.voice_state, self.voice_get = None, None
+        if self.voice:
+            row, self.voice_state, self.voice_get = self._model_row(
+                lambda: self.ask_voice_download(KOKORO[0]))
+            self.read_box.add_widget(row)
+        if self.android:
+            row, self.phone_state, _ = self._model_row(None)
+            self.phone_state.text = "Phone voices: checking..."
+            self.read_box.add_widget(row)
+
         play = _row(("Read aloud", self.play), ("Stop", self.stop))
         play.height = dp(56)
         play.children[1].font_size = sp(17)
@@ -122,6 +133,9 @@ class SpeechScreen(ToolScreen):
         self.dictate_btn = rec.children[1]
         self.dictate_btn.background_color = theme.ACCENT
         self.dictate_box.add_widget(rec)
+        row, self.model_state, self.model_get = self._model_row(
+            None if dictation.is_android() else self.ask_download)
+        self.dictate_box.add_widget(row)
         self.punct_on = bool((read_json(self._prefs_path(), {}) or {}).get("punctuate", True))
         punct = _row(("", self.toggle_punctuation))
         self.punct_btn = punct.children[0]
@@ -135,7 +149,45 @@ class SpeechScreen(ToolScreen):
                             halign="center", valign="middle")
         self.status.bind(size=lambda w, v: setattr(w, "text_size", v))
         self.body.add_widget(self.status)
+        self._show_models()
         self.show_mode("read")
+
+    def _model_row(self, get):
+        """A line saying whether a model is here, with a Download button if it can be."""
+        row = BoxLayout(size_hint_y=None, height=dp(36), spacing=theme.PAD["s"])
+        label = Label(font_size=sp(12), halign="left", valign="middle")
+        label.bind(size=lambda w, v: setattr(w, "text_size", v))
+        row.add_widget(label)
+        button = None
+        if get:
+            button = Button(text="Download", font_size=sp(13), size_hint_x=None,
+                            width=dp(100))
+            button.bind(on_release=lambda w: get())
+            row.add_widget(button)
+        return row, label, button
+
+    def _show_models(self):
+        def state(label, button, have, name, size):
+            label.text = (f"{name}: installed" if have
+                          else f"{name}: not downloaded (about {size} MB)")
+            if button:
+                button.disabled, button.opacity = have, 0 if have else 1
+
+        data_dir = get_data_dir()
+        if self.voice_state:
+            state(self.voice_state, self.voice_get, kokoro.installed(data_dir),
+                  "Kokoro voices", self._kokoro_mb())
+        if dictation.is_android():
+            self.model_state.text = "Speech model: the phone's own, nothing to download here"
+        else:
+            state(self.model_state, self.model_get, dictation.has_model(data_dir),
+                  "Speech model (English)", dictation.MODEL_MB)
+
+    def _kokoro_mb(self):
+        return 150 if kokoro.on_android() else kokoro.DOWNLOAD_MB
+
+    def on_pre_enter(self, *a):
+        self._show_models()     # another screen may have downloaded one
 
     def show_mode(self, key):
         """Text to speech, or speech to text; the text box is shared by both."""
@@ -176,6 +228,11 @@ class SpeechScreen(ToolScreen):
         self._on_main(lambda: self._show_phone_voices(found))
 
     def _show_phone_voices(self, found):
+        missing = {name for label, name in found if label.endswith("not installed")}
+        self.phone_state.text = (
+            "Phone voices: none reported by the phone" if not found else
+            f"Phone voices: {len(found) - len(missing)} installed, "
+            f"{len(missing)} not installed")
         if not found:
             self.phone_voice.text = "Phone voice: the phone's default"
             self.phone_voice.disabled = True
@@ -188,7 +245,10 @@ class SpeechScreen(ToolScreen):
         def picked(widget, label):
             if label in names:
                 self.android.set_voice(names[label])
-                self.say("Voice changed. Press Read aloud to hear it.")
+                self.say("That voice isn't installed. Get it in the phone's "
+                         "Settings > Text-to-speech output."
+                         if names[label] in missing else
+                         "Voice changed. Press Read aloud to hear it.")
         self.phone_voice.bind(text=picked)
 
     def _show_speed(self, *a):
@@ -216,7 +276,7 @@ class SpeechScreen(ToolScreen):
     def ask_voice_download(self, name):
         self._ask("Download the Kokoro voices?",
                   f"A more natural English voice that works offline: about "
-                  f"{150 if kokoro.on_android() else kokoro.DOWNLOAD_MB} MB from the sherpa-onnx "
+                  f"{self._kokoro_mb()} MB from the sherpa-onnx "
                   f"project on GitHub. "
                   f"It needs a few seconds before it starts speaking.",
                   lambda: self.download_voice(name),
@@ -267,6 +327,7 @@ class SpeechScreen(ToolScreen):
 
             def ready(cancel):
                 self.voice.text = name      # picks and remembers it
+                self._show_models()
                 self.say("The voice is ready. Press Read aloud.")
             return ready
 
@@ -432,7 +493,11 @@ class SpeechScreen(ToolScreen):
 
         def work(cancel):
             dictation.download_model(data_dir, progress, cancel.is_set)
-            return "Ready. Press Dictate and speak."
+
+            def ready(cancel):
+                self._show_models()
+                self.say("Ready. Press Dictate and speak.")
+            return ready
 
         self._start_job(work)
 

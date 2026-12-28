@@ -108,4 +108,20 @@ if os.environ.get("DISPLAY"):
     scr.play()
     assert "no text" in scr.status.text
 
+    # each model says whether it is here; Download only shows for a missing one
+    from core import dictation_core, kokoro_core
+    for have, words in ((False, "not downloaded"), (True, "installed")):
+        dictation_core.has_model = kokoro_core.installed = lambda d, have=have: have
+        scr._show_models()
+        assert words in scr.model_state.text and scr.model_get.disabled is have
+        if scr.voice:
+            assert words in scr.voice_state.text and scr.voice_get.disabled is have
+
+    # the phone's voices are counted, and the missing ones named as such
+    from kivy.uix.spinner import Spinner
+    _, scr.phone_state, _ = scr._model_row(None)
+    scr.phone_voice = Spinner()
+    scr._show_phone_voices([("English voice 1", "a"), ("English voice 2 - not installed", "b")])
+    assert scr.phone_state.text == "Phone voices: 1 installed, 1 not installed"
+
 print("speech: OK")

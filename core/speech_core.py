@@ -223,8 +223,10 @@ class AndroidEngine:
             if language in (mine, "en"):
                 name = str(v.getName())
                 self._voices[name] = v
+                features = v.getFeatures()
+                missing = features is not None and bool(features.contains("notInstalled"))
                 found.append((name, str(v.getLocale().getDisplayName()),
-                              bool(v.isNetworkConnectionRequired())))
+                              bool(v.isNetworkConnectionRequired()), missing))
         return voice_labels(found)
 
     def set_voice(self, name, remember=True):
@@ -313,14 +315,19 @@ def save_android_voice(name):
 
 
 def voice_labels(found):
-    """[(label, name)] from [(name, language name, needs internet)]: "English (United
-    States) voice 2 (iol)", the code being what tells voices of one engine apart."""
+    """[(label, name)] from [(name, language name, needs internet, not installed)]:
+    "English (United States) voice 2 (iol)", the code being what tells voices of one
+    engine apart."""
     counts, out = {}, []
-    for name, language, online in sorted(found):
+    for name, language, online, *missing in sorted(found):
         counts[language] = n = counts.get(language, 0) + 1
         code = name.split("-x-")[1].split("-")[0] if "-x-" in name else ""
         label = f"{language} voice {n}" + (f" ({code})" if code else "")
-        out.append((label + (" - needs internet" if online else ""), name))
+        if missing and missing[0]:
+            label += " - not installed"
+        elif online:
+            label += " - needs internet"
+        out.append((label, name))
     return out
 
 

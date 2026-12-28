@@ -19,6 +19,8 @@ labels = sc.voice_labels([("en-us-x-iol-local", "English (United States)", False
                           ("en-us-x-sfg-network", "English (United States)", True)])
 assert labels[0][0] == "English (United States) voice 1 (iol)" and labels[0][1] == "en-us-x-iol-local"
 assert labels[1][0].endswith("(sfg) - needs internet")
+labels = sc.voice_labels([("en-us-x-iom-local", "English (United States)", False, True)])
+assert labels[0][0].endswith("(iom) - not installed")
 
 assert sc.render_command("spd-say", "hi", 1, "/o.wav", which=lambda n: "/x" if n == "espeak-ng" else None)[0][0] == "espeak-ng"
 try:
