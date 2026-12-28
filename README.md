@@ -124,7 +124,12 @@ Good to know:
 
 ## Status and roadmap
 
-Latest release: **6.1**.
+Latest release: **6.1.1**.
+
+**Fixed in 6.1.1**
+
+- **Video Downloader:** sites that answered "HTTP Error 410: Gone" or 403 are asked again as a web browser (computers only).
+- **Android:** releases are now signed with a release key. It installs over 6.1 as a normal update.
 
 **New in 6.1** (some of it still being tried on real devices)
 
