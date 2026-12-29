@@ -2,6 +2,7 @@
 # SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
 # SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
+import sys
 from importlib.metadata import PackageNotFoundError, distribution
 from PyInstaller.utils.hooks import collect_data_files, collect_all
 # Screens are loaded with importlib (main.try_import), so PyInstaller's import
@@ -87,6 +88,12 @@ a = Analysis(
     ],
     noarchive=False,
 )
+# Linux: the C++ runtime must be the system's own. The graphics driver is the system's too,
+# and on a newer distro it needs a newer libstdc++ than the one on the build machine; with
+# ours loaded first the driver fails and the window never opens ("No matching FB config").
+if sys.platform.startswith('linux'):
+    a.binaries = [b for b in a.binaries
+                  if os.path.basename(b[0]) not in ('libstdc++.so.6', 'libgcc_s.so.1')]
 pyz = PYZ(
     a.pure,
     a.zipped_data
