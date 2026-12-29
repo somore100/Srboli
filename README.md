@@ -56,6 +56,7 @@ fails with "Failed to load Python DLL".
 - **File Converter**: Images, PDF tools, Base64
 - **Volume Splitter**: Split files to fit upload limits
 - **Fast Copy**: Copy many small files quickly
+- **Device Share**: Send files and text to another device on the same network, encrypted, after both show the same code
 - **Backup**: Full or incremental backups
 - **Folder Sync**: Mirror one folder to another
 - **Folder Colors**: Colour and icon for folders

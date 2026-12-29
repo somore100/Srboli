@@ -768,6 +768,14 @@ def draw_guess(ctx):
     assert g.is_correct(word.upper(), word) and "_" in g.mask(word)
 
 
+@check("device_share")
+def device_share(ctx):
+    from core import share_core as s
+    (a, pa), (b, pb) = s.keypair(), s.keypair()
+    _eq(s.x25519(a, pb), s.x25519(b, pa))
+    _eq(s.safe_name("../../x.txt"), "x.txt")
+
+
 @check("volumes")
 def volumes(ctx):
     from core import volume_core as v

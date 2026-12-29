@@ -44,7 +44,8 @@ def targets(paths, exclude=""):
         out = [("image_tools", "add_list", "Shrink, resize or upscale")] + out
     if len(paths) == 1 and paths[0].lower().endswith(PICTURES):
         out = out + [("drawing", "add_pictures", "Draw on it")]
-    out = out + [("volumes", "add_files", "Split into volumes")]
+    out = out + [("volumes", "add_files", "Split into volumes"),
+                 ("device_share", "add_files", "Send to another device")]
     gone = _removed()
     return [c for c in out if c[0] != exclude and c[0] not in gone and not not_here(c[0])]
 
@@ -60,6 +61,7 @@ TEXT_TARGETS = [
     ("compressor", "text", "Shrink it in Text Compressor"),
     ("script_mode", "text", "Copy it in chunks"),
     ("speech", "text", "Read it aloud"),
+    ("device_share", "text", "Send to another device"),
     ("learn", "text", "Make a course from it (needs AI)"),
 ]
 FOLDER_TARGETS = [

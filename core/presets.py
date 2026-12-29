@@ -14,11 +14,11 @@ PRESETS = [
     ("casual", "Casual", _BASICS + [
         "gallery", "music", "video", "video_dl", "drawing", "image_tools",
         "speech", "cleanup", "chess", "minesweeper", "random_tools",
-        "draw_guess", "last_card"]),
+        "draw_guess", "last_card", "device_share"]),
     ("developer", "Developer", _BASICS + [
         "text_workbench", "compressor", "script_builder", "binary", "ai_chat",
         "clipboard", "file_inspector", "volumes", "backup", "sync", "disk_space",
-        "system_stats", "quickswitcher", "shortcut"]),
+        "system_stats", "quickswitcher", "shortcut", "device_share"]),
     ("all", "Power user (everything)", None),
 ]
 

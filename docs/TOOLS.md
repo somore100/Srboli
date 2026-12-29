@@ -35,6 +35,7 @@
 | **Calendar** | A month at a time, short entries per day; reminders set for a date show there too |
 | **Notebook & Diary** | Several notebooks with pages, and a diary with one text per day and a month view; both save by themselves and export to a text file |
 | **Fast Copy** | Copy or move a folder, several files at once. Files already there are compared by contents and handled by your rules; every copy is read back and checked at the end; a move removes an original only after that |
+| **Device Share** | Send files and text to another device running Srboli on the same network. Both show the same six digit code and the receiving side accepts; everything is encrypted, names are cleaned and nothing is written over |
 | **Backup** | Full, incremental and differential backups of a folder, with a preview first, a list of your backups and restore. Restoring never overwrites, deleting a backup is refused while later ones need it |
 | **Folder Sync** | One way (mirror) or two way, with a preview first. Two way carries changes and deletions both ways and keeps both versions on a conflict. Overwritten or removed files are moved to a ".srboli-replaced" folder, never deleted |
 | **Vault** | Pictures and files kept encrypted in one folder (password, recovery key, fingerprint on phones). A damaged list of files or key file is survived from its spare, and files missing from the list can be brought back |
