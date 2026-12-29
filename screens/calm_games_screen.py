@@ -19,8 +19,8 @@ from screens.play_base import Play
 from screens.scaffold import ToolScreen
 
 OFF = (0.25, 0.25, 0.25, 1)
-TOYS = ((0.98, 0.55, 0.66), (0.45, 0.78, 0.95), (0.62, 0.86, 0.45), (0.98, 0.78, 0.33),
-        (0.72, 0.6, 0.95))
+TOYS = ((1.0, 0.16, 0.56), (1.0, 0.62, 0.05), (0.42, 0.85, 0.1), (1.0, 0.84, 0.1),
+        (0.16, 0.7, 1.0))                                                 # neon
 
 
 class SandPlay(Play):
@@ -257,19 +257,56 @@ class SquishPlay(Play):
 
         low, high = min(p[1] for p in ring), max(p[1] for p in ring)
         wide = max(p[0] for p in ring) - min(p[0] for p in ring)
+        bulges = [(cx + x * r, cy + y * r, d * r) for x, y, d in self.blob.lobes()]
+
+        def drops(share, up=0.0):
+            """Each bulge: a round end on a pinched neck that starts inside the ball."""
+            for x, y, d in bulges:
+                out = math.atan2(y - my, x - mx)
+                ux, uy = math.cos(out), math.sin(out)
+
+                def at(along, across):
+                    return (x + (ux * along - uy * across) * d * share,
+                            y + (uy * along + ux * across) * d * share + up)
+
+                edge = [at(math.cos(t), math.sin(t)) for t in
+                        (math.radians(-132 + 12 * i) for i in range(23))]
+                fan([at(-1.3, -0.82), at(-0.8, -0.58)] + edge + [at(-0.8, 0.58), at(-1.3, 0.82)],
+                    x, y + up)
+
         self.canvas.clear()
         with self.canvas:
             Color(0, 0, 0, 0.3)                                 # its shadow
             Ellipse(pos=(mx - wide * 0.42, low - r * 0.16), size=(wide * 0.84, r * 0.2))
-            Color(*(c * 0.72 for c in colour), 1)               # the darker rim
+            Color(*(c * 0.72 for c in colour), 1)               # one darker rim round it all
             fan(ring, mx, my)
+            drops(1.0)
             Color(*colour, 1)
             fan(shrunk(0.9, r * 0.04), mx, my + r * 0.04)
+            drops(0.87, r * 0.02)
             Color(*(min(1, c + 0.12) for c in colour), 1)
             fan(shrunk(0.6, r * 0.14), mx, my + r * 0.14)
             Color(1, 1, 1, 0.55)                                # shine
             Ellipse(pos=(mx - wide * 0.25, my + (high - my) * 0.5), size=(wide * 0.16, r * 0.13))
+            for x, y, d in bulges:                              # stretched skin, and a crease
+                Color(*(min(1, c + 0.16) for c in colour), 0.8)
+                Ellipse(pos=(x - d * 0.62, y - d * 0.4), size=(d * 1.05, d * 1.05))
+                Color(1, 1, 1, 0.65)
+                Ellipse(pos=(x - d * 0.45, y + d * 0.28), size=(d * 0.32, d * 0.2))
+                out = math.degrees(math.atan2(x - mx, y - my))          # clockwise from up
+                Color(0, 0, 0, 0.16)
+                Line(circle=(x, y, d * 0.95, out + 130, out + 230), width=dp(2.5), cap="round")
+            self._dents(cx, cy, r)
             self._face(mx, my, r, high - low)
+
+    def _dents(self, cx, cy, r):
+        """A soft hollow under every finger."""
+        for i, _start, _moved in self.blob.holds.values():
+            px, py = self.blob.warp(*(v * 0.66 for v in self.blob.point(i)))
+            for share in (0.21, 0.13):
+                d = r * share * min(1.0, 0.4 + self.blob.grip)
+                Color(0, 0, 0, 0.11)
+                Ellipse(pos=(cx + px * r - d, cy + py * r - d), size=(d * 2, d * 2))
 
     def _face(self, x, y, r, tall):
         """Eyes shut and mouth round when it is squashed."""

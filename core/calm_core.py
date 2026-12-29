@@ -125,6 +125,9 @@ class Blob:
         self.holds = {}                          # finger -> [index, start, moved by]
         # the whole toy flattening: how much, how fast that changes, and along what
         self.flat, self.flat_speed, self.axis = 0.0, 0.0, (0.0, 1.0)
+        # what a grip squeezes out between the fingers: how far, and in which directions
+        self.grip, self.grip_speed, self.held = 0.0, 0.0, 0.0
+        self.spots = []                          # [(angle, size)]
 
     def rest(self, i):
         a = 2 * math.pi * i / self.n
@@ -155,6 +158,7 @@ class Blob:
     def grab(self, finger, x, y):
         i = round(math.atan2(y, x) / (2 * math.pi) * self.n) % self.n
         self.holds[finger] = [i, (x, y), (0.0, 0.0)]
+        self._find_spots()
 
     def drag(self, finger, x, y):
         hold = self.holds.get(finger)
@@ -192,7 +196,7 @@ class Blob:
         far = math.hypot(ax, ay)
         if far:
             self.axis = (ax / far, ay / far)
-        return max(-0.25, min(0.22 + 0.3 * most, deep))
+        return max(-0.25, min(0.22 + 0.3 * most, deep)) * 0.75
 
     def warp(self, x, y):
         """Where a point of the toy is once flattened: shorter along the line of the
@@ -208,6 +212,40 @@ class Blob:
 
     def release(self, finger):
         self.holds.pop(finger, None)
+        if self.holds:
+            self._find_spots()
+
+    def _find_spots(self):
+        """Where it comes out: opposite one finger, or in the gaps between several."""
+        at = sorted(2 * math.pi * h[0] / self.n for h in self.holds.values())
+        if len(at) == 1:
+            self.spots = [(at[0] + math.radians(turn), size)
+                          for turn, size in ((180, 0.5), (102, 0.4), (-118, 0.34))]
+            return
+        self.spots = []
+        for a, b in zip(at, at[1:] + [at[0] + 2 * math.pi]):
+            gap = b - a
+            if gap > 0.7:
+                self.spots.append((a + gap / 2, min(0.55, 0.26 + gap * 0.08)))
+
+    def _swell(self):
+        """It comes out further the longer and the more it is held."""
+        if not self.holds:
+            return 0.0
+        most = {0: 0.6, 1: 1.0, 2: 1.15}[self.feel]
+        return most * min(1.0, 0.4 + 0.45 * self.held + 0.2 * (len(self.holds) - 1))
+
+    def lobes(self):
+        """The bulges as (x, y, radius), in the same units as shape()."""
+        g = self.grip
+        if g < 0.05:
+            return []
+        out = []
+        for angle, size in self.spots:
+            far = 0.6 + 0.42 * g
+            x, y = self.warp(math.cos(angle) * far, math.sin(angle) * far)
+            out.append((x, y, size * g))
+        return out
 
     def pulled(self):
         return any(d != (0.0, 0.0) for _i, _s, d in self.holds.values())
@@ -227,6 +265,10 @@ class Blob:
         want = self._press()
         self.flat_speed += ((want - self.flat) * spring * 1.3 - damping * 1.5 * self.flat_speed) * dt
         self.flat = max(-0.35, min(0.65, self.flat + self.flat_speed * dt))
+        self.held = self.held + dt if self.holds else 0.0
+        self.grip_speed += ((self._swell() - self.grip) * spring * 1.2
+                            - damping * 1.6 * self.grip_speed) * dt
+        self.grip = max(0.0, min(1.3, self.grip + self.grip_speed * dt))
         if self.pulled():
             return
         old = [o[:] for o in self.off]
@@ -240,7 +282,9 @@ class Blob:
 
     def moving(self):
         return (max(abs(v) for pair in self.off + self.vel for v in pair) > 0.002
-                or abs(self.flat_speed) > 0.002 or abs(self._press() - self.flat) > 0.002)
+                or abs(self.flat_speed) > 0.002 or abs(self._press() - self.flat) > 0.002
+                or abs(self.grip_speed) > 0.002 or abs(self._swell() - self.grip) > 0.002
+                or (bool(self.holds) and self.held < 1.4))
 
     def shape(self):
         """The outline to draw: what one side loses, the free sides bulge out by."""

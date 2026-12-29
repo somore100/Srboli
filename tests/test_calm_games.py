@@ -74,11 +74,19 @@ for _ in range(120):
 ring = b.shape()
 tall = max(y for _x, y in ring) - min(y for _x, y in ring)
 wide = max(x for x, _y in ring) - min(x for x, _y in ring)
-assert tall < 1.75 and wide > 2.15 and min(y for _x, y in ring) < -0.9, (tall, wide)
+assert tall < 1.8 and wide > 2.1 and min(y for _x, y in ring) < -0.9, (tall, wide)
+bulges = b.lobes()                                         # out between the fingers
+assert len(bulges) == 3 and min(y for _x, y, _r in bulges) < -0.8, bulges
+assert all(r > 0.25 for _x, _y, r in bulges)
+b.grab(2, 0.0, -1.0)                                       # a second finger: two sides left
+for _ in range(120):
+    b.step()
+assert len(b.lobes()) == 2 and all(abs(x) > 0.8 for x, _y, _r in b.lobes()), b.lobes()
+b.release(2)
 b.release(1)
 for _ in range(1200):
     b.step()
-assert not b.moving() and abs(b.flat) < 0.01
+assert not b.moving() and abs(b.flat) < 0.01 and not b.lobes()
 
 from core import pipes_core as p                          # noqa: E402
 
