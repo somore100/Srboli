@@ -8,6 +8,7 @@ Python packages are in the `licenses` folder of a computer build.
 |---|---|---|
 | [Python](https://www.python.org/) | PSF License | all |
 | [Kivy](https://kivy.org/) | MIT | all |
+| [Moby Words II](https://en.wikipedia.org/wiki/Moby_Project) by Grady Ward (the word games' dictionary) | Public domain | all |
 | [SDL2](https://libsdl.org/) and its image, mixer and font libraries | zlib (their codecs: various permissive and LGPL) | all |
 | [Pillow](https://python-pillow.org/) | MIT-CMU | all |
 | [pypdf](https://github.com/py-pdf/pypdf) | BSD-3-Clause | all |

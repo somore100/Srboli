@@ -25,6 +25,7 @@ datas = [
     ('backrooms_data.json', '.'),
     ('backrooms_data.json', 'screens'),
     ('voice_samples', 'voice_samples'),
+    ('core/words', 'core/words'),
 ]
 datas += collect_data_files('kivy')
 # the licence texts of what is bundled travel with the build

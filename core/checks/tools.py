@@ -725,6 +725,22 @@ def last_card(ctx):
     assert len(g.hands[0]) >= 8, "the drawn card was lost"     # a bot may add more
 
 
+@check("word_games")
+def word_games(ctx):
+    import random
+    from core import words_core as w
+    _eq(w.score("lolly", "hello"), [0, 1, 2, 2, 0])
+    assert w.Letters(random.Random(1)).targets and w.is_word("cat"), "the word lists"
+
+
+@check("sudoku")
+def sudoku(ctx):
+    import random
+    from core import sudoku_core as s
+    puzzle, solution = s.make("Easy", random.Random(1))
+    _eq(s.solve(puzzle, 2), [solution], "one answer")
+
+
 @check("notebook", home=True)
 def notebook(ctx):
     from core import notes_core as n

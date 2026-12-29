@@ -48,6 +48,8 @@ SCREENS = [
     ("minesweeper",    "screens.minesweeper_screen",      "MinesweeperScreen"),
     ("untangle",       "screens.untangle_screen",         "UntangleScreen"),
     ("last_card",      "screens.last_card_screen",        "LastCardScreen"),
+    ("word_games",     "screens.word_games_screen",       "WordGamesScreen"),
+    ("sudoku",         "screens.sudoku_screen",           "SudokuScreen"),
     ("notebook",       "screens.notebook_screen",         "NotebookScreen"),
     ("calendar",       "screens.calendar_screen",         "CalendarScreen"),
     ("chess",          "screens.chess_screen",            "ChessScreen"),
@@ -118,6 +120,8 @@ LABELS = {
     "minesweeper":    "Minesweeper",
     "untangle":       "Untangle",
     "last_card":      "Last Card",
+    "word_games":     "Word Games",
+    "sudoku":         "Sudoku",
     "notebook":       "Notebook & Diary",
     "calendar":       "Calendar",
     "calm_games":     "Little Games",
@@ -190,6 +194,8 @@ DESCRIPTIONS = {
     "minesweeper":    "Classic and endless",
     "untangle":       "Move the points until no lines cross",
     "last_card":      "Card game against bots",
+    "word_games":     "Guess the word, build words, hangman",
+    "sudoku":         "Number puzzle, three levels",
     "notebook":       "Pages of notes, and a diary",
     "calendar":       "A month view with your entries",
     "chess":          "Play against the computer",
@@ -293,6 +299,8 @@ ALIASES = {
     "minesweeper":    ["game", "mines", "infinite", "infinite mines", "endless", "sapper"],
     "untangle":       ["game", "puzzle", "knot", "messy net", "lines", "circle", "planarity"],
     "last_card":      ["game", "cards", "card game", "bots", "uno", "crazy eights"],
+    "word_games":     ["game", "words", "word", "hangman", "letters", "guess the word", "anagram", "spelling", "vocabulary", "wordfinder"],
+    "sudoku":         ["game", "puzzle", "numbers", "logic", "grid"],
     "notebook":       ["notes", "note", "diary", "journal", "memo", "write"],
     "calendar":       ["date", "month", "events", "schedule", "planner", "agenda"],
     "chess":          ["game", "board"],
@@ -364,6 +372,8 @@ _TASK_WORDS = {
     "minesweeper":    ["play a game", "bored", "puzzle", "mines"],
     "untangle":       ["play a game", "bored", "puzzle", "untangle lines", "make a circle", "brain game"],
     "last_card":      ["play a game", "bored", "play cards"],
+    "word_games":     ["play a game", "bored", "guess the word", "make words from letters"],
+    "sudoku":         ["play a game", "bored", "number puzzle"],
     "notebook":       ["write something down", "take a note", "keep a diary"],
     "calendar":       ["what day is it", "plan my week", "mark a date"],
     "chess":          ["play chess", "board game", "play a game", "versus computer"],
@@ -453,7 +463,7 @@ GROUPS = [
       "cursor_overlay", "hardware_test", "floating_button",
       "shortcut"]),
     ("fun", "Games",
-     ["calm_games", "minesweeper", "untangle", "chess", "last_card", "random_tools", "backrooms", "unhelpful_calc", "draw_guess"]),
+     ["calm_games", "minesweeper", "untangle", "chess", "last_card", "word_games", "sudoku", "random_tools", "backrooms", "unhelpful_calc", "draw_guess"]),
 ]
 
 # The six categories of the 5.x releases, for the old looks (Settings > Legacy). Tools
@@ -477,7 +487,7 @@ OLD_GROUPS = [
       "startup", "clipboard", "cursor_overlay", "hardware_test", "floating_button",
       "shortcut", "addons"]),
     ("fun", "Fun",
-     ["calm_games", "minesweeper", "untangle", "chess", "last_card", "backrooms", "unhelpful_calc",
+     ["calm_games", "minesweeper", "untangle", "chess", "last_card", "word_games", "sudoku", "backrooms", "unhelpful_calc",
       "draw_guess"]),
 ]
 

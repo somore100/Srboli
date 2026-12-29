@@ -2,7 +2,7 @@
 
 **Unlock abilities you didn't know you had.**
 
-A pocket swiss-army knife: **65 tools in one app**, for Linux, Windows,
+A pocket swiss-army knife: **67 tools in one app**, for Linux, Windows,
 macOS and Android. Built with Python and Kivy.
 
 ![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20Android-lightgrey)
@@ -114,6 +114,8 @@ fails with "Failed to load Python DLL".
 - **Draw & Guess**: Multiplayer drawing game (LAN)
 - **Untangle**: Move the dots until no lines cross
 - **Last Card**: A card game against up to three bots
+- **Word Games**: Guess the word, make words from letters, hangman
+- **Sudoku**: Three levels, pencil notes, one answer to every puzzle
 - **Little Games**: Small quiet games
 
 What each one can do in detail: [docs/TOOLS.md](docs/TOOLS.md).
