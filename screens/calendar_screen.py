@@ -6,7 +6,6 @@ import datetime
 from kivy.metrics import dp, sp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
-from kivy.uix.gridlayout import GridLayout
 from kivy.uix.label import Label
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.textinput import TextInput
@@ -15,6 +14,7 @@ from app_data import get_data_dir
 from core import notes_core as core
 from core import reminders_core
 from core import theme
+from screens.month_grid import MonthGrid
 from screens.scaffold import ToolScreen
 
 
@@ -51,7 +51,7 @@ class CalendarScreen(ToolScreen):
         top.add_widget(_button("Today", self.go_today, size_hint_x=None, width=dp(80)))
         self.body.add_widget(top)
 
-        self.grid = GridLayout(cols=7, size_hint_y=None, height=dp(262), spacing=dp(2))
+        self.grid = MonthGrid(self.pick)
         self.body.add_widget(self.grid)
 
         self.day_label = Label(size_hint_y=None, height=dp(28), font_size=sp(14))
@@ -100,27 +100,11 @@ class CalendarScreen(ToolScreen):
     def refresh(self):
         self.month_label.text = f"{calendar.month_name[self.month]} {self.year}"
         reminders = reminders_core.load_reminders()
-        today = datetime.date.today().isoformat()
-        self.grid.clear_widgets()
-        for name in ("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"):
-            self.grid.add_widget(Label(text=name, font_size=sp(12), color=theme.MUTED))
-        weeks = calendar.monthcalendar(self.year, self.month)
-        for week in weeks + [[0] * 7] * (6 - len(weeks)):
-            for number in week:
-                if not number:
-                    self.grid.add_widget(Label())
-                    continue
-                day = datetime.date(self.year, self.month, number).isoformat()
-                busy = day in self.store.events or reminders_on(day, reminders)
-                b = _button(f"{number} •" if busy else str(number),
-                            lambda d=day: self.pick(d))
-                if day == self.day:
-                    b.background_color = theme.ACCENT
-                if day == today:
-                    b.bold = True
-                    b.text = f"[u]{b.text}[/u]"
-                    b.markup = True
-                self.grid.add_widget(b)
+        prefix = f"{self.year:04}-{self.month:02}-"
+        marked = set(self.store.events)
+        marked.update(prefix + f"{n:02}" for n in range(1, 32)
+                      if reminders_on(prefix + f"{n:02}", reminders))
+        self.grid.show(self.year, self.month, marked, self.day)
 
         date = datetime.date.fromisoformat(self.day)
         self.day_label.text = date.strftime("%A %d %B %Y")

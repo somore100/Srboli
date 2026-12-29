@@ -11,8 +11,11 @@ def _path(data_dir, kind):
     return os.path.join(data_dir, "notes", f"{kind}.json")
 
 
+BOOK = "Notebook"
+
+
 class Store:
-    """notes: [{"title", "text"}]; diary: {day: text}; events: {day: [text]}.
+    """notes: [{"title", "text", "book"}], a notebook's pages in order; diary: {day: text}; events: {day: [text]}.
     A day is "YYYY-MM-DD"."""
 
     def __init__(self, data_dir):
@@ -31,14 +34,45 @@ class Store:
     def save_notes(self):
         write_json_atomic(_path(self.data_dir, "notebook"), self.notes)
 
-    def new_note(self):
-        note = {"title": "", "text": ""}
-        self.notes.insert(0, note)
+    def books(self):
+        return list(dict.fromkeys(book_of(n) for n in self.notes))
+
+    def pages(self, book):
+        return [n for n in self.notes if book_of(n) == book]
+
+    def new_note(self, book=BOOK):
+        note = {"title": "", "text": "", "book": book}
+        self.notes.append(note)
         return note
 
     def delete_note(self, note):
         self.notes = [n for n in self.notes if n is not note]
         self.save_notes()
+
+    def rename_book(self, old, new):
+        """False if the name is empty or another notebook has it."""
+        new = new.strip()
+        if new != old and (not new or new in self.books()):
+            return False
+        for note in self.pages(old):
+            note["book"] = new
+        self.save_notes()
+        return True
+
+    def free_book_name(self):
+        taken, i = self.books(), 2
+        while f"{BOOK} {i}" in taken:
+            i += 1
+        return f"{BOOK} {i}"
+
+    def book_text(self, book):
+        parts = [f"{book}\n"]
+        for i, note in enumerate(self.pages(book), 1):
+            parts.append(f"--- Page {i}: {note.get('title', '')}\n{note.get('text', '')}\n")
+        return "\n".join(parts)
+
+    def diary_text(self):
+        return "\n".join(f"--- {day}\n{self.diary[day]}\n" for day in sorted(self.diary))
 
     def set_diary(self, day, text):
         if text.strip():
@@ -60,6 +94,10 @@ class Store:
             if not entries:
                 del self.events[day]
             write_json_atomic(_path(self.data_dir, "calendar"), self.events)
+
+
+def book_of(note):
+    return note.get("book") or BOOK
 
 
 def note_name(note):

@@ -67,6 +67,19 @@ for feel in range(len(c.Blob.FEELS)):
         b.step()
     assert not b.moving(), feel
 
+b = c.Blob()                                               # holding it down flattens it
+b.grab(1, 0.0, 1.0)
+for _ in range(120):
+    b.step()
+ring = b.shape()
+tall = max(y for _x, y in ring) - min(y for _x, y in ring)
+wide = max(x for x, _y in ring) - min(x for x, _y in ring)
+assert tall < 1.75 and wide > 2.15 and min(y for _x, y in ring) < -0.9, (tall, wide)
+b.release(1)
+for _ in range(1200):
+    b.step()
+assert not b.moving() and abs(b.flat) < 0.01
+
 from core import pipes_core as p                          # noqa: E402
 
 assert p.turned(p.N) == p.E and p.turned(p.W) == p.N and p.turned(p.N | p.E, 4) == p.N | p.E
@@ -145,6 +158,15 @@ for key in ("sand", "squish", "wipe", "pipes"):
     g.tick(0.2)
     g.next()
     g.fresh()
+sc.show_game("sand")                                        # dug out: the ball glides in
+g = sc.game
+g.fresh()
+g.sand.grid = [[c.EMPTY] * g.sand.cols for _ in range(g.sand.rows)]
+for _ in range(900):
+    g.tick(1 / 60)
+    assert abs(g.at[0] - g.sand.ball[0]) <= 1.5 and abs(g.at[1] - g.sand.ball[1]) <= 1.5
+assert g.sand.won or g.sand.stuck or g.sand.ball[1] >= g.sand.cup[1], (g.sand.ball, g.sand.cup)
+assert g.at == [float(v) for v in g.sand.ball]
 sc.show_game("squish")
 assert sc.extra.children and sc.extra.height > 0
 g = sc.game

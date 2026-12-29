@@ -123,6 +123,8 @@ class Blob:
         self.off = [[0.0, 0.0] for _ in range(points)]
         self.vel = [[0.0, 0.0] for _ in range(points)]
         self.holds = {}                          # finger -> [index, start, moved by]
+        # the whole toy flattening: how much, how fast that changes, and along what
+        self.flat, self.flat_speed, self.axis = 0.0, 0.0, (0.0, 1.0)
 
     def rest(self, i):
         a = 2 * math.pi * i / self.n
@@ -174,6 +176,36 @@ class Blob:
             self.vel[j] = [0.0, 0.0]
             self._limit(j)
 
+    def _press(self):
+        """How flat the fingers want it, and along which line."""
+        if not self.holds:
+            return 0.0
+        deep, most = 0.0, self.FEELS[self.feel][3]
+        ax = ay = 0.0
+        for i, _start, (dx, dy) in self.holds.values():
+            rx, ry = self.rest(i)
+            inward = -(dx * rx + dy * ry)
+            deep += 0.22 + 0.45 * inward
+            if ax * rx + ay * ry < 0:            # fingers from opposite sides squeeze
+                rx, ry = -rx, -ry
+            ax, ay = ax + rx, ay + ry
+        far = math.hypot(ax, ay)
+        if far:
+            self.axis = (ax / far, ay / far)
+        return max(-0.25, min(0.22 + 0.3 * most, deep))
+
+    def warp(self, x, y):
+        """Where a point of the toy is once flattened: shorter along the line of the
+        push, wider across it. The side away from a single finger stays put."""
+        ux, uy = self.axis
+        along = x * ux + y * uy
+        ax, ay = x - along * ux, y - along * uy
+        wide = 1 / math.sqrt(1 - self.flat)
+        along *= 1 - self.flat
+        if len(self.holds) < 2:
+            along -= self.flat * 0.7
+        return along * ux + ax * wide, along * uy + ay * wide
+
     def release(self, finger):
         self.holds.pop(finger, None)
 
@@ -190,10 +222,13 @@ class Blob:
                 self.vel[i][1] -= py * push
 
     def step(self, dt=1 / 60):
-        if self.pulled():
-            return
         _name, spring, damping, _most = self.FEELS[self.feel]
         dt = min(dt, 1 / 30)
+        want = self._press()
+        self.flat_speed += ((want - self.flat) * spring * 1.3 - damping * 1.5 * self.flat_speed) * dt
+        self.flat = max(-0.35, min(0.65, self.flat + self.flat_speed * dt))
+        if self.pulled():
+            return
         old = [o[:] for o in self.off]
         for i in range(self.n):
             for a in (0, 1):
@@ -204,7 +239,8 @@ class Blob:
             self._limit(i)
 
     def moving(self):
-        return max(abs(v) for pair in self.off + self.vel for v in pair) > 0.002
+        return (max(abs(v) for pair in self.off + self.vel for v in pair) > 0.002
+                or abs(self.flat_speed) > 0.002 or abs(self._press() - self.flat) > 0.002)
 
     def shape(self):
         """The outline to draw: what one side loses, the free sides bulge out by."""
@@ -220,7 +256,7 @@ class Blob:
         for j, (x, y) in enumerate(pts):
             held = max((self._near(i, j) for i, _s, _d in self.holds.values()), default=0.0)
             k = 1 + (grow - 1) * (1 - held)
-            out.append((x * k, y * k))
+            out.append(self.warp(x * k, y * k))
         return out
 
 

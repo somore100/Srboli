@@ -52,8 +52,9 @@ HELP = {
     "last_card": "Play a card of the same colour and shape, or the same number or word, as the "
                  "one in the middle. \"Any\" cards go on anything. With two cards left, press "
                  "\"Last card!\" before you play one, or you draw two.",
-    "notebook": "Notebook holds as many pages as you like. Diary holds one text for each day. "
-                "Both save by themselves.",
+    "notebook": "Keep several notebooks, each with its pages; < and > turn them. Diary holds one "
+                "text for each day, and Month shows which days have one. Both save by "
+                "themselves. Export writes a text file to your Download folder.",
     "calendar": "Press a day, write and press Add. Reminders set for a date show there too; "
                 "for an alarm, use Reminders.",
     "text_editor": "Write, then Save (inside Srboli) or Save As (anywhere).\nOptions: file format, "

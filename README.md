@@ -87,7 +87,7 @@ fails with "Failed to load Python DLL".
 - **Pomodoro**: Focus and break timer
 - **Reminders**: Todos with alarms
 - **Calendar**: A month view with your entries
-- **Notebook & Diary**: Pages of notes, and one text for each day
+- **Notebook & Diary**: Notebooks with pages, a diary with a month view, export to text
 - **Clock & Calculator**: Clock, stopwatch, alarm, calculator
 
 ### System

@@ -1,9 +1,11 @@
 # screens/calm_games_screen.py - Little Games: a path for the ball, a squishy toy, things
 # to wipe clean and pipes to join. Nothing to lose and no clock. Logic: core/calm_core.py.
+import math
 import random
 
 from kivy.clock import Clock
-from kivy.graphics import Color, Ellipse, Line, Mesh, Rectangle, Triangle
+from kivy.graphics import (Color, Ellipse, InstructionGroup, Line, Mesh, PopMatrix,
+                           PushMatrix, Rectangle, Rotate, Triangle)
 from kivy.graphics.texture import Texture
 from kivy.metrics import dp, sp
 from kivy.uix.boxlayout import BoxLayout
@@ -23,10 +25,15 @@ TOYS = ((0.98, 0.55, 0.66), (0.45, 0.78, 0.95), (0.62, 0.86, 0.45), (0.98, 0.78,
 
 class SandPlay(Play):
     level = 1
+    board = None
 
     def fresh(self):
         self.sand = core.Sand(self.level)
-        self._wait = 0.0
+        # the game moves a cell at a time; what is drawn glides between the cells
+        self.at = [float(v) for v in self.sand.ball]
+        self.speed, self.roll, self.squash, self.age = 0.0, 0.0, 0.0, 0.0
+        self.bits = []                  # [col, row, vx, vy, life, colour]
+        self.cheered = False
         self.say(f"Level {self.level}. Dig so the ball rolls into the cup.")
         self.draw()
 
@@ -41,23 +48,56 @@ class SandPlay(Play):
     def dig(self, x, y, finger=None):
         left, top = self.origin()
         size = self.cell() or 1
-        self.sand.dig((x - left) / size, (top - y) / size)
+        col, row = (x - left) / size, (top - y) / size
+        if self.sand.dig(col, row):
+            self._spray(col, row, 4, (0.87, 0.72, 0.45), 3)
 
     press = drag = dig
 
+    def _spray(self, col, row, count, colour, force):
+        for _ in range(count):
+            self.bits.append([col, row, random.uniform(-force, force),
+                              random.uniform(-force * 1.5, 0), random.uniform(0.3, 0.7), colour])
+        del self.bits[:-60]
+
     def tick(self, dt):
-        if self.sand.won:
-            return
-        self._wait += dt
-        if self._wait < 0.09:
-            return
-        self._wait = 0.0
-        if self.sand.step():
-            if self.sand.won:
-                self.say("In the cup! Press Next.")
-            elif self.sand.stuck:
+        dt = min(dt, 1 / 20)
+        self.age += dt
+        s = self.sand
+        x, y = self.at
+        tx, ty = s.ball
+        if (x, y) == (tx, ty) and s.step():
+            tx, ty = s.ball
+            if s.stuck:
                 self.say("Stuck between the stones. Press Again.")
-            self.draw()
+        dx, dy = tx - x, ty - y
+        far = math.hypot(dx, dy)
+        if far:
+            self.speed = min(15.0, max(self.speed, 3.0) + 22 * dt)      # it gathers speed
+            move = min(far, self.speed * dt)
+            self.at = [x + dx / far * move, y + dy / far * move]
+            if move >= far:
+                self.at = [float(tx), float(ty)]
+            self.roll += (dx / far if dx else 0.25) * move * 120
+        elif self.speed:                                                # it lands
+            if self.speed > 5:
+                self.squash = min(0.3, self.speed / 40)
+                self._spray(tx + 0.5, ty + 1, 6, (0.95, 0.85, 0.6), 4)
+            self.speed = 0.0
+        self.squash = max(0.0, self.squash - dt * 1.4)
+        if s.won and not far and not self.cheered:
+            self.cheered = True
+            self.say("In the cup! Press Next.")
+            for colour in TOYS:
+                self._spray(tx + 0.5, ty, 8, colour, 9)
+        for b in self.bits:
+            b[0] += b[2] * dt
+            b[1] += b[3] * dt
+            b[3] += 24 * dt
+            b[4] -= dt
+        self.bits = [b for b in self.bits if b[4] > 0]
+        self._paint_board()
+        self._paint_ball()
 
     def next(self):
         if self.sand.won:
@@ -67,31 +107,87 @@ class SandPlay(Play):
     def draw(self):
         if not hasattr(self, "sand"):
             return
+        if self.board is None:
+            self.board, self.moving = InstructionGroup(), InstructionGroup()
+            self.canvas.add(self.board)
+            self.canvas.add(self.moving)
+        self._painted = None
+        self._paint_board()
+        self._paint_ball()
+
+    def _paint_board(self):
+        """Only when something was dug or the size changed: it is many rectangles."""
+        s = self.sand
+        now = (tuple(map(tuple, s.grid)), tuple(self.pos), tuple(self.size))
+        if now == self._painted:
+            return
+        self._painted = now
+        size = self.cell()
+        left, top = self.origin()
+        add = self.board.add
+        self.board.clear()
+        add(Color(0.16, 0.13, 0.11, 1))
+        add(Rectangle(pos=(left, top - size * s.rows), size=(size * s.cols, size * s.rows)))
+        for r, row in enumerate(s.grid):
+            for c, what in enumerate(row):
+                if what == core.EMPTY:
+                    continue
+                x, y = left + c * size, top - (r + 1) * size
+                open_above = r > 0 and s.grid[r - 1][c] == core.EMPTY
+                if what == core.SAND:
+                    shade = 0.035 * ((c * 7 + r * 13) % 3) + r * 0.005
+                    add(Color(0.9 - shade, 0.74 - shade, 0.47 - shade, 1))
+                    add(Rectangle(pos=(x, y), size=(size + 1, size + 1)))
+                    add(Color(0.62, 0.47, 0.27, 0.7))                   # grains
+                    add(Ellipse(pos=(x + size * ((c * 5 + r * 3) % 7) / 9,
+                                     y + size * ((c * 3 + r * 5) % 7) / 9),
+                                size=(size * 0.16, size * 0.16)))
+                    light = (1, 0.91, 0.68, 1)
+                else:
+                    add(Color(0.46, 0.48, 0.54, 1))
+                    add(Rectangle(pos=(x, y), size=(size + 1, size + 1)))
+                    add(Color(0.33, 0.35, 0.41, 1))
+                    add(Rectangle(pos=(x, y), size=(size + 1, size * 0.22)))
+                    light = (0.68, 0.7, 0.76, 1)
+                if open_above:
+                    add(Color(*light))
+                    add(Rectangle(pos=(x, y + size * 0.78), size=(size + 1, size * 0.22)))
+
+    def _paint_ball(self):
         size = self.cell()
         left, top = self.origin()
         s = self.sand
-        self.canvas.clear()
-        with self.canvas:
-            Color(0.16, 0.13, 0.11, 1)
-            Rectangle(pos=(left, top - size * s.rows), size=(size * s.cols, size * s.rows))
-            for r, row in enumerate(s.grid):
-                for c, what in enumerate(row):
-                    if what == core.EMPTY:
-                        continue
-                    if what == core.SAND:
-                        shade = 0.03 * ((c * 7 + r * 13) % 3)
-                        Color(0.87 - shade, 0.72 - shade, 0.45 - shade, 1)
-                    else:
-                        Color(0.48, 0.5, 0.55, 1)
-                    Rectangle(pos=(left + c * size, top - (r + 1) * size), size=(size + 1, size + 1))
-            cx, cr = s.cup
-            x, y = left + cx * size, top - (cr + 1) * size
-            Color(0.3, 0.85, 0.5, 1)
-            Line(points=[x - size * 0.2, y + size, x, y, x + size, y, x + size * 1.2, y + size],
-                 width=dp(1.6))
-            bx, br = s.ball
-            Color(0.95, 0.3, 0.3, 1)
-            Ellipse(pos=(left + bx * size, top - (br + 1) * size), size=(size, size))
+        self.moving.clear()
+        add = self.moving.add
+        cx, cr = s.cup
+        x, y = left + cx * size, top - (cr + 1) * size
+        glow = 0.5 + 0.5 * math.sin(self.age * 3)
+        add(Color(0.3, 0.85, 0.5, 0.12 + 0.18 * glow))
+        add(Ellipse(pos=(x - size * 0.7, y - size * 0.4), size=(size * 2.4, size * 2.2)))
+        add(Color(0.3, 0.85, 0.5, 1))
+        add(Line(points=[x - size * 0.2, y + size, x, y, x + size, y, x + size * 1.2, y + size],
+                 width=dp(2), joint="round", cap="round"))
+        bx = left + self.at[0] * size + size / 2
+        by = top - (self.at[1] + 1) * size
+        d = size * 1.15
+        w, h = d * (1 + self.squash), d * (1 - self.squash)
+        add(Color(0, 0, 0, 0.3))
+        add(Ellipse(pos=(bx - w * 0.45, by - h * 0.12), size=(w * 0.9, h * 0.3)))
+        add(Color(0.72, 0.16, 0.2, 1))
+        add(Ellipse(pos=(bx - w / 2, by), size=(w, h)))
+        add(Color(0.97, 0.34, 0.33, 1))
+        add(Ellipse(pos=(bx - w * 0.44, by + h * 0.1), size=(w * 0.82, h * 0.84)))
+        add(PushMatrix())                                       # the stripe shows it turning
+        add(Rotate(angle=-self.roll, origin=(bx, by + h / 2)))
+        add(Color(1, 0.85, 0.55, 0.9))
+        add(Line(ellipse=(bx - w * 0.3, by + h * 0.2, w * 0.6, h * 0.6, 20, 150), width=dp(1.3)))
+        add(PopMatrix())
+        add(Color(1, 1, 1, 0.75))
+        add(Ellipse(pos=(bx - w * 0.28, by + h * 0.6), size=(w * 0.22, h * 0.18)))
+        for col, row, _vx, _vy, life, colour in self.bits:
+            add(Color(*colour, min(1, life * 2.5)))
+            add(Rectangle(pos=(left + col * size, top - row * size),
+                          size=(size * 0.28, size * 0.28)))
 
 
 class SquishPlay(Play):
@@ -101,7 +197,7 @@ class SquishPlay(Play):
 
     def fresh(self):
         self.blob = core.Blob(feel=self.feel)
-        self.say("Poke it, or drag to squeeze and pull. Two fingers work too.")
+        self.say("Press and hold to squash it, drag to stretch. Two fingers squeeze.")
         self.draw()
 
     def next(self):
@@ -124,9 +220,11 @@ class SquishPlay(Play):
 
     def press(self, x, y, finger):
         px, py = self.local(x, y)
-        if (px * px + py * py) ** 0.5 <= 0.8:
-            self.blob.poke(px, py)
-        self.blob.grab(finger, px, py)
+        far = math.hypot(px, py)
+        if far <= 0.8:
+            self.blob.poke(px, py, 1.6)
+        if far <= 1.5:
+            self.blob.grab(finger, px, py)
 
     def drag(self, x, y, finger):
         self.blob.drag(finger, *self.local(x, y))
@@ -144,23 +242,57 @@ class SquishPlay(Play):
             return
         r, cx, cy = self.radius(), self.center_x, self.center_y
         ring = [(cx + x * r, cy + y * r) for x, y in self.blob.shape()]
-        verts = [cx, cy, 0, 0]
-        for x, y in ring + ring[:1]:
-            verts += [x, y, 0, 0]
+        mid = self.blob.warp(0, 0)
+        mx, my = cx + mid[0] * r, cy + mid[1] * r
+        colour = TOYS[self.colour]
+
+        def fan(points, x, y):
+            verts = [x, y, 0, 0]
+            for px, py in points + points[:1]:
+                verts += [px, py, 0, 0]
+            Mesh(vertices=verts, indices=list(range(len(points) + 2)), mode="triangle_fan")
+
+        def shrunk(share, up=0.0):
+            return [(mx + (px - mx) * share, my + (py - my) * share + up) for px, py in ring]
+
+        low, high = min(p[1] for p in ring), max(p[1] for p in ring)
+        wide = max(p[0] for p in ring) - min(p[0] for p in ring)
         self.canvas.clear()
         with self.canvas:
-            Color(*TOYS[self.colour], 1)
-            Mesh(vertices=verts, indices=list(range(len(ring) + 2)), mode="triangle_fan")
-            Line(points=[v for p in ring for v in p], close=True, width=dp(2), joint="round")
-            # the face wobbles with the toy
-            top = self.blob.off[self.blob.n // 4]
-            fx, fy = cx + top[0] * r * 0.4, cy + top[1] * r * 0.4
-            Color(0.1, 0.1, 0.14, 1)
-            for side in (-1, 1):
-                Ellipse(pos=(fx + side * r * 0.25 - r * 0.07, fy + r * 0.08),
-                        size=(r * 0.14, r * 0.18))
-            Line(bezier=[fx - r * 0.22, fy - r * 0.15, fx, fy - r * 0.38, fx + r * 0.22,
-                         fy - r * 0.15], width=dp(2))
+            Color(0, 0, 0, 0.3)                                 # its shadow
+            Ellipse(pos=(mx - wide * 0.42, low - r * 0.16), size=(wide * 0.84, r * 0.2))
+            Color(*(c * 0.72 for c in colour), 1)               # the darker rim
+            fan(ring, mx, my)
+            Color(*colour, 1)
+            fan(shrunk(0.9, r * 0.04), mx, my + r * 0.04)
+            Color(*(min(1, c + 0.12) for c in colour), 1)
+            fan(shrunk(0.6, r * 0.14), mx, my + r * 0.14)
+            Color(1, 1, 1, 0.55)                                # shine
+            Ellipse(pos=(mx - wide * 0.25, my + (high - my) * 0.5), size=(wide * 0.16, r * 0.13))
+            self._face(mx, my, r, high - low)
+
+    def _face(self, x, y, r, tall):
+        """Eyes shut and mouth round when it is squashed."""
+        squashed = self.blob.flat
+        sy = max(0.45, min(1.25, tall / (2 * r or 1)))
+        Color(0.1, 0.1, 0.14, 1)
+        for side in (-1, 1):
+            ex, ey = x + side * r * 0.27 / math.sqrt(sy), y + r * 0.16 * sy
+            if squashed > 0.17:                                 # > <
+                Line(points=[ex + side * r * 0.08, ey + r * 0.08, ex - side * r * 0.04, ey,
+                             ex + side * r * 0.08, ey - r * 0.08], width=dp(2.2), cap="round")
+            else:
+                Ellipse(pos=(ex - r * 0.07, ey - r * 0.09 * sy), size=(r * 0.14, r * 0.18 * sy))
+        Color(0.95, 0.4, 0.5, 0.5)                              # cheeks
+        for side in (-1, 1):
+            Ellipse(pos=(x + side * r * 0.45 - r * 0.09, y - r * 0.1 * sy), size=(r * 0.18, r * 0.1))
+        Color(0.1, 0.1, 0.14, 1)
+        if squashed > 0.1:
+            open_ = r * min(0.22, squashed * 0.5)
+            Ellipse(pos=(x - open_ / 2, y - r * 0.16 * sy - open_ / 2), size=(open_, open_))
+        else:
+            Line(bezier=[x - r * 0.2, y - r * 0.1 * sy, x, y - r * 0.32 * sy,
+                         x + r * 0.2, y - r * 0.1 * sy], width=dp(2))
 
 
 # what covers each scene, what to ask, and what to say when it is done

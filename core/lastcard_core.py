@@ -142,8 +142,9 @@ class Game:
         """One whole turn for the bot whose turn it is."""
         if self.winner or self.turn == 0:
             return
+        drew = False
         if not self.playable():
-            self.draw()
+            drew = self.draw() is not None
             if self.drawn is None:
                 return              # nothing to draw: the turn has moved on
         choices = self.playable()
@@ -159,3 +160,5 @@ class Game:
 
         best = max(choices, key=worth)
         self.play(best, self.favourite_suit(self.turn) if best.suit is None else None)
+        if drew:
+            self.message = "Drew one first. " + self.message

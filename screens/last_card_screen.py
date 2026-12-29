@@ -1,4 +1,5 @@
 # screens/last_card_screen.py - the card game "Last Card" against bots.
+from kivy.animation import Animation
 from kivy.clock import Clock
 from kivy.graphics import Color, Ellipse, Line, Rectangle, Triangle
 from kivy.metrics import dp, sp
@@ -9,6 +10,7 @@ from kivy.uix.label import Label
 from kivy.uix.popup import Popup
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.spinner import Spinner
+from kivy.uix.widget import Widget
 
 from core import lastcard_core as core
 from core import theme
@@ -17,7 +19,7 @@ from screens.scaffold import ToolScreen
 COLOURS = {"coral": (0.80, 0.33, 0.29, 1), "teal": (0.07, 0.50, 0.50, 1),
            "violet": (0.45, 0.32, 0.70, 1), "amber": (0.70, 0.48, 0.05, 1),
            None: (0.22, 0.24, 0.30, 1)}
-BOT_DELAY = 1.1
+BOT_DELAY = 1.5
 CARD_W, CARD_H = dp(68), dp(92)
 
 
@@ -55,6 +57,67 @@ class CardButton(Button):
                              x, y + s / 2], close=True, width=dp(2))
 
 
+def draw_back(x, y, w, h):
+    """A card seen from behind, into the canvas in use."""
+    Color(0.93, 0.93, 0.95, 1)
+    Rectangle(pos=(x, y), size=(w, h))
+    Color(*COLOURS[None])
+    Rectangle(pos=(x + dp(2), y + dp(2)), size=(w - dp(4), h - dp(4)))
+    Color(0.93, 0.93, 0.95, 0.6)
+    Line(points=[x + w / 2, y + h * 0.3, x + w * 0.72, y + h / 2, x + w / 2, y + h * 0.7,
+                 x + w * 0.28, y + h / 2], close=True, width=dp(1))
+
+
+class Seat(BoxLayout):
+    """One opponent: the name, and their cards face down, one for each held."""
+
+    def __init__(self, **kw):
+        super().__init__(orientation="vertical", **kw)
+        self.count, self.active = 0, False
+        self.label = Label(size_hint_y=None, height=dp(22), font_size=sp(12))
+        self.fan = Widget()
+        self.add_widget(self.label)
+        self.add_widget(self.fan)
+        self.fan.bind(pos=self._draw, size=self._draw)
+
+    def show(self, name, count, active):
+        self.count, self.active = count, active
+        self.label.text = f"{name}: {count}" + ("  playing..." if active else "")
+        self.label.color = theme.TEXT if active else theme.MUTED
+        self.label.bold = active
+        self._draw()
+
+    def _draw(self, *a):
+        f = self.fan
+        f.canvas.clear()
+        w, h = dp(20), dp(30)
+        # the more cards, the closer they sit
+        step = min(dp(13), (f.width - w - dp(4)) / max(self.count - 1, 1))
+        x = f.center_x - (w + step * (self.count - 1)) / 2
+        with f.canvas:
+            if self.active:
+                Color(*theme.ACCENT)
+                Rectangle(pos=(f.x, f.y), size=(f.width, f.height))
+            for i in range(self.count):
+                draw_back(x + i * step, f.center_y - h / 2, w, h)
+
+
+class Deck(Button):
+    """The face-down pile. Pressing it draws."""
+
+    def __init__(self, **kw):
+        super().__init__(size_hint=(None, None), size=(CARD_W, CARD_H), background_normal="",
+                         background_down="", background_disabled_normal="",
+                         background_color=(0, 0, 0, 0), font_size=sp(13), bold=True, **kw)
+        self.bind(pos=self._draw, size=self._draw)
+
+    def _draw(self, *a):
+        self.canvas.before.clear()
+        with self.canvas.before:
+            for off in (dp(6), dp(3), 0):
+                draw_back(self.x + off, self.y + off, self.width - dp(6), self.height - dp(6))
+
+
 class LastCardScreen(ToolScreen):
     title = "Last Card"
 
@@ -77,12 +140,18 @@ class LastCardScreen(ToolScreen):
             self.body.add_widget(label)
             return label
 
-        self.others = line(30, 13, color=theme.MUTED)
-        table = BoxLayout(size_hint=(None, None), size=(CARD_W, CARD_H),
-                          pos_hint={"center_x": 0.5})
-        self.table = table
+        self.seats = BoxLayout(size_hint_y=None, height=dp(64), spacing=dp(6))
+        self.body.add_widget(self.seats)
+        table = BoxLayout(size_hint=(None, None), size=(CARD_W * 2 + dp(28), CARD_H),
+                          spacing=dp(28), pos_hint={"center_x": 0.5})
+        self.deck = Deck()
+        self.deck.bind(on_release=lambda *a: self.draw_or_pass())
+        self.pile = BoxLayout(size_hint=(None, None), size=(CARD_W, CARD_H))
+        table.add_widget(self.deck)
+        table.add_widget(self.pile)
         self.body.add_widget(table)
-        self.status = line(52, 13)
+        self.status = line(58, 14)
+        self.before = line(36, 11, color=theme.MUTED)
 
         scroll = ScrollView(do_scroll_x=False)
         self.hand = GridLayout(cols=4, size_hint=(None, None), spacing=dp(6))
@@ -115,6 +184,7 @@ class LastCardScreen(ToolScreen):
     def new_game(self):
         self._stop_bot()
         self.game = core.Game(int(self.bots.text[0]))
+        self.history, self._shown = [], None
         self.refresh()
 
     def on_pre_enter(self, *a):
@@ -189,15 +259,41 @@ class LastCardScreen(ToolScreen):
     def refresh(self):
         g = self.game
         mine = g.turn == 0 and not g.winner
-        self.others.text = "    ".join(
-            f"{'> ' if i == g.turn else ''}{g.names[i]}: {len(g.hands[i])} cards"
-            for i in range(1, len(g.names)))
-        self.table.clear_widgets()
-        self.table.add_widget(CardButton(g.top, suit=g.suit))
-        note = f"Suit: {g.suit}."
-        if mine:
-            note += " Your turn." if g.drawn is None else " Play the new card or pass."
-        self.status.text = g.message if g.winner else f"{g.message}\n{note}"
+        if len(self.seats.children) != len(g.names) - 1:
+            self.seats.clear_widgets()
+            for _ in g.names[1:]:
+                self.seats.add_widget(Seat())
+        for i, seat in enumerate(reversed(self.seats.children), 1):
+            seat.show(g.names[i], len(g.hands[i]), g.turn == i and not g.winner)
+        if self._shown != g.message:        # keep the two moves before this one
+            if self._shown:
+                self.history = (self.history + [self._shown])[-2:]
+            self._shown = g.message
+        self.before.text = ("Before that: " + "\n".join(reversed(self.history))) if self.history else ""
+
+        self.pile.clear_widgets()
+        top = CardButton(g.top, suit=g.suit)
+        self.pile.add_widget(top)
+        if len(g.pile) != getattr(self, "_pile_size", 0):   # a new card lands
+            self._pile_size = len(g.pile)
+            top.background_color = [1, 1, 1, 1]
+            Animation(background_color=list(COLOURS[g.top.suit]), duration=0.35).start(top)
+        self.deck.text = "DRAW" if mine and g.drawn is None else ""
+
+        if g.winner:
+            self.status.text = f"[b]{g.message}[/b]\nPress New game to play again."
+        elif mine and g.drawn is None:
+            a = "an" if g.suit[0] in "aeiou" else "a"
+            face = f"an {g.top.face}" if g.top.face[0] == "8" else f"a {g.top.face}"
+            what = (f"{a} {g.suit} card, {face}, or Any" if g.top.suit
+                    else f"{a} {g.suit} card or Any")
+            self.status.text = (f"{g.message}\n[b]Your turn:[/b] "
+                                + (f"play {what}." if g.playable() else "nothing fits, draw."))
+        elif mine:
+            self.status.text = f"{g.message}\n[b]Your turn:[/b] play the new card or pass."
+        else:
+            self.status.text = f"{g.message}\nSuit: {g.suit}."
+        self.status.markup = True
         usable = g.playable() if mine else []
         self.hand.clear_widgets()
         order = sorted(g.hands[0], key=lambda c: (c.suit is None, c.suit or "", c.face))
@@ -206,6 +302,7 @@ class LastCardScreen(ToolScreen):
             b.bind(on_release=lambda w: self.play(w.card))
             self.hand.add_widget(b)
         self.draw_btn.text = "Draw" if g.drawn is None else "Pass"
+        self.deck.disabled = not (mine and g.drawn is None)
         self.draw_btn.disabled = not mine
         self.call_btn.disabled = not (mine and len(g.hands[0]) == 2) or g.called
         self.call_btn.text = "Called!" if g.called else "Last card!"

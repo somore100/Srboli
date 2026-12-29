@@ -52,12 +52,32 @@ if os.environ.get("DISPLAY"):
     book.go_day(1)
     assert book.text.text == "today was fine"
     kept = n.Store(book.store.data_dir)
-    assert [x["text"] for x in kept.notes] == ["second", "bread"]
+    assert [x["text"] for x in kept.notes] == ["bread", "second"]
+    book.month = None
+    book.toggle_month()
+    assert len(book.found.children) == 1 and len(book.grid.children) == 49
+    book.open_day(book.day)
+    assert book.text.text == "today was fine"
+    out = tempfile.mkdtemp()
+    assert "today was fine" in open(book.export(out)).read()
     book.show("notes")
-    book.pages.text = book.pages.values[1]
+    book.turn(-1)
+    assert book.text.text == "bread" and book.prev.disabled and not book.next.disabled
+    book.turn(1)
+    assert book.text.text == "second"
+    book.new_book()                 # a second notebook, with its own pages
+    book.text.text = "other"
+    book.save()
+    assert book.books.values == ["Notebook", "Notebook 2"] and len(book.pages.values) == 1
+    assert not book.store.rename_book("Notebook 2", "Notebook")
+    assert book.store.rename_book("Notebook 2", "Work")
+    book.show("notes")
+    assert book.books.text == "Work" and "other" in open(book.export(out)).read()
+    book.books.text = "Notebook"
     assert book.text.text == "bread"
     book.delete_page()
-    assert [x["text"] for x in n.Store(book.store.data_dir).notes] == ["second"]
+    assert book.text.text == "second"
+    assert [x["text"] for x in n.Store(book.store.data_dir).notes] == ["second", "other"]
 
     cal = CalendarScreen(name="calendar")
     cal.store = n.Store(tempfile.mkdtemp())
