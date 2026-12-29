@@ -2,6 +2,9 @@
 import os
 import random
 import sys
+import tempfile
+# the squish switches are saved: never into the real settings
+os.environ.setdefault("SRBOLI_CONFIG_FILE", os.path.join(tempfile.mkdtemp(), "c.json"))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ["KIVY_NO_ARGS"] = "1"
 from core import calm_core as c                          # noqa: E402
@@ -178,6 +181,16 @@ assert g.at == [float(v) for v in g.sand.ball]
 sc.show_game("squish")
 assert sc.extra.children and sc.extra.height > 0
 g = sc.game
+assert [t.split(":")[0] for t, _f in g.controls()] == ["Feel", "Face", "Bubbles"]
+drawn = len(g.canvas.children)
+g.controls()[1][1]()                                        # no face: less is drawn
+assert not g.face and len(g.canvas.children) < drawn
+g.controls()[2][1]()
+again = type(g)(lambda text: None)
+again.fresh()
+assert not again.face and not again.bulging                 # remembered
+g.controls()[1][1]()
+g.controls()[2][1]()
 a, b2 = T(g.center_x - g.radius(), g.center_y), T(g.center_x + g.radius(), g.center_y)
 assert g.on_touch_down(a) and g.on_touch_down(b2) and len(g.blob.holds) == 2
 g.on_touch_up(a)

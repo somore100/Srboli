@@ -194,8 +194,28 @@ class SquishPlay(Play):
     colour = 0
     feel = 1
     fingers = 4
+    face = bulging = True
+    _read = False
+
+    def _choices(self):
+        """Face and bubbles, as last left."""
+        from screens.settings_screen import load_settings
+        saved = load_settings().get("squish") or {}
+        self.face = bool(saved.get("face", True))
+        self.bulging = bool(saved.get("bubbles", True))
+        self._read = True
+
+    def _switch(self, name):
+        from screens.settings_screen import load_settings, save_settings
+        setattr(self, name, not getattr(self, name))
+        cfg = load_settings()
+        cfg["squish"] = {"face": self.face, "bubbles": self.bulging}
+        save_settings(cfg)
+        self.draw()
 
     def fresh(self):
+        if not self._read:
+            self._choices()
         self.blob = core.Blob(feel=self.feel)
         self.say("Press and hold to squash it, drag to stretch. Two fingers squeeze.")
         self.draw()
@@ -209,7 +229,9 @@ class SquishPlay(Play):
         self.fresh()
 
     def controls(self):
-        return [(f"Feel: {core.Blob.FEELS[self.feel][0]}", self.change_feel)]
+        return [(f"Feel: {core.Blob.FEELS[self.feel][0]}", self.change_feel),
+                (f"Face: {'on' if self.face else 'off'}", lambda: self._switch("face")),
+                (f"Bubbles: {'on' if self.bulging else 'off'}", lambda: self._switch("bulging"))]
 
     def radius(self):
         return min(self.width, self.height) * 0.3
@@ -257,7 +279,7 @@ class SquishPlay(Play):
 
         low, high = min(p[1] for p in ring), max(p[1] for p in ring)
         wide = max(p[0] for p in ring) - min(p[0] for p in ring)
-        bulges = [(cx + x * r, cy + y * r, d * r) for x, y, d in self.blob.lobes()]
+        bulges = [(cx + x * r, cy + y * r, d * r) for x, y, d in self.blob.lobes() if self.bulging]
 
         def drops(share, up=0.0):
             """Each bulge: a round end on a pinched neck that starts inside the ball."""
@@ -297,7 +319,8 @@ class SquishPlay(Play):
                 Color(0, 0, 0, 0.16)
                 Line(circle=(x, y, d * 0.95, out + 130, out + 230), width=dp(2.5), cap="round")
             self._dents(cx, cy, r)
-            self._face(mx, my, r, high - low)
+            if self.face:
+                self._face(mx, my, r, high - low)
 
     def _dents(self, cx, cy, r):
         """A soft hollow under every finger."""
