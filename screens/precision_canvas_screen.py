@@ -1,6 +1,8 @@
 # screens/precision_canvas_screen.py - Precision Canvas: paint with mathematical precision.
 # Editable geometric objects (not pixels) with exact numbers, snapping, a live maths panel,
 # undo/redo, layers, .srbd save/load and SVG/PNG export. Logic: core/precision_canvas_core.py.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import copy
 import math
 import os

@@ -2,6 +2,8 @@
 # The engine is llama.cpp's llama-server; Srboli downloads it and one model
 # only when asked, checks both against their published SHA-256, and runs the
 # server itself, on this computer only. Kivy-free.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import atexit
 import os
 import platform

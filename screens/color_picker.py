@@ -1,5 +1,7 @@
 # screens/color_picker.py - a colour chooser popup: tap a swatch, or move the
 # three sliders. Nobody should have to type #rrggbb.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import colorsys
 
 from kivy.graphics import Color, Rectangle

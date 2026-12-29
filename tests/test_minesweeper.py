@@ -1,4 +1,6 @@
 # tests/test_minesweeper.py - needs a display (xvfb-run -a python3 tests/test_minesweeper.py)
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys, tempfile, time, random
 os.environ["KIVY_NO_ARGS"]="1"; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from kivy.base import EventLoop; EventLoop.ensure_window()

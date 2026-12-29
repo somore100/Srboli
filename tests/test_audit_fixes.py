@@ -1,5 +1,7 @@
 # tests/test_audit_fixes.py - regression tests for the "Doomsday 2.0" audit findings (F-04..F-18).
 # No display needed. Run: python3 tests/test_audit_fixes.py
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys, tempfile, time, json, datetime
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 tmp_home = tempfile.mkdtemp()

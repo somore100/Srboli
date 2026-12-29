@@ -2,6 +2,8 @@
 # Tap an entry to copy it again. Pin keeps it; search filters. While Srboli is
 # open it checks the clipboard once a second (not when paused). Kept in memory
 # only unless "Keep after closing" is on. Logic: core/clipboard_history_core.py.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 from kivy.clock import Clock
 from kivy.core.clipboard import Clipboard
 from kivy.metrics import dp, sp

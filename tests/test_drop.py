@@ -1,5 +1,7 @@
 # Dropped files go to the open picker, the tool on screen, or the "Send to..." list;
 # and a picker's search does not follow into the next folder.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import sys
 import tempfile

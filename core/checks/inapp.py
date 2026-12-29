@@ -2,6 +2,8 @@
 # for phones: they can't start a second copy of the app. It goes through the tools one by one
 # over a cover that takes all touches, building a SECOND copy of each against an empty
 # throw-away data folder, so nothing of the user's is read or written by those copies.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import importlib
 import shutil
 import tempfile

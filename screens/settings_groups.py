@@ -1,6 +1,8 @@
 # screens/settings_groups.py - Settings as groups that open one at a time, or as the one
 # long page it used to be. The screen builds its page as before; this cuts it at the
 # headings and shows the pieces either way.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 from kivy.clock import Clock
 from kivy.metrics import dp, sp
 from kivy.uix.boxlayout import BoxLayout

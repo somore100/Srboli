@@ -1,5 +1,7 @@
 # screens/learn_screen.py - Learn: import an AI-written course (JSON) and
 # study it Duolingo-style. Engine lives in core/learn_core.py.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import json
 import re
 

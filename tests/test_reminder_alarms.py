@@ -1,5 +1,7 @@
 # Reminders with the app closed: what is handed to Android's alarms, and that the open
 # app posts through the same place, so a reminder never shows twice.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import datetime as dt
 import json
 import os

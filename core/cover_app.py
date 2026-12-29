@@ -13,6 +13,8 @@
 #
 # Boxes are configured in cover.json (edited by the Cover screen); this
 # process reloads it whenever the file changes.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import os
 import sys

@@ -10,6 +10,8 @@
 #
 # Pass actions=[Button(...), ...] to put buttons in the top bar. A screen that
 # is converted drops its own title label and its own Back button.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 from kivy.clock import Clock
 from kivy.metrics import dp, sp

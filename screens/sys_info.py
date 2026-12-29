@@ -3,6 +3,8 @@
 # Pulled out of system_stats_screen.py so the overlay window
 # (_overlay_app.py, a separate process) can show the same GPU info
 # without duplicating the detection logic.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import sys, os, re, subprocess
 

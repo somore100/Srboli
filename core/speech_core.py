@@ -4,6 +4,8 @@
 # macOS `say`, Windows its built-in synthesizer, Android TextToSpeech. They run
 # as separate programs / system services. A downloadable voice (Kokoro) would
 # be one more engine with the same say() / stop() pair.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import platform
 import re

@@ -4,6 +4,8 @@
 # A vault folder holds vault.json (the master key, locked twice: with the password and
 # with the recovery key), index.bin (the encrypted list of names) and files/.
 # Without one of the two secrets (or the phone's fingerprint copy) nothing can be read.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import base64
 import hashlib
 import hmac

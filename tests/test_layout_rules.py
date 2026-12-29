@@ -1,6 +1,8 @@
 # needs kivy and a display (xvfb-run -a)
 # The layout check flags what a person would: a capped text box beside empty space,
 # and button text shrunk until it is hard to read.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys, tempfile
 os.environ["KIVY_NO_ARGS"] = "1"
 os.environ["SRBOLI_CONFIG_FILE"] = os.path.join(tempfile.mkdtemp(), "c.json")

@@ -1,5 +1,7 @@
 # core/advanced.py - the rarely needed settings of a screen, folded behind one button.
 # The screen shows the few things everybody needs; the rest is a tap away.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 from kivy.metrics import dp, sp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button

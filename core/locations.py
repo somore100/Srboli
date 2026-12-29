@@ -1,6 +1,8 @@
 # core/locations.py - phones and network folders on a Linux desktop. The file manager shows
 # them as addresses (mtp://..., smb://..., sftp://...); the desktop (GVFS) also offers each
 # one as an ordinary folder, which is what Srboli opens. No Kivy.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import re
 import shutil

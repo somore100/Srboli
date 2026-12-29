@@ -1,5 +1,7 @@
 # screens/volume_screen.py - Volume Splitter: many files into volumes under an
 # upload limit, and back. The packing is in core/volume_core.py.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import threading
 

@@ -19,6 +19,8 @@
 #
 # Numbers are exact fractions. Expressions are polynomials with fractional
 # coefficients; division only by a plain number, powers only by whole numbers.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import math
 import re
 from fractions import Fraction

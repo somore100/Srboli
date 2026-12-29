@@ -5,6 +5,8 @@
 # read_json: a missing file gives the default; a file that can't be parsed is
 #   renamed to "<name>.corrupt-<timestamp>" (so the next save can't overwrite
 #   it) and logged, then the default is returned.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import json
 import os
 import sys

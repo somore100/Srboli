@@ -1,5 +1,7 @@
 # tests/test_file_sorter_rules.py - no display needed.
 # Rule naming and the "does this list of conditions make sense" check.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from core.file_sorter_core import (auto_rule_name, rule_title, rule_one_liner,

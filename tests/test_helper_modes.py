@@ -2,6 +2,8 @@
 # --cover / --cover-cmd / --daemon / --overlay must never reach Kivy's own
 # argument parser ("option --cover-cmd not recognized" killed the Cover
 # feature, the background service and the stats overlay for several versions).
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, subprocess, sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 r = subprocess.run([sys.executable, os.path.join(ROOT, "main.py"),

@@ -1,5 +1,7 @@
 # core/demo_course.py - a ready-made course that uses every kind of lesson part,
 # so Learn can be tried (and tested) without an AI. No Kivy here.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 TITLE = "Demo: try everything"
 

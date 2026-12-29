@@ -1,5 +1,7 @@
 # screens/update_popup.py - "Check for updates": what is new, and one button that gets it.
 # Logic: core/updater_core.py. On phones Android's own installer asks before anything changes.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import subprocess
 import sys

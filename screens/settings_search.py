@@ -1,5 +1,7 @@
 # screens/settings_search.py - find a setting by its words: the box above Settings.
 # It scrolls to each match and outlines it, opening the group it is in.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import re
 
 from kivy.clock import Clock

@@ -2,6 +2,8 @@
 # The sources, destinations and the file you were looking at are saved on every
 # change (small JSON, written atomically). On the next visit the screen offers
 # "Continue where you left off?". Pure Python, no Kivy.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 
 from core.jsonio import read_json, write_json_atomic

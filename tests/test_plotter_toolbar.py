@@ -1,6 +1,8 @@
 # tests/test_plotter_toolbar.py - xvfb-run -a python3 tests/test_plotter_toolbar.py  (kivy screens.)
 # Function Plotter's two toolbar rows must fit a narrow phone: no button squeezed to
 # nothing, every row inside the window, long labels cut with "..." not spilled over.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys, tempfile
 os.environ["KIVY_NO_ARGS"] = "1"
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))

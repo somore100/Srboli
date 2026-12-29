@@ -3,6 +3,8 @@
 # Focus (work) rounds with short breaks and a long break after every `rounds` focus
 # rounds. Time is measured with a clock the caller passes in (time.monotonic in the app,
 # a fake one in tests), so a screen that wakes up late still shows the right time.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import time
 

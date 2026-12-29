@@ -6,6 +6,8 @@
 # recipe into a Bash, PowerShell or Python script. Nothing here runs a script: the
 # user copies or saves it. Destructive actions default to a "show only" mode that
 # prints what they would do.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import json
 import os
 import shlex

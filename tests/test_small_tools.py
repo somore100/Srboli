@@ -1,5 +1,7 @@
 # tests/test_small_tools.py - python3 tests/test_small_tools.py
 # The Encode, Tokens and Link tools and the network checks. No Kivy, no internet.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import datetime, http.server, os, socket, sys, threading
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from core import encode_core as e, link_check as link, network_core as net

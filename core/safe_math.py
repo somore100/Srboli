@@ -1,4 +1,6 @@
 # core/safe_math.py - arithmetic on typed-in text without eval().
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 """Evaluate + - * / % ** and parentheses on plain numbers.
 
 Every number is a float, so a runaway power such as 9**9**9 raises

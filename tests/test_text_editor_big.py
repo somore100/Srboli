@@ -1,5 +1,7 @@
 # A big text file says "Opening..." before the box lays it out (which takes seconds);
 # a small one opens at once. (kivy, a display)
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import sys
 import tempfile

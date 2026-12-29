@@ -3,6 +3,8 @@
 # in the tool from the computer's ffmpeg (screens/ffvideo.py); on Android, where Kivy
 # has no video backend, the videos play in a native full-screen player
 # (java/.../VideoActivity.java).
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 
 from kivy.clock import Clock

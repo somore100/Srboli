@@ -1,6 +1,8 @@
 # core/drop.py - drag files from the computer's file manager onto the window (desktop only).
 # An open file picker goes to what was dropped; a tool that takes files gets them; anywhere
 # else the "Send to..." list asks what to do with them.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 
 from kivy.clock import Clock

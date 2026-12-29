@@ -5,6 +5,8 @@
 # see core/cover_app.py) because Kivy allows one Window per process. This
 # screen only edits cover.json and sends commands to that process; every
 # socket call runs on a worker thread so the UI never blocks on it.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import threading
 

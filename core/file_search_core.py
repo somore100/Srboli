@@ -2,6 +2,8 @@
 # Looks inside plain text, Word / OpenDocument / Excel / PowerPoint files and PDFs.
 # Reading is limited (big files, long PDFs) so a large folder can't freeze anything, and
 # the result says what was left out. No Kivy.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import codecs
 import fnmatch
 import os

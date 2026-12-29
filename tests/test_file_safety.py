@@ -1,4 +1,6 @@
 # tests/test_file_safety.py - no display needed (python3 tests/test_file_safety.py)
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys, time, shutil, tempfile, threading, subprocess
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from core import file_safety as F

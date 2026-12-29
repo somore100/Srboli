@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 """SrboliAI: model choice, download, checks, running the engine, AI provider.
 Uses a fake engine and model served from this computer; no network, no kivy."""
 import hashlib

@@ -1,4 +1,6 @@
 # tests/test_combine.py - xvfb-run -a python3 tests/test_combine.py  (kivy screens.)
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, shutil, subprocess, sys, tempfile
 os.environ["KIVY_NO_ARGS"] = "1"
 os.environ["SRBOLI_DATA_DIR"] = tempfile.mkdtemp()

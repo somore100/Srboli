@@ -6,6 +6,8 @@
 # (GetCursorPos) and flashes bigger while a mouse button is held. Settings come from
 # cursor.json and are re-read when the file changes; the process ends when "quit" is set
 # (or the heartbeat file can no longer be written).
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import sys
 import time

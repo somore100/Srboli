@@ -1,6 +1,8 @@
 # screens/learn_widgets.py - interactive parts of a Learn lesson: tap-to-open cards,
 # a diagram that builds up step by step, and a graph with a slider. The data is checked in
 # core/learn_core.py (norm_reveal, norm_diagram, norm_slider).
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 from kivy.animation import Animation
 from kivy.graphics import Color, Line, Rectangle, RoundedRectangle
 from kivy.metrics import dp, sp

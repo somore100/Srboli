@@ -4,6 +4,8 @@
 # Android restricts parts of /proc and /sys for normal apps (e.g. /proc/stat
 # since Android 8), so some values may be unavailable; those raise
 # RuntimeError, which System Stats already shows per-section as "Error: ...".
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import collections
 

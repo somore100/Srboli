@@ -1,6 +1,8 @@
 # screens/shortcut_screen.py - Linux shortcut creator: fill in a form, get a
 # .desktop launcher in the application menu (and optionally on the Desktop).
 # The file format and the install/remove rules live in core/desktop_entry.py.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import os
 import shlex

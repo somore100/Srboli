@@ -2,6 +2,8 @@
 # until no line crosses another. Two kinds: a closed loop (which opens into one ring) and a
 # net (points with several lines each). Kivy-free. Points are (x, y) in 0..1; lines are
 # (point, point) pairs.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import math
 import random
 

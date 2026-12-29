@@ -2,6 +2,8 @@
 # backups of a folder, with a preview first, a list of the backups you have,
 # and restore. The engine is core/backup_core.py (no UI, tested with real
 # folders); this screen only drives it.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import threading
 

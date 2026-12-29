@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 """feedback_kit - a small, dependency-free "Leave Feedback" system you can copy into any Python app.
 
     from feedback_kit import FeedbackConfig

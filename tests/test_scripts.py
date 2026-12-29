@@ -1,6 +1,8 @@
 # Runs every tests/test_*.py script as its own pytest case.
 #   pytest -m "not display"      Kivy-free core tests (what CI runs on every push)
 #   xvfb-run -a pytest           everything (the screen tests need a display)
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import glob
 import os
 import subprocess

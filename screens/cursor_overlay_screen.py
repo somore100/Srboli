@@ -3,6 +3,8 @@
 # in the middle of it, with your colour, size, thickness and see-through level, and a flash while a button is held.
 # Windows for now: the overlay is its own process (core/cursor_app.py, `Srboli --cursor`).
 # Settings are saved and a running overlay picks changes up within a moment.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 from kivy.clock import Clock
 from kivy.graphics import Color, Ellipse, Line, Rectangle, Triangle
 from kivy.metrics import dp, sp

@@ -20,6 +20,8 @@
 # Always run "Preview" before "Apply" — Apply is disabled until a preview
 # has been generated against the current rules + folder, since actions
 # here (move/delete especially) aren't easily undoable.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import os, json, time, threading
 from core.jsonio import read_json, write_json_atomic

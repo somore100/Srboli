@@ -1,5 +1,7 @@
 # core/toast.py - a small message at the bottom of the window that fades away.
 # Safe to call from any thread; at most one is shown per THROTTLE seconds.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import time
 
 from kivy.clock import Clock

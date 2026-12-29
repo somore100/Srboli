@@ -3,6 +3,8 @@
 #
 # The picture is a list of strokes; undo/redo move strokes between two lists, so
 # "Clear" is just another stroke (a marker) and can be undone too.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import math
 import os
 import time

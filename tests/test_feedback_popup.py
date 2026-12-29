@@ -1,4 +1,6 @@
 # tests/test_feedback_popup.py - needs a display. Nothing is sent: send_report is replaced.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys, time
 os.environ["KIVY_NO_ARGS"] = "1"
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))

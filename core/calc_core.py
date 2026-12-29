@@ -1,4 +1,6 @@
 # core/calc_core.py - the pocket calculator behind Srboli's bubble calculator. No Kivy.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import ast
 import math
 import operator

@@ -1,6 +1,8 @@
 # core/reminder_alarms.py - reminders that ring on a phone with Srboli closed. Android
 # wakes java/.../ReminderAlarms.java, which shows the notification itself, so the app
 # hands it the next time of each reminder whenever they change. No Kivy.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import datetime
 import json
 

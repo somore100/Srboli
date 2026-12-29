@@ -1,4 +1,6 @@
 # tests/test_psutil_lite.py - the Android stand-in for psutil (pure Python).
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from core import psutil_lite as pl

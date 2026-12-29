@@ -4,6 +4,8 @@
 # Four suits, each with its own shape. Play a card of the same suit or the same
 # face as the one on the pile; "Any" cards go on anything and name the next suit.
 # Call "Last card!" before you play your second to last one, or draw two.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import random
 from collections import namedtuple
 

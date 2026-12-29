@@ -2,6 +2,8 @@
 #
 # Nothing is installed without the user's press, and nothing is used unless it matches the
 # checksum GitHub publishes for it. What can be done depends on how this copy was installed.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import json
 import os
 import stat

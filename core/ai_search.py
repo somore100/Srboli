@@ -1,5 +1,7 @@
 # core/ai_search.py - "which tool do I need?" answered by the AI, for the
 # sentences the word search can't place. Only known tools can come back.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 from core import ai_core
 
 SYSTEM = ("You help someone find a tool in an app. Below is the list of tools as "

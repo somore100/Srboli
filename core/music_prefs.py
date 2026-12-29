@@ -1,5 +1,7 @@
 # core/music_prefs.py - the music volume shared by the Music Player and the
 # mini player (0..1, remembered between runs). Pure Python.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 
 import app_data

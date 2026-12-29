@@ -1,6 +1,8 @@
 # screens/file_explorer_screen.py - Srboli's own file browser: go through folders
 # (with the icons Folder Colors gave them), open files in Srboli's tools, rename,
 # copy, move and delete.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import mimetypes
 import os
 import subprocess

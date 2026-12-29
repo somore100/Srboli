@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 """curl_cffi lets yt-dlp pose as a web browser. It is not built here: its makers
 publish a ready wheel for 64-bit Android, and 32-bit phones have to do without."""
 from pythonforandroid.logger import info

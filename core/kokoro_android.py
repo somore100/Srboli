@@ -5,6 +5,8 @@
 # GPL code from espeak-ng) into the app's private folder and called through
 # their C interface. The structs below mirror c-api.h of the version pinned in
 # core/kokoro_core.py; tests/test_kokoro_android.py checks them with a C compiler.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import ctypes as C
 import os
 import struct

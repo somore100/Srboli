@@ -1,5 +1,7 @@
 # core/pipes_core.py - two pipe puzzles. "Turn": rotate tiles until everything is fed
 # from the source. "Join": draw a pipe between each pair of dots. No Kivy.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import random
 
 N, E, S, W = 1, 2, 4, 8

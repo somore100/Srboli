@@ -3,6 +3,8 @@
 # Srboli ships no video codecs: the usual Python player libraries bundle a GPL build of
 # FFmpeg, which Srboli's licence cannot go with. ffmpeg (pictures) and ffplay (sound) are
 # separate programs the computer has, or the user asks Srboli to download.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import atexit
 import json
 import os

@@ -1,5 +1,7 @@
 # screens/learn_path.py - the lines of Learn's paths: between the lessons of a course,
 # and from one course to the next.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 from kivy.clock import Clock
 from kivy.graphics import Color, InstructionGroup, Line
 from kivy.metrics import dp

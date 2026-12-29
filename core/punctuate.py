@@ -2,6 +2,8 @@
 # full stops and question marks at each pause, and spoken punctuation ("comma",
 # "question mark", "new line"). No Kivy. Recognisers that already punctuate
 # (Android with formatting) keep what they wrote.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import re
 
 SPOKEN = [("question mark", "?"), ("exclamation mark", "!"), ("exclamation point", "!"),

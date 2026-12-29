@@ -1,5 +1,7 @@
 # The Image Viewer: order in a folder, opening, stepping, rotating, zoom; and which shared
 # files are opened where they lie. needs kivy and a display for the screen part
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import sys
 import tempfile

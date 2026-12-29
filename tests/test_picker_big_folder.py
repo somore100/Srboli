@@ -1,5 +1,7 @@
 # A folder still loading piece by piece when another one is opened: that load must stop.
 # (On a phone: "Something went wrong: AttributeError" and a progress bar that never left.)
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import sys
 import tempfile

@@ -18,6 +18,8 @@
 # Newlines inside a paragraph are KEPT as line breaks (like GitHub issue
 # comments, not like a .md file's soft wrap) — this is a note editor, and
 # people expect "Enter" to mean a new line.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import re
 

@@ -11,6 +11,8 @@
 # changed. reset() removes exactly what apply() added. The icon images are kept
 # in <user data>/Srboli/folder_icons (not the removable app data folder, so
 # "Clear data" does not turn every folder back to plain).
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import hashlib
 import os
 import shutil

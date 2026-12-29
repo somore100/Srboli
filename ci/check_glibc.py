@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 """check_glibc.py <build folder> <version>: fail when anything packed into a Linux build
 asks for a newer glibc than that. Such a library loads on the build machine and not on
 the user's."""

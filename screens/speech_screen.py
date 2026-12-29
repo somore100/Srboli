@@ -1,6 +1,8 @@
 # screens/speech_screen.py - Speech: have text read aloud, or speak (or open a
 # recording) and get it as text. The voices are in core/speech_core.py,
 # recognition in core/dictation_core.py; this file only lays it out.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import os
 import subprocess

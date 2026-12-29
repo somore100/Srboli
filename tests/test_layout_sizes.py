@@ -8,6 +8,8 @@
 # UP (a new screen, or a change that squeezes one). When you fix something the count
 # drops and the test says so; refresh the file with:
 #     SRBOLI_LAYOUT_UPDATE=1 xvfb-run -a python3 tests/test_layout_sizes.py
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import json
 import os
 import sys

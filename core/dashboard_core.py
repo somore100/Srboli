@@ -8,6 +8,8 @@
 #
 # menu = [(route, label), ...] in the user's own order, hidden tools already
 # removed (settings_screen.effective_menu_order()).
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 RECENT_SHOWN = 4          # tools in the "Recent" row
 RECENT_KEPT = 8           # remembered (some may be hidden later)

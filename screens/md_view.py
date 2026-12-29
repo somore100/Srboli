@@ -13,6 +13,8 @@
 #   - long code lines wrap instead of scrolling sideways
 #   - text in the styled view can't be mouse-selected (use Copy All / Raw)
 #   - only local images render; http(s) images show as a clickable link
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import os
 import time

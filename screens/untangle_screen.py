@@ -1,6 +1,8 @@
 # screens/untangle_screen.py - "Untangle": a messy loop or net; move its points (or pull the
 # rope) until no line crosses another. Red lines still cross; green means untangled. The
 # board stays movable after that, and "Watch" shows it being solved.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import time
 
 from kivy.clock import Clock

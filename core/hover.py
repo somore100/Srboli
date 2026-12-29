@@ -1,6 +1,8 @@
 # core/hover.py - rest the mouse on a button to read what it does.
 # A button says so itself with a `tip` attribute; the common buttons and the
 # Dashboard tiles are covered by the table below. Desktop only.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 from kivy.clock import Clock
 from kivy.core.window import Window
 from kivy.graphics import Color, Rectangle

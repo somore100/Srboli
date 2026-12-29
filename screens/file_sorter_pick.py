@@ -1,6 +1,8 @@
 # screens/file_sorter_pick.py - the File Rules plan (what Preview found) and the result
 # of Apply, each in a full-size window. In the plan the matched files are grouped by
 # folder: tick a folder for everything in it, or single files. Unticked files stay.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 
 from kivy.metrics import dp, sp

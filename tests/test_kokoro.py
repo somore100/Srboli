@@ -1,4 +1,6 @@
 # tests/test_kokoro.py - no download and no sound: stand-ins for the program.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import hashlib
 import io
 import os

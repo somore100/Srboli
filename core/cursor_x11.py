@@ -5,6 +5,8 @@
 # input shape so clicks pass through. It follows XQueryPointer. On a Wayland desktop this
 # runs through XWayland: the pointer is only reported while it is over X11 windows. In the
 # middle of the screen ("centre") no pointer is needed.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import ctypes
 import ctypes.util
 import os

@@ -14,6 +14,8 @@
 # to" choice, so a mixed batch never asks for something impossible like
 # image -> mp3. Groups left on "-" are simply not converted.
 # Originals are never touched; outputs never overwrite anything.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import os
 import json

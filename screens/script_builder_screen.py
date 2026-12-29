@@ -3,6 +3,8 @@
 # (earlier values are offered as presets), and the script appears below as Bash,
 # PowerShell or Python. Copy it or save it. The tool never runs the script.
 # "Ask AI" can draft the steps from plain words. Logic: core/script_builder_core.py.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import sys
 

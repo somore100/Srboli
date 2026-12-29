@@ -1,5 +1,7 @@
 # core/shape_assist.py - tidy what a mouse or finger drew: smooth a line, or turn a rough
 # line, arrow, box, circle, triangle or diamond into a clean one. No Kivy.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import math
 
 MIN_SIZE = 24           # smaller than this is writing, not a shape (picture pixels)

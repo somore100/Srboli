@@ -5,6 +5,8 @@
 #   LINEAGE         where to write the proof that the new key follows the old one
 # With both keys, Android 9+ sees the release key and accepts it as the same app;
 # Android 7 and 8 keep seeing the old one, so it is still needed.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 set -euo pipefail
 APKSIGNER="$1"; APK="$2"
 LINEAGE="${LINEAGE:-srboli.lineage}"

@@ -1,6 +1,8 @@
 # screens/system_stats_screen.py
 # System Stats — CPU/RAM/Disk/GPU text + live FPS & Ping graphs
 # Overlay: real separate window via subprocess (doesn't freeze main app)
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import sys, os, re, time, json, subprocess, threading, collections
 

@@ -1,6 +1,8 @@
 # core/page_save.py - save a web page: its HTML alone, or with the stylesheets, scripts,
 # pictures and fonts it links to, so it looks right offline. Nothing that scripts would
 # only add later in a browser is there.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import html
 import os
 import re

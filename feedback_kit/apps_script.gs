@@ -4,6 +4,8 @@
 //   2. Deploy -> New deployment -> type "Web app"; Execute as: Me; Who has access: Anyone.
 //   3. Copy the web-app URL into feedback.json  ->  {"endpoint": "https://script.google.com/macros/s/.../exec"}
 // MailApp is limited by Google (about 100 mails/day for a free account), which also caps abuse.
+// SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+// SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 var TO = "support.somore100@gmail.com";           // always delivered here, whatever the request says
 
 // Opening the URL in a browser is a GET: just confirm the relay is alive (the apps use POST).

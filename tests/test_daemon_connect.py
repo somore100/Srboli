@@ -1,4 +1,6 @@
 # tests/test_daemon_connect.py - a service that never answers must not freeze the caller.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import tempfile
 import os, sys, tempfile, time
 from multiprocessing.connection import Listener

@@ -1,4 +1,6 @@
 # tests/test_learn_resume.py - Learn: leave a lesson and pick it up where you left off.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys, json, tempfile
 os.environ["KIVY_NO_ARGS"] = "1"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

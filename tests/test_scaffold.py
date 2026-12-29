@@ -1,4 +1,6 @@
 # needs a display: xvfb-run -a python3 tests/test_scaffold.py
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys, tempfile
 from unittest.mock import MagicMock
 os.environ["KIVY_NO_ARGS"] = "1"

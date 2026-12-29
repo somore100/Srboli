@@ -1,4 +1,6 @@
 # main.py — Srboli (version: core/version.py)
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import sys, os
 from core import audio_env as _audio_env
 _audio_env.prefer_alsa(os.environ)          # before anything starts sound

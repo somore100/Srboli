@@ -11,6 +11,8 @@
 # Pure Python: Monitor is a small state machine fed by Sampler, so it is tested
 # without waiting. Nothing is run until the Srboli screen does it after a
 # visible countdown that can be cancelled.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import subprocess
 import sys

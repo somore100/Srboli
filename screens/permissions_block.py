@@ -2,6 +2,8 @@
 # Android: what Srboli may do on the phone, which tools use it, and a button for
 # each. Windows and macOS: buttons that open the system's privacy pages.
 # Nothing is requested at install; tools also ask in context.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import platform
 
 from kivy.metrics import dp, sp

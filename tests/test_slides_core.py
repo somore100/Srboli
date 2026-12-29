@@ -1,4 +1,6 @@
 # tests/test_slides_core.py - no display needed (python3 tests/test_slides_core.py)
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, re, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from core import outline_core as O, slides_core as S, table_core as T

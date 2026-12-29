@@ -1,4 +1,6 @@
 # tests/test_custom_presets.py - presets the user makes, and Settings buttons that pass an argument.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import inspect, os, re, sys, tempfile
 os.environ["KIVY_NO_ARGS"] = "1"
 os.environ["SRBOLI_CONFIG_FILE"] = os.path.join(tempfile.mkdtemp(), "c.json")

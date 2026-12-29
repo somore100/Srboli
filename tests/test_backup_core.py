@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import threading
 import tempfile
 # tests/test_backup_core.py - no display needed. Real folders, real copies.

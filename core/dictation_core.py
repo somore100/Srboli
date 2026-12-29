@@ -5,6 +5,8 @@
 # system's own recorder on Linux, with sounddevice on Windows and macOS.
 # Android: the phone's own "speak now" dialog (RecognizerIntent), which needs
 # no microphone permission from Srboli.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import json
 import os
 import shutil

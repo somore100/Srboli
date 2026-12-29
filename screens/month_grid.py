@@ -1,5 +1,7 @@
 # screens/month_grid.py - a month as seven columns of days, shared by the Calendar
 # and the diary. Days with something in them get a dot.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import calendar
 import datetime
 

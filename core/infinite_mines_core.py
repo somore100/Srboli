@@ -29,6 +29,8 @@
 # pays one too. Nothing pays at the moment of flagging, so a flag never tells
 # you whether it was right.
 # Hints cost HINT_COST points and only ever name a move that is certain.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import math
 import random
 from collections import deque

@@ -1,5 +1,7 @@
 # core/calm_core.py - small, unhurried games: dig a path for a ball, squish a soft
 # toy, wipe a dirty window. Original, with no timers or scores to lose. No Kivy.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import math
 import random
 

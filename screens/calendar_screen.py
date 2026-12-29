@@ -1,5 +1,7 @@
 # screens/calendar_screen.py - a month at a time, with short entries per day.
 # Reminders due on a day are listed too; alarms are the Reminders tool's job.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import calendar
 import datetime
 

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 """Make every library the Android build links 16 KB aligned.
 
 NDK r25b linked for 4 KB memory pages (r28 aligns by itself; this stays as a safety). Newer phones can use 16 KB pages, and

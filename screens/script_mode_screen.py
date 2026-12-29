@@ -2,6 +2,8 @@
 # Script / Teleprompter Mode
 # - Split by Enter (blank line), Lines, Characters, Sentences, Paragraphs
 # - Auto-advance: watches clipboard for paste (Ctrl+V), then copies next chunk
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import re
 import threading

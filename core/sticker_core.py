@@ -1,6 +1,8 @@
 # core/sticker_core.py - make a GIF or a sticker from a video or a picture, and
 # take its background away: a chosen colour (green screen, black...) with Pillow
 # alone, or AI through the optional "rembg" package. No Kivy.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import importlib.util
 import os
 import shutil

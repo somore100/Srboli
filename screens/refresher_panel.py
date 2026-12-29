@@ -2,6 +2,8 @@
 # Unloads tools you opened earlier and aren't using, drops image/text caches, clears Srboli's own
 # cache files. It cannot close or clean OTHER apps (no program can do that on Android).
 # Logic: core/refresher_core.py.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 from kivy.metrics import dp, sp
 from kivy.uix.boxlayout import BoxLayout

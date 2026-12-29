@@ -1,4 +1,6 @@
 # screens/binary_screen.py — Text <-> Binary / Hex / Decimal converter (offline)
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import re
 from kivy.uix.boxlayout import BoxLayout

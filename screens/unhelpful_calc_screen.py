@@ -1,5 +1,7 @@
 # screens/converted/unhelpful_calc_screen.py
 # Improved: more errors, running expression preview, "loading" animation, copy result
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import random
 from kivy.uix.screenmanager import Screen

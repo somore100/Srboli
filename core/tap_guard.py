@@ -20,6 +20,8 @@
 #    Real taps all come from one device, so this never blocks fast tapping.
 #
 # Android only: on desktop a fast double-click is a real gesture.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import time
 

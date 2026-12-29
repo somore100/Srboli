@@ -1,5 +1,7 @@
 # ci/check_licences.py - fail a build that would ship code Srboli's licence can't go with.
 #   python ci/check_licences.py dist/Srboli
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import fnmatch
 import os
 import sys

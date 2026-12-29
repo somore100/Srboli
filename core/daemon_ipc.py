@@ -16,6 +16,8 @@
 # remove a leftover socket file and bind a fresh Listener.
 # Config files stay the source of truth throughout; this module only
 # carries signals, never state.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import os
 import sys

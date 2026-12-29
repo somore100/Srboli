@@ -1,6 +1,8 @@
 # screens/metadata_screen.py
 # Media metadata + AI-generation indicator, as a panel: the "Media" tab of File Inspector.
 # Shows EXIF/video metadata and flags suspicious patterns; edits or strips EXIF.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import os, json, re, subprocess, threading, datetime
 

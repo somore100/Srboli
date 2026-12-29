@@ -1,6 +1,8 @@
 # core/ai_format.py - for people who use their own AI, outside Srboli: a text that
 # describes what Srboli accepts (copy it into any chat), and checking what comes back.
 # Nothing an AI writes is trusted: every field is checked, and file rules arrive OFF.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import datetime
 import os
 

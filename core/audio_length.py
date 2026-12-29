@@ -1,5 +1,7 @@
 # core/audio_length.py - how long a sound is, read from its header. Decoding the whole
 # file to find out took 1.3 GB of memory for an hour of MP3. No Kivy.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import shutil
 import subprocess

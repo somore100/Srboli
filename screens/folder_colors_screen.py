@@ -3,6 +3,8 @@
 # Pick a folder, pick a colour or a picture, press Apply. "Reset" brings the
 # normal icon back. Only the folder's icon setting changes, never its files.
 # Logic: core/folder_icons_core.py.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import os
 

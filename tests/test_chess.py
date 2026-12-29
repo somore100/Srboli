@@ -1,5 +1,7 @@
 # tests/test_chess.py - core rules need no display; the screen part needs one
 # (xvfb-run -a python3 tests/test_chess.py). Core part runs alone with --core.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys, tempfile, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from core.chess_core import Position, best_move

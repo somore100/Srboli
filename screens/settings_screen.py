@@ -29,6 +29,8 @@
 # shortcuts (and via the "settings" route itself, always). That keeps
 # hiding a screen from silently breaking any keybind someone already set
 # up for it.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import copy, os, json, threading, time
 

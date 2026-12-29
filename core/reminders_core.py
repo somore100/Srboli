@@ -20,6 +20,8 @@
 # fire at the same time of day going forward; only *today's* occurrence
 # is ever caught up on restart, so a daemon that was off for three days
 # doesn't fire three backlogged notifications for a daily reminder.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import os
 import re

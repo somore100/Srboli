@@ -1,6 +1,8 @@
 # core/preview_core.py - what the file pickers show about the highlighted file:
 # a picture's thumbnail, a text file's first lines, or the kind and size.
 # Kivy-free, so it can be tested. Never raises: a file it can't read says so.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import datetime
 import os
 

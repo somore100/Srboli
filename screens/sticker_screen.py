@@ -1,6 +1,8 @@
 # screens/sticker_screen.py - "Sticker & GIF Maker": a video or a picture in, a
 # GIF or a 512x512 sticker out, with the background taken away if asked.
 # Logic: core/sticker_core.py. The source file is never changed.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import tempfile
 import threading

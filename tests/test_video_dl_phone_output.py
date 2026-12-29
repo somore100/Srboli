@@ -1,6 +1,8 @@
 # On Android, sys.stdout/stderr are python-for-android's log stream, whose `buffer` is a
 # plain string. yt-dlp writes to `.buffer` when there is one, so every download failed
 # with "'str' object has no attribute 'write'".
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import http.server, io, os, sys, tempfile, threading
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from core import video_dl_core as v

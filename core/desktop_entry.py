@@ -17,6 +17,8 @@
 # Every file written here carries X-Srboli-Created=true. list_created() and
 # delete() only touch files with that key, so removing a shortcut can never
 # delete some other program's launcher.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import os
 import re

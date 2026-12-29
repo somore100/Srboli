@@ -1,5 +1,7 @@
 # screens/picture_text_screen.py - "Picture to Text": open a picture (or take a photo on a
 # phone) and get its text, to check, copy or save.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import threading
 import time

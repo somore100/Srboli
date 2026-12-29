@@ -1,4 +1,6 @@
 # tests/test_file_inspect_core.py - python3 tests/test_file_inspect_core.py
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import hashlib, os, sys, tempfile, zipfile, sqlite3, json
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from core import file_inspect_core as c

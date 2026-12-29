@@ -1,6 +1,8 @@
 # tests/test_desktop_entry.py - no display needed (python3 tests/test_desktop_entry.py)
 # Everything is written under a temp dir: HOME / XDG_* point there and
 # desktop_dir() is replaced, so the real menu and Desktop are never touched.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys, stat, tempfile
 home = tempfile.mkdtemp()
 os.environ["HOME"] = home

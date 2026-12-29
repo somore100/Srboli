@@ -2,6 +2,8 @@
 # A phone uses Google's on-device recogniser (java/org/somore100/srboli/TextReader.java,
 # built into the APK, works offline). A computer uses the `tesseract` program if it is
 # installed; nothing is bundled or downloaded there.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import shutil
 import subprocess

@@ -1,6 +1,8 @@
 # screens/quickswitcher_screen.py
 # Quick Switcher — assign keybinds to jump to any Srboli screen instantly
 # Also supports a "lock / log out" keybind that returns to dashboard
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import os, sys, re, json, shlex, subprocess
 

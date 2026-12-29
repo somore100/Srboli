@@ -1,6 +1,8 @@
 # screens/pomodoro_screen.py - Pomodoro: focus rounds with short and long breaks. It keeps
 # running while you use other tools, tells you with a notification when a phase ends, keeps
 # the screen on while running, and counts today's finished rounds. Logic: core/pomodoro_core.py.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import time
 
 from kivy.clock import Clock

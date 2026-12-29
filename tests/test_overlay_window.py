@@ -1,5 +1,7 @@
 # System Stats' overlay is a process of its own, `main.py --overlay` (the packaged program
 # has no separate Python). Packaged, it died at once: kivy rejected that very flag.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import subprocess
 import sys

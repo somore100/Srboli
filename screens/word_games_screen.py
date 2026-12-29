@@ -1,4 +1,6 @@
 # screens/word_games_screen.py - three word games: Guess the word, Letter builder, Hangman.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 from kivy.core.window import Window
 from kivy.graphics import Color, Ellipse, Line
 from kivy.metrics import dp, sp

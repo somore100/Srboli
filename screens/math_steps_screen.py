@@ -2,6 +2,8 @@
 # expression), then solve it one line at a time. Every line is checked by
 # core/math_steps_core.py: the first wrong line is flagged and explained, hints
 # come in three levels, and "Show solution" is there when you want it.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 from kivy.clock import Clock
 from kivy.metrics import dp, sp
 from kivy.uix.boxlayout import BoxLayout

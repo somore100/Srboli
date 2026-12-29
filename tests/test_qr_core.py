@@ -1,4 +1,6 @@
 # tests/test_qr_core.py - python3 tests/test_qr_core.py (cv2 round trip if installed)
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys, tempfile, random
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from core import qr_core as q

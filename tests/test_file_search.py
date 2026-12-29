@@ -1,5 +1,7 @@
 # Deep search: by name, contents (text, office files, PDF), size and date. The first
 # part needs no Kivy; the popup is checked when there is a display.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import sys
 import tempfile

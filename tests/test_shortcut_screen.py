@@ -1,5 +1,7 @@
 # tests/test_shortcut_screen.py - needs a display (xvfb-run -a python3 tests/test_shortcut_screen.py)
 # Writes only under a temp dir: HOME / XDG_DATA_HOME point there.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys, tempfile
 home = tempfile.mkdtemp()
 os.environ["HOME"] = home

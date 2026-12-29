@@ -1,5 +1,7 @@
 # The running app: a tool that fails to build shows why, removed tools are not offered,
 # and several files handed over together all arrive. (kivy, needs a display)
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import sys
 import tempfile

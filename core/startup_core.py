@@ -8,6 +8,8 @@
 #   Windows: the Run keys (HKCU and HKLM) and the Startup folder. Disabling
 #            sets the same "StartupApproved" flag Task Manager uses.
 # Android and macOS have no such list an app may edit: is_supported() is False.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import platform
 

@@ -3,6 +3,8 @@
 # Newest first, no duplicates (copying the same text again moves it to the top),
 # pinned entries never fall off the end. The list is kept in memory only unless
 # the user turns on "Keep after closing" (a clipboard often holds passwords).
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 
 import app_data

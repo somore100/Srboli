@@ -1,6 +1,8 @@
 # tests/test_ghost_mouse.py - needs a display (xvfb-run -a python3 ...)
 # One physical tap = SDL finger touch + synthesised mouse touch. With the mouse
 # provider set up the way main.py configures it, a widget must see ONE press.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, re, sys, time
 os.environ["KIVY_NO_ARGS"] = "1"
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")

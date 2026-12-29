@@ -1,5 +1,7 @@
 # Android storage: config + default data live outside the code folder that p4a
 # replaces on every update, and old files are migrated once.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys, json, tempfile, importlib
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 

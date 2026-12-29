@@ -1,5 +1,7 @@
 # tests/test_learn_prompt_screen.py - xvfb-run -a python3 tests/test_learn_prompt_screen.py  (kivy screens.)
 # The "Get AI prompt" box must not rebuild its long text on every keystroke (it lagged on phones).
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from kivy.clock import Clock

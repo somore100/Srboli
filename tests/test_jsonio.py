@@ -1,4 +1,6 @@
 # Tests for core/jsonio.py (atomic writes, corrupt files kept aside).
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys, json, tempfile, glob
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from core.jsonio import read_json, write_json_atomic

@@ -1,5 +1,7 @@
 # screens/startup_screen.py - Startup Manager: which apps start when you log in.
 # Switch an entry off (or back on). Nothing is deleted. Logic: core/startup_core.py.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 from kivy.metrics import dp, sp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button

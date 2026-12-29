@@ -1,5 +1,7 @@
 # tests/test_cover_core.py — config normalisation, hotkey parsing and the
 # control-line parser for the Cover feature. No Kivy, no tkinter, no display.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys, tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 os.environ["HOME"] = tempfile.mkdtemp()

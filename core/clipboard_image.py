@@ -6,6 +6,8 @@
 #   macOS   : osascript (PNGf)
 #   Linux   : wl-copy (Wayland)  or  xclip (X11)
 #   Android : not supported (Android needs a content:// URI + FileProvider)
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import io
 import os

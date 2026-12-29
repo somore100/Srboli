@@ -1,5 +1,7 @@
 # core/scroll_input.py - a big text box you can scroll on a phone without the keyboard
 # jumping up: while it is not being typed in, a drag scrolls and only a tap starts typing.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 from kivy.metrics import dp
 from kivy.uix.textinput import TextInput
 from kivy.utils import platform

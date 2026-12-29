@@ -5,6 +5,8 @@
 # program like any other system tool. (The program contains GPL code from
 # espeak-ng, which is why it is never built into Srboli itself.) On Android the
 # project's libraries are downloaded instead: core/kokoro_android.py.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import platform
 import shutil

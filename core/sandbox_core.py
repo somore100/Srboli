@@ -5,6 +5,8 @@
 # Inside: the system read-only, an empty home folder and /tmp, none of your
 # environment variables, no network unless allowed, and the paths handed to wrap().
 # With the network allowed it can also reach programs listening on this computer.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import shutil
 import subprocess

@@ -2,6 +2,8 @@
 # looks wrong: widgets off the window, text wider than its button, siblings drawn on
 # top of each other, huge buttons. Warnings, not proof: a person decides. Needs Kivy
 # and a display (xvfb-run is fine). Used by tests/test_layout_sizes.py.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import importlib
 
 SIZES = [(360, 640), (412, 915), (800, 600), (1280, 720), (1920, 1080)]

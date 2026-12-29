@@ -1,4 +1,6 @@
 # The AI upscaler with a stand-in program: install is checksum-guarded, run makes files.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import hashlib, http.server, io, os, sys, tempfile, threading, zipfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import app_data

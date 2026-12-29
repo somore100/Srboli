@@ -19,6 +19,8 @@
 # image line becomes slide["image"] (unless an override sets one).
 #
 # body_markup() turns a slide's Markdown into one Kivy-markup string for a Label.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import re
 

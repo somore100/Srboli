@@ -2,6 +2,8 @@
 # The model only proposes; every field, operator and value it sends is checked
 # here against what File Sorter really supports, and the user sees the rule in
 # the Rule Editor (and saves it, or not) before anything exists.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 from core import ai_core
 from core import file_sorter_core as fs

@@ -2,6 +2,8 @@
 # tested for real on this box; Windows path exercised via a stub winreg
 # module injected into sys.modules, since the real module only exists
 # on Windows). No Kivy.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys, tempfile, types
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 

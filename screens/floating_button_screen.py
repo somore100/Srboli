@@ -1,6 +1,8 @@
 # screens/floating_button_screen.py - the on/off switch for the floating button
 # over other apps (Android). It is off every time Srboli starts: nothing is
 # drawn over other apps until the user switches it on here.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 from kivy.clock import Clock
 from kivy.metrics import dp, sp
 from kivy.uix.boxlayout import BoxLayout

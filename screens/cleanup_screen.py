@@ -3,6 +3,8 @@
 # programs use the most memory; and a tab to give back the memory Srboli itself holds
 # (unload tools you are not using, clear caches: screens/refresher_panel.py). Nothing is deleted without a scan, a preview option and a
 # confirmation. Logic and safety rules: core/cleanup_core.py.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import threading
 

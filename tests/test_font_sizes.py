@@ -1,6 +1,8 @@
 # Text that is unreadably small on a phone. A plain number as font_size is pixels, which a
 # phone screen (3 pixels per dp) draws three times too small; sp() is what is meant.
 # needs a display: xvfb-run -a python3 tests/test_font_sizes.py
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import importlib, os, sys, tempfile
 os.environ["KIVY_NO_ARGS"] = "1"
 os.environ["KIVY_METRICS_DENSITY"] = "3"

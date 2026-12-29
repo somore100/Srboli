@@ -1,6 +1,8 @@
 # screens/studio_screen.py - Srboli Studio: one infinite workspace of independent objects
 # (text, shapes, frames, groups). The document and all editing rules live in core/studio_core.py;
 # this file draws the canvas, turns touches into edits and builds the toolbar, sidebar and panels.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import copy
 import io
 import math

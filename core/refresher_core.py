@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 """Refresher: give back the memory Srboli itself is holding.  No Kivy imports at module level.
 
 What it can do, honestly: unload tools that were opened earlier and are idle

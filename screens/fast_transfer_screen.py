@@ -16,6 +16,8 @@
 # The engine (file collection, planning, the parallel copy/move, the check, auto-tune and the scope note about when this helps and when it hurts)
 # lives in core/transfer_core.py, Kivy-free and tested. This screen is only
 # the buttons.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import os, threading, time
 

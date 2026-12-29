@@ -8,6 +8,8 @@
 #   rect (x, y = lower-left corner, w, h, rot about its centre), square (x, y, side, rot)
 #   circle (cx, cy, r), ellipse (cx, cy, rx, ry, rot), polygon (cx, cy, r, n, rot)
 #   text (x, y = lower-left of the first line, text, size, rot)
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import copy
 import json
 import math

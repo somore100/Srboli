@@ -6,6 +6,8 @@
 #   {"kind": "file", "path": <local copy>, "name": "song.mp3", "mime": "audio/mpeg"}
 #   {"kind": "text", "text": "..."}            (shared text)
 # plan(item) -> (route, action): which tool opens it and how.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import mimetypes
 import os

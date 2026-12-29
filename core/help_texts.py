@@ -1,4 +1,6 @@
 # core/help_texts.py - "how do I use this?", behind the "?" button of a screen. Plain words.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 HELP = {
     "drawing": "Draw with a finger or the mouse.\n\nShape assistant: draw a line, arrow, box, "
                "circle, triangle or diamond and HOLD STILL for a moment before lifting; it is "

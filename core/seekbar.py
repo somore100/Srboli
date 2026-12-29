@@ -12,6 +12,8 @@
 #     the audio isn't restarted a hundred times
 #   - while scrubbing, `scrubbing` is True: the player must not overwrite
 #     `value` from its timer then
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 from kivy.graphics import Color, Ellipse, Line, RoundedRectangle
 from kivy.metrics import dp

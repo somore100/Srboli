@@ -1,5 +1,7 @@
 # screens/ffvideo.py - a video in a widget, drawn from core/video_stream.py. It answers to
 # the same names as Kivy's Video (state, position, duration, eos, seek, unload).
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import time
 
 from kivy.clock import Clock

@@ -1,5 +1,7 @@
 # core/network_core.py - simple network checks: this device's addresses, a name
 # lookup, one port, one web page. No Kivy. Deliberately no port scanning.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import socket
 import time
 import urllib.error

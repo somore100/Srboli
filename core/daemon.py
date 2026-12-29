@@ -13,6 +13,8 @@
 # core/reminders_core.py) and fires OS notifications (core/notify.py)
 # for whatever's due, including catching up anything that was due while
 # the daemon wasn't running.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import os
 import sys

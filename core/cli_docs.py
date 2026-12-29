@@ -1,6 +1,8 @@
 # core/cli_docs.py - the commands document, made from the command table itself, so it
 # cannot drift. `python3 -m core.cli_docs` rewrites docs/COMMANDS.md; the app shows
 # the same text. No Kivy.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 
 from core import cli

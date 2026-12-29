@@ -1,5 +1,7 @@
 # needs kivy and a display (xvfb-run -a)
 # Check that tool screens still fit on a compact 320x480 phone viewport.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import sys
 import tempfile

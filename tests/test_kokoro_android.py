@@ -1,5 +1,7 @@
 # tests/test_kokoro_android.py - the phone voice: struct layout against a C compiler,
 # calls through a stand-in library, and taking the libraries out of the archive.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import ctypes as C
 import io, os, shutil, subprocess, sys, tarfile, tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

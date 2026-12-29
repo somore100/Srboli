@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 [app]
 
 title = Srboli
@@ -11,7 +13,7 @@ source.include_exts = py,png,jpg,jpeg,json,ttf,txt,wav
 # autosaves, caches, daemon authkey). It must never ship inside the APK: it
 # would overwrite a user's defaults with the developer's, and leak personal
 # files. The app recreates it at first run. Same for tests/ and local state.
-source.exclude_dirs = p4a-recipes,ci,tests,docs,.git,.github,__pycache__,srboli_data,.venv,venv,build,dist,bin,.buildozer
+source.exclude_dirs = p4a-recipes,ci,tools,tests,docs,.git,.github,__pycache__,srboli_data,.venv,venv,build,dist,bin,.buildozer
 source.exclude_patterns = *.pyc,*.spec,.srboli_config.json,*.log,*.zip,*.7z,*.keystore,*.apk,*.egg-info,build.txt,README.md,SrboliLight.spec,requirements-desktop.txt,requirements.txt
 
 version = 6.1.1

@@ -3,6 +3,8 @@
 # A packaged Python looks for them where they were on the build machine
 # (Ubuntu). On Fedora and others nothing is there, and every download failed
 # with CERTIFICATE_VERIFY_FAILED.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import glob
 import os
 import re

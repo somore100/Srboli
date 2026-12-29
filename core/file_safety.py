@@ -21,6 +21,8 @@
 # folder and rename it into place only after checking the source didn't change
 # and the sizes match. A move onto the same disk is a plain atomic rename; across
 # disks the original is deleted only after the verified copy is in place.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import errno
 import hashlib

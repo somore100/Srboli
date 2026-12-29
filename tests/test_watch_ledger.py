@@ -1,5 +1,7 @@
 # tests/test_watch_ledger.py - no display needed. F-05: the background watcher must handle each
 # file exactly once, retry failures, and survive a damaged state file.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys, time, tempfile, shutil
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import app_data

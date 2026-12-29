@@ -3,6 +3,8 @@
 # Uses pypdf (pure Python), imported only when a PDF is actually opened, so the rest of
 # the app works without it. Originals are never changed: results go to a "srboli_pdf"
 # folder next to the first file, with names that never overwrite anything.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import re
 

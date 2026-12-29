@@ -1,4 +1,6 @@
 # A course written lesson by lesson. run: python3 tests/test_course_staged.py
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import json, os, sys, tempfile
 os.environ["SRBOLI_DATA_DIR"] = tempfile.mkdtemp()
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))

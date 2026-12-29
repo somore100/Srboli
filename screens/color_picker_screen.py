@@ -2,6 +2,8 @@
 # screen (computer, X11/Windows/macOS) or from a picture (everywhere), tune it with
 # sliders or a hex code, copy it as HEX / RGB / HSL and keep a palette.
 # Logic: core/color_core.py.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 
 from kivy.clock import Clock

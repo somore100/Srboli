@@ -1,5 +1,7 @@
 # tests/test_cli.py - python3 tests/test_cli.py  (no Kivy)
 # The command-line mode: exit codes, JSON output, and "never overwrites".
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import io, json, os, subprocess, sys, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)

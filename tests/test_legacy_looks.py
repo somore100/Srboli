@@ -1,5 +1,7 @@
 # The old looks (Settings > Legacy) and Settings in groups.
 # needs kivy and a display (CI skips it: tests/test_scripts.py looks for the word "kivy")
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import subprocess
 import sys

@@ -9,6 +9,8 @@
 # with a due date fires a background notification if the daemon is
 # running; if it isn't, the reminder just waits — it'll be caught up
 # (fired once, even if overdue) the next time the daemon starts.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import datetime
 

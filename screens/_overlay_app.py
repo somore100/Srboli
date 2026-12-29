@@ -7,6 +7,8 @@
 # GPU: reuses sys_info.gpu_summary_line(), the same detection logic the
 #   main app's System Stats screen uses (no more duplicated GPU code).
 # Ping: own thread, 1-packet ping with 1s timeout.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import sys, os, time, threading, collections
 

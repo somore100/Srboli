@@ -1,5 +1,7 @@
 # tests/test_safe_write.py - python3 tests/test_safe_write.py  (no Kivy)
 # Regression tests for the never-clobber helpers (audit F-01, F-02, F-03).
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from core import safe_write as sw

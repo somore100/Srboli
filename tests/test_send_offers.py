@@ -1,5 +1,7 @@
 # "Send to" for text, folders and files: every screen that offers something has the button,
 # and every tool offered really receives it.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import importlib
 import os
 import sys

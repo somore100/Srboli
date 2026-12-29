@@ -1,6 +1,8 @@
 # screens/hardware_test_screen.py - Screen & Keyboard Test: which keys register when held
 # together (keyboard "ghosting"), and full-screen plain colours to find dead pixels.
 # Logic: core/hardware_core.py.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 from kivy.clock import Clock
 from kivy.core.window import Keyboard, Window
 from kivy.graphics import Color, Rectangle

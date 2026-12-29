@@ -4,6 +4,8 @@
 # file only says who we are and where the relay endpoint is kept. No
 # passwords or API keys live in the app: reports go to a relay URL
 # (feedback.json) that forwards them to the support inbox.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import sys
 

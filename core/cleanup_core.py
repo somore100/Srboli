@@ -9,6 +9,8 @@
 #  * Only your own files; no system folders; no Documents, Downloads or Desktop.
 #  * "Free memory" never kills anything by itself: closing a program is a separate, confirmed
 #    step that asks it to quit politely and refuses system programs and Srboli itself.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import fnmatch
 import gc
 import os

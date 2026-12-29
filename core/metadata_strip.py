@@ -2,6 +2,8 @@
 # picture: nothing is decoded or compressed again. Camera, date, place, comments, editing
 # history and anything tacked on after the picture are dropped. What is needed to SHOW it
 # stays: the colour profile, and the one number saying which way up it goes. No Kivy.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import struct
 import zlib

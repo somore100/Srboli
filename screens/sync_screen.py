@@ -5,6 +5,8 @@
 # Always preview first; Sync is only enabled for the preview you just looked
 # at. Whatever a sync would overwrite or remove is moved to a
 # ".srboli-replaced" folder, never deleted.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import threading
 

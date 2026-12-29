@@ -1,6 +1,8 @@
 # core/export_core.py - copy logs or data into one zip in a folder the user can
 # reach (on a phone: the Download folder), because the app's own folders are
 # private to the app there. Standard library only; never changes the source.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import os
 import time

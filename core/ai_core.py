@@ -10,6 +10,8 @@
 #   openai     any "OpenAI compatible" service: OpenAI, OpenRouter, LM Studio...
 #   anthropic  Anthropic's API
 # The API key lives in <data>/config/ai.json on this device only.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import json
 import os

@@ -2,6 +2,8 @@
 # once, make them bigger or smaller by percent / longest side / exact size (with optional
 # sharpening), or combine them into one image. Originals are never changed; results go to a
 # "srboli_images" folder next to the first picture. Logic: core/image_tools_core.py.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import threading
 

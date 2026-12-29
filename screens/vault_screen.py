@@ -1,5 +1,7 @@
 # screens/vault_screen.py - "Vault": pictures and files kept encrypted in one folder.
 # The encryption itself is core/vault_core.py. A single file is locked in File Lock.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import io
 import os
 import threading

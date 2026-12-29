@@ -5,6 +5,8 @@
 # A file is opened on a thread of its own. Two threads in pygame's music calls at once
 # corrupt memory and kill the app, so they take turns. Closing a song never waits for that
 # turn (the file being opened may be slow): the new file replaces the old one anyway.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import contextlib
 import threading
 

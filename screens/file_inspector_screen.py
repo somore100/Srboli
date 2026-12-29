@@ -4,6 +4,8 @@
 # "does it match the one I was given?"), Preview (text or hex) and Media (image / video
 # metadata, AI-generation signs, EXIF editing: screens/metadata_screen.py). Everything but
 # the EXIF edit buttons in Media is read-only. Logic is in core/file_inspect_core.py.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import os
 import threading

@@ -18,6 +18,8 @@
 # would have dragged Kivy into the daemon just to check a JPEG's EXIF
 # Make tag. _extract_image_meta() below is a small self-contained PIL
 # reader instead, kept to exactly the fields File Sorter rules use.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import os
 import re

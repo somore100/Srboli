@@ -1,6 +1,8 @@
 # "Share to Srboli": the shared file's address has to be told apart from "some Parcelable"
 # before Java takes it, shared text may arrive as formatted text, and a file is copied
 # away from the screen's thread (done there, a long video froze the app). (kivy's clock)
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import sys
 import tempfile

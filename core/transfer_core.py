@@ -28,6 +28,8 @@
 #   2. copy (or rename, for a move on one disk), several files at once;
 #   3. check(): read every copy back from the disk and compare it with the original.
 #      A move across disks removes an original only after its copy passed.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import errno
 import os

@@ -6,6 +6,8 @@
 # Move: (from_sq, to_sq, promo) where promo is "" or one of "qrbn".
 # Supported: castling, en passant, promotion, check / checkmate / stalemate,
 # fifty-move rule, insufficient material. Not supported: threefold repetition.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import random
 

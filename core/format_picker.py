@@ -1,5 +1,7 @@
 # core/format_picker.py - choose a format from a sorted list: the categories on the left,
 # their formats as a grid on the right, and a search over all of them.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 from kivy.metrics import dp, sp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button

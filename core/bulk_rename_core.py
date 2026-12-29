@@ -8,6 +8,8 @@
 #   apply_plan(...)     does it in two phases, so swaps and chains work, rolls
 #                       everything back if one rename fails, and records an undo
 #   undo_last(...)      puts the names back (only if nothing changed since)
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import datetime
 import fnmatch

@@ -15,6 +15,8 @@
 #   did     anything else via advlog.did("...") from app code
 # The toggle works live: handlers are always installed and return at once
 # while disabled. Never raises.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import sys
 import time

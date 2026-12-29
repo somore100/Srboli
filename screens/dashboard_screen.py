@@ -2,6 +2,8 @@
 # tools and collapsible sections, laid out as tiles that fill a wide window.
 # What is shown is decided by core/dashboard_core.py; main.py supplies
 # open_route(route), which builds and shows a tool.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 from kivy.clock import Clock
 from kivy.core.window import Window

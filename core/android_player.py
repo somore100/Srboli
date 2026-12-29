@@ -7,6 +7,8 @@
 #
 # Every call is wrapped: off Android, or if anything Java-side fails, the methods are
 # quiet no-ops and state() returns None, so playback problems never crash the app.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 
 ON_ANDROID = "ANDROID_ARGUMENT" in os.environ

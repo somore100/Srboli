@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 """Never-clobber helpers for screens that change the user's own files.
 
 Gallery Sorter, Text Editor and Metadata used to move, rename and write files

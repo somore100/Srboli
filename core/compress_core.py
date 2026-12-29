@@ -1,6 +1,8 @@
 # core/compress_core.py - shorten long text (logs above all) and keep it
 # readable. This is not zip: the result is text you can paste into a chat or a
 # bug report. No models, no Kivy.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import re
 
 MAX_CHARS = 5_000_000

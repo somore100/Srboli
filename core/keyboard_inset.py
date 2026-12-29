@@ -6,6 +6,8 @@
 # keyboard: you type blind and the text only shows once Check hides the keyboard.
 # KeyboardLift asks Android how tall the keyboard is and pads the screen's bottom by
 # that much while one of its boxes has focus. Off Android it does nothing.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 from kivy.clock import Clock
 from kivy.utils import platform
 

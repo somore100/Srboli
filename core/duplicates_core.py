@@ -10,6 +10,8 @@
 # part. Sizes are compared first and the two ends of a file second, so most files are
 # never read. Folders that belong to a program are left out unless asked for: their
 # copies are needed where they are.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import hashlib
 import os
 import re

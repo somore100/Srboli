@@ -4,6 +4,8 @@
 #   Thumbs                    -> makes small pictures of images (and videos when it can) on
 #                                two worker threads, newest request last, with a cache
 # Never raises: a file that can't be read just keeps its type icon.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import io
 import os
 import shutil

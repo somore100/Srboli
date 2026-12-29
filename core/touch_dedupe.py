@@ -17,6 +17,8 @@
 # real second tap is much later than the window.
 #
 # Install on Android only; desktop mouse+touchscreen setups are left alone.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import time
 

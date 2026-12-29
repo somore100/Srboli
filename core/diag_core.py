@@ -2,6 +2,8 @@
 # phone: versions, device, touch settings, the boot logs and any other logs.
 # Standard library only. Contains no documents, passwords or API keys: only
 # the log files and the facts listed in report().
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import glob
 import os

@@ -2,6 +2,8 @@
 # A switcher at the top picks the AI; you can change it in the middle of a chat and
 # the conversation goes to the new one. Chats stay in memory unless "Keep" is on.
 # Logic: core/ai_chat_core.py. Needs the AI master switch (Settings) to be on.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import threading
 
 from kivy.clock import Clock

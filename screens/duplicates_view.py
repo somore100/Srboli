@@ -1,6 +1,8 @@
 # screens/duplicates_view.py - the Duplicates tab of Disk Space: one button to search,
 # groups of identical files to tick, and "Move ticked to trash". Logic:
 # core/duplicates_core.py.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import threading
 

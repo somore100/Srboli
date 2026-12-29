@@ -9,6 +9,8 @@
 # NOTE: "dashboard" and "settings" are NOT listed here — they're core
 # screens wired directly in main.py, not part of the manageable/hideable
 # screen list that the Settings screen lets you reorder or hide.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import os
 import sys

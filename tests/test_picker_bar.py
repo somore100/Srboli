@@ -1,4 +1,6 @@
 # The bar above every file picker: clickable path, three shapes by width, "More" on a phone.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import sys
 import tempfile

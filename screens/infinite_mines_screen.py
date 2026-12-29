@@ -3,6 +3,8 @@
 # core/infinite_mines_core.py; this file only draws the visible cells and turns
 # touches into actions: tap = the chosen mode (Dig / Flag / Repair), long-press
 # = the other one of Dig/Flag, drag = pan, pinch or wheel = zoom.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import math
 import os
 import random

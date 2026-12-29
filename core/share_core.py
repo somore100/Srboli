@@ -6,6 +6,8 @@
 # sides different codes. The sender commits to its key before it sees the
 # receiver's, so the code cannot be searched for. Everything after the handshake is
 # AES-256-GCM (core/vault_crypto), with keys made for this one connection.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import hashlib
 import hmac
 import json

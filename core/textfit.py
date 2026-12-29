@@ -1,5 +1,7 @@
 # core/textfit.py - keep long text inside its widget. A Kivy Label without a
 # text_size draws one long line, straight past the edges of its button or popup.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 from kivy.metrics import dp
 from kivy.uix.label import Label
 from kivy.uix.modalview import ModalView

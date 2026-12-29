@@ -1,6 +1,8 @@
 # screens/media_viewer_screen.py - "Media Player": pictures, videos and sounds in one list,
 # one after another. The Image Viewer, Video Player and Music Player stay for the work
 # that is their own; this one is for a bunch of different files that belong together.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import threading
 

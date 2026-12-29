@@ -1,5 +1,7 @@
 # The start-up log: the two runs before are kept, and a run that froze survives any
 # number of starts after it. No Kivy window.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import sys
 import tempfile

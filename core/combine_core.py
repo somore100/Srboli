@@ -1,5 +1,7 @@
 # core/combine_core.py - many files into one: text files into one text, pictures and
 # frames from videos into one picture. Kivy-free.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import shutil
 import subprocess

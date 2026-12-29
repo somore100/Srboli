@@ -2,6 +2,8 @@
 # whether each tool still works). Reads the device, writes nothing of the user's.
 # The only network use is one certificate-checked connection to github.com, which
 # is where updates and downloads come from; nothing is sent.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import platform
 import shutil

@@ -2,6 +2,8 @@
 # Master switch (off by default); under it the provider, address, model, key,
 # which tools may use the AI, a Test button. While the switch is off the rest
 # is greyed out and the tools show no AI buttons at all.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import threading
 

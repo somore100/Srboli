@@ -1,4 +1,6 @@
 # core/demo_map.py - a small ready-made knowledge map for Learn. No Kivy here.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 TITLE = "Demo map: how AI works"
 

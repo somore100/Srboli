@@ -1,5 +1,7 @@
 # tests/test_video_dl_core.py - Video Downloader engine, with a fake yt-dlp module
 # and a fake yt-dlp program (no network, no real yt-dlp needed).
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys, stat, tempfile, threading, time, types
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from core import video_dl_core as v

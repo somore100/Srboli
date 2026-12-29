@@ -5,6 +5,8 @@
 # The other app gives us a content:// address, not a file, so the content is
 # copied (java/.../SharedCopy.java) into the app's cache folder, the tool gets that copy
 # (the original is never modified). Cache copies are cleared by "Clear cache".
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import mimetypes
 import os

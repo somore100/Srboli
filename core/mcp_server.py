@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 """Srboli as an MCP server (Model Context Protocol, stdio): lets an AI app call
 Srboli's command-line tools. `main.py --mcp` speaks JSON-RPC, one message per line.
 No Kivy, no extra packages.

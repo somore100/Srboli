@@ -5,6 +5,8 @@
 #   combine:      stitch several pictures into one (vertical, horizontal, grid)
 # Originals are never changed: results go to a "srboli_images" folder next to the
 # first picture, with names that never overwrite anything.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 
 from PIL import Image, ImageFilter, ImageOps

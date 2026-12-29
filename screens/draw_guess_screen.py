@@ -1,6 +1,8 @@
 # screens/draw_guess_screen.py - Draw & Guess: a LAN game. One player hosts, friends join
 # with the host's address; each round one person draws a secret word and the rest guess
 # it in the chat box. Logic and network: core/draw_guess_core.py.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import threading
 
 from kivy.clock import Clock

@@ -2,6 +2,8 @@
 # straight to another, without looking for it again. Nothing runs there until the user
 # presses it. A screen offers its things with a send_out() method returning a dict with
 # any of "files" (list), "text" and "folder".
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 
 from kivy.app import App

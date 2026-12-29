@@ -1,6 +1,8 @@
 # A second copy hands over what it was asked to open and leaves before the graphics
 # library is loaded: loading it made a window that sat, never drawn, over the first one.
 # (tests/run_all.sh also runs this file with that library unimportable, which proves it.)
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import subprocess
 import sys

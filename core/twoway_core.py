@@ -25,6 +25,8 @@
 #
 # Nothing is ever really deleted: whatever a sync overwrites or removes is
 # moved to "<that folder>/.srboli-replaced/<date_time>/<same path>".
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import hashlib
 import os

@@ -7,6 +7,8 @@
 # It runs as its own process (`Srboli --cursor`); this file holds what the screen and
 # the process share: the saved settings, the drawing instructions and the "is it alive"
 # check.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import re
 import sys

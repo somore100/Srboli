@@ -1,6 +1,8 @@
 # screens/video_dl_screen.py - Video Downloader: paste a link, pick a quality and a
 # folder, download with yt-dlp (core/video_dl_core.py). yt-dlp isn't bundled; the
 # screen explains how to get it. Downloads run in a thread and can be cancelled.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import threading
 import time

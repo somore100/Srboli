@@ -1,5 +1,7 @@
 # screens/file_lock_screen.py - "File Lock": a password on a single file, to send or store
 # it. The format and the encryption are core/vault_core.py, the same the vault uses.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import threading
 

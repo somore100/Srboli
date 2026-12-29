@@ -1,6 +1,8 @@
 # core/fonts.py - names in other writing systems. Kivy's own font has no Japanese,
 # Chinese or Korean letters and no emoji: they draw as boxes. Borrow a system font
 # for the first three; leave out what nothing here can draw.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import itertools
 import os
 

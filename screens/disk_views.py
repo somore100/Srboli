@@ -1,5 +1,7 @@
 # screens/disk_views.py - the pictures of a folder for Disk Space: bars, columns and
 # a map (every rectangle's area is its size). Read-only, like the screen itself.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 from kivy.core.text import Label as CoreLabel
 from kivy.graphics import Color, Line, Rectangle
 from kivy.metrics import dp, sp

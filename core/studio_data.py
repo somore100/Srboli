@@ -3,6 +3,8 @@
 #   table: o["cells"] = [[str]]  (text starting with "=" is a formula: =SUM(B2:B4), =B2*C2 ...)
 #   chart: reads a table (o["source"] = that table object's id) or its own o["data"]
 #   image: o["asset"] = file name of a picture stored in the document's assets
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import csv
 import io
 import math

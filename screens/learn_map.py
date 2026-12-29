@@ -1,6 +1,8 @@
 # screens/learn_map.py - a course drawn as connected ideas: each lesson is a
 # node, lines run from a lesson to the ones it unlocks. Layout and unlock rules
 # are in core/learn_core.py.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 from kivy.graphics import Color, InstructionGroup, Line
 from kivy.metrics import dp, sp

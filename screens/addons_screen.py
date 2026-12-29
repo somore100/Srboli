@@ -1,5 +1,7 @@
 # screens/addons_screen.py - other people's command-line programs as screens (core/addons_core).
 # Three views in one screen: the list, one add-on (fields, Run, output), and Arrange mode.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import threading
 

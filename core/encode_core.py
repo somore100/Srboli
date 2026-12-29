@@ -1,5 +1,7 @@
 # core/encode_core.py - encoding and decoding text, reading a JWT, estimating tokens.
 # Pure Python, no Kivy. Nothing here is saved or sent anywhere.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import base64
 import binascii
 import codecs

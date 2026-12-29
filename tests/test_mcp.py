@@ -1,6 +1,8 @@
 # tests/test_mcp.py - python3 tests/test_mcp.py  (no Kivy)
 # The MCP server: off by default, only what the user allowed, files only inside allowed
 # folders, no option injection, and the AI can't change its own permissions.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import io, json, os, subprocess, sys, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)

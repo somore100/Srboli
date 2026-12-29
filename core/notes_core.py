@@ -1,6 +1,8 @@
 # core/notes_core.py - notebook pages, the diary and calendar entries. No Kivy.
 # Three separate files under <data>/notes. A file that can't be parsed is set
 # aside by read_json, so saving never writes over it.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import datetime
 import os
 

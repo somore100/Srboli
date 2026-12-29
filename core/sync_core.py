@@ -11,6 +11,8 @@
 # so a mistake can be undone by moving the file back. Folder A is never
 # changed. A stopped or crashed sync is safe: every file is handled on its
 # own (copy to a temp name, then rename), so running again carries on.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import os
 import shutil

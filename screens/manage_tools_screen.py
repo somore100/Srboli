@@ -1,6 +1,8 @@
 # screens/manage_tools_screen.py - remove tools for good, or bring them back.
 # (Settings only hides a tool from the Dashboard; a removed tool is also not
 # built at start-up and can't be opened by a shortcut.)
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 from kivy.metrics import dp, sp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button

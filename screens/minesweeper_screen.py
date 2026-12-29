@@ -18,6 +18,8 @@
 #     per difficulty saved in <data dir>/minesweeper/scores.json.
 #   - Wrong flags are marked when you lose; mines left counter can go negative
 #     like the classic game; the cell you lost on is highlighted.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import os
 import json

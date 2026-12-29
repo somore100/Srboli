@@ -1,4 +1,6 @@
 # screens/ai_format_popup.py - "copy the format, paste the answer": see core/ai_format.py.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 from kivy.core.clipboard import Clipboard
 from kivy.metrics import dp, sp
 from kivy.uix.boxlayout import BoxLayout

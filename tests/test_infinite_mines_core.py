@@ -1,4 +1,6 @@
 # tests/test_infinite_mines_core.py - no display needed (python3 tests/test_infinite_mines_core.py)
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import json, os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from core import infinite_mines_core as im

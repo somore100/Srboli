@@ -1,4 +1,6 @@
 # The speed test recommends a start-up setting, and the Tests page can apply it.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys, tempfile
 os.environ["KIVY_NO_ARGS"] = "1"
 os.environ["SRBOLI_CONFIG_FILE"] = os.path.join(tempfile.mkdtemp(), "c.json")

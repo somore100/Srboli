@@ -2,6 +2,8 @@
 # word, the others guess it in chat. The HOST runs the game (Hub, pure logic) and a small
 # TCP layer (Server / Client, newline-delimited JSON) connects players on the same network.
 # The host's own player joins through the same loopback connection as everyone else.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import json
 import random
 import socket

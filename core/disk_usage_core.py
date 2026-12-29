@@ -6,6 +6,8 @@
 #   scan(root, progress, cancelled)  -> Scan
 #   rows(node)                       -> the lines for one folder (biggest first)
 #   Scan.largest / Scan.types / Scan.total ...
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import heapq
 import os

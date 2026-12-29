@@ -4,6 +4,8 @@
 # profile can change between messages: the whole conversation goes to the new one).
 # Long chats are trimmed from the front so a request stays under ai_core.MAX_TEXT.
 # Chats live in memory; saving them to the device is a switch the user turns on.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 
 import app_data

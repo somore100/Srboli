@@ -1,5 +1,7 @@
 # The Windows build compiles with Python 3.10 and some systems still run 3.11: every file must
 # be valid there too, not only on the newer Python the tests run on.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import shutil
 import subprocess

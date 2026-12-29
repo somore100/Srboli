@@ -6,6 +6,8 @@
 # World coordinates: x grows right, y grows DOWN (like a web page). An object occupies the box
 # (x, y, w, h) and is turned `rot` degrees clockwise about its centre.
 # Relations: obj["parent"] is the id of the frame or group that holds it (or None).
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import copy
 import io
 import json

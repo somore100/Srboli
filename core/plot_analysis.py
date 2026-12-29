@@ -3,6 +3,8 @@
 #
 #   roots / extrema / intersections / derivative / tangent   numeric analysis
 #   parse_input                                              the single input bar
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import ast
 import math
 import re

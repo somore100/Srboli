@@ -5,6 +5,8 @@
 # Only for videos you may download: your own uploads, free-licensed or public-domain
 # media, or sites whose terms allow it. Many sites (YouTube among them) forbid
 # downloading in their terms of service.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import glob
 import importlib.util
 import os

@@ -5,6 +5,8 @@
 # markers (or the selection is wrapped); colours come from swatches or the
 # colour wheel, so nobody has to type a hex code. "Preview" swaps the text
 # box for the rendered Markdown (screens/md_view.py).
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import os
 

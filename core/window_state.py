@@ -1,6 +1,8 @@
 # core/window_state.py - remember the desktop window's size and position.
 # restore() runs before the window exists (it only sets Kivy Config values);
 # save() runs when the app stops. Never raises; nothing happens on Android.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 
 from core.jsonio import read_json, write_json_atomic

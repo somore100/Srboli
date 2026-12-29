@@ -1,6 +1,8 @@
 # screens/gallery_simple.py - Gallery Sorter's "Simple view": one big picture, Undo / Next /
 # Delete (which asks first), and the albums as a grid, the ones used last first. The sorting itself (and the
 # picture, moved in from the full view) is screens/gallery_sorter_screen.py.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import time
 

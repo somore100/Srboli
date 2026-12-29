@@ -1,6 +1,8 @@
 # Programs Srboli starts get the user's own library path. A copy of Srboli itself has to
 # set up its bundled libraries again: without that it looked for libbz2 on the system,
 # and on Fedora File Inspector failed when the self-test was started from inside the app.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import subprocess
 import sys

@@ -23,6 +23,8 @@
 #     restricts to image extensions, and Base64 -> File writes the exact
 #     decoded bytes to whatever filename you choose — image preview is
 #     attempted opportunistically, not required.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import os
 import time

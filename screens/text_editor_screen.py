@@ -3,6 +3,8 @@
 # and a Raw / Styled view toggle (Markdown-style rendering, like GitHub)
 # Draw tab REMOVED (txt can't store drawings)
 # Saves internally (app data) AND can export to chosen location
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import os
 import json

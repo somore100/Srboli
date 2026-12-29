@@ -1,6 +1,8 @@
 # core/sliders.py - every slider in the app: a thin bar, filled up to the value, with a
 # narrow marker that shows exactly where you are; the value in a bubble while dragging; and
 # fine control, like a video player: drag the finger up, away from the bar, to move slowly.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 from kivy.core.text import Label as CoreLabel
 from kivy.graphics import Color, Rectangle, RoundedRectangle
 from kivy.lang import Builder

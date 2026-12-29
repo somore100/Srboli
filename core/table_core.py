@@ -10,6 +10,8 @@
 # formula by the editor (=SUM(A1:A5), =AVG, =COUNT, =MAX, =MIN or plain
 # arithmetic that may use cell references like =A1*2+B3); only the result is
 # stored. Nothing here calls eval().
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import ast
 import html as _html

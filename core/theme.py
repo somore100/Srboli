@@ -7,6 +7,8 @@
 # Themes are presets of the colour tokens below. The chosen one (Settings ->
 # "theme") is applied once at startup by install(), before any screen is
 # built, so a change needs a restart.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 
 from kivy.lang import Builder

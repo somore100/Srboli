@@ -1,6 +1,8 @@
 # core/vault_bio.py - the phone's side of the Vault: unlocking with a fingerprint
 # (java/.../VaultBiometric.java), and telling the phone's gallery about files.
 # Everything here does nothing on a computer.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 
 from kivy.clock import Clock

@@ -5,6 +5,8 @@
 #   spills    text bigger than the widget it sits in
 #   cut       text ending in "..." because its button or line is too narrow
 # The screens in STRICT must be clean. The others are reported ( --all lists everything).
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys, tempfile, time
 os.environ["KIVY_NO_ARGS"] = "1"
 os.environ["SRBOLI_DATA_DIR"] = tempfile.mkdtemp()

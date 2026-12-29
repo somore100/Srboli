@@ -6,6 +6,8 @@
 # daemon down — it just logs and moves on. `runner` is injectable so
 # tests can check exactly what would have been run without needing the
 # real notifier installed.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import os
 import time

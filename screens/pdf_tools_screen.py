@@ -1,6 +1,8 @@
 # screens/pdf_tools_screen.py - the PDF tab of File Converter: merge PDFs into one, or split one apart (every
 # page, N pages per file, or pick pages into a new file). Originals are never changed:
 # results go to a "srboli_pdf" folder next to the first file. Logic: core/pdf_tools_core.py.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import threading
 

@@ -12,6 +12,8 @@
 # Bodies are Markdown (screens/md_parse.py); this module also turns the whole
 # outline into one Markdown text or one HTML page. A body line that is only
 # [[table:Name]] stands for the document's table of that name (core/table_core.py).
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import html as _html
 import re

@@ -1,5 +1,7 @@
 # Add-ons and helper downloads. No network and nothing of the user's: stand-ins for GitHub.
 # run: python3 tests/test_addons.py
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import hashlib
 import io
 import json

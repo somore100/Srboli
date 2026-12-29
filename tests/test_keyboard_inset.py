@@ -1,5 +1,7 @@
 # tests/test_keyboard_inset.py - xvfb-run -a python3 tests/test_keyboard_inset.py  (kivy screens.)
 # The keyboard must never cover the Learn / Math Steps answer boxes.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from kivy.core.window import Window

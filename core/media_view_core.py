@@ -1,5 +1,7 @@
 # core/media_view_core.py - what the Media Player shows: pictures, videos and sounds in
 # one list, in the order they were added. No Kivy.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 
 from core import image_view_core

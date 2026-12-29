@@ -1,4 +1,6 @@
 # core/macro_core.py - click/drag automation macros (model, planner, save/load). No Kivy.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import re
 

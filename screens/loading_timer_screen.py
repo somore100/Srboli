@@ -7,6 +7,8 @@
 # The action is read when the timer FINISHES, so you can change it while the
 # timer is running. Elapsed time uses a monotonic clock, so it stays correct
 # even if frames are skipped or the app was paused for a while.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import sys
 import os

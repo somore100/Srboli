@@ -1,6 +1,8 @@
 # screens/permission_pictures.py - "allow it" steps as small drawn pictures of the
 # phone's Settings pages, with the thing to press ringed. Drawn here (no image
 # files), so it shows the same on any screen size.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 from kivy.graphics import Color, Ellipse, Line, RoundedRectangle
 from kivy.metrics import dp, sp
 from kivy.uix.boxlayout import BoxLayout

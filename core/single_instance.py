@@ -4,6 +4,8 @@
 # process dies, so a crash never leaves a stale lock behind. Two instances
 # writing the same JSON files would race, so the second launch backs off.
 # Set SROBOLI_MULTI=1 to skip the check (for development).
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import sys
 

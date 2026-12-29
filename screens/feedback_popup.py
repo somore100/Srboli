@@ -2,6 +2,8 @@
 # feedback_kit). Sending and the hardware lookup run in threads, so the UI
 # never freezes; system information is collected only after the box is
 # ticked, shown on screen exactly as it will be sent, and left out otherwise.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import threading
 
 from kivy.clock import Clock

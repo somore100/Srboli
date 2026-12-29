@@ -1,4 +1,6 @@
 # tests/test_learn_order.py - Learn word-bank ('order') questions: core rules and the tap-to-build screen.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys, json, tempfile, random
 os.environ["KIVY_NO_ARGS"] = "1"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

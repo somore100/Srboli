@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Whole local check before tagging: every test file + the app's own screen
 # selftest. Usage (from the repo root):  xvfb-run -a bash tests/run_all.sh
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 cd "$(dirname "$0")/.." || exit 1
 PY=${PYTHON:-.venv/bin/python3}
 fail=0

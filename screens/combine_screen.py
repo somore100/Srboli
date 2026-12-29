@@ -1,5 +1,7 @@
 # screens/combine_screen.py - "Combine": add files, set their order, make one file out of
 # them: text files into one text, pictures and video frames into one picture.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import threading
 

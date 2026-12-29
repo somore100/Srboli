@@ -3,6 +3,8 @@
 # Watch something that goes quiet when a task ends (a program, uploads, CPU, disk) and
 # then shut down / sleep / just notify, after a 60 second countdown you can cancel.
 # Desktop only (a phone app can't power the phone off). Logic: core/when_done_core.py.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import threading
 import time

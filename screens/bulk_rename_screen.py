@@ -2,6 +2,8 @@
 # Pick a folder, stack rules (replace, case, numbers, dates, ...), look at the
 # live preview (old -> new, problems in red), press Rename. Undo puts the names
 # back. The logic is in core/bulk_rename_core.py.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import os
 import time

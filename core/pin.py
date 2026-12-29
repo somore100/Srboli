@@ -1,5 +1,7 @@
 # core/pin.py - the "Pin" button: keep Srboli above other windows.
 # Desktop only: a phone app can't float over others this way.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 from kivy.core.window import Window
 from kivy.metrics import dp, sp
 from kivy.uix.boxlayout import BoxLayout

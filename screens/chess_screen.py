@@ -11,6 +11,8 @@
 #   - Undo takes back one move (two against the AI). The board flips for
 #     Black in two-player mode so each side plays from their own end (the
 #     "Board" button keeps it fixed instead).
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import threading
 

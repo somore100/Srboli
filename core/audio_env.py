@@ -4,6 +4,8 @@
 # whole window locked (seen on Pop!_OS: "Srboli is not responding" on opening a song).
 # ALSA reaches the same sound server without asking, so it goes first. This has to run
 # before anything starts sound.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import sys
 
 DRIVERS = "alsa,pulseaudio"                  # SDL tries them in this order

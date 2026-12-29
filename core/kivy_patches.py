@@ -9,6 +9,8 @@
 #
 # NOTE: Kivy's Clock/bind look callbacks up by function __name__, so every
 # replacement keeps the name of the method it replaces.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 
 TESTED_KIVY = "2.3.1"

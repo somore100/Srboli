@@ -1,5 +1,7 @@
 # screens/image_viewer_screen.py - "Image Viewer": one picture large, with the others in
 # its folder a swipe away. Pinch, double-tap or the mouse wheel zooms.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import threading
 

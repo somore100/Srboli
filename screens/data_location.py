@@ -3,6 +3,8 @@
 #
 # Moving runs in a thread (it can be a lot of files); app_data.set_data_dir
 # copies with verification and only switches once every file is safe.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import os
 import threading

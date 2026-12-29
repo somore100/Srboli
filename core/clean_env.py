@@ -7,6 +7,8 @@
 # PyInstaller keeps the user's original value in LD_LIBRARY_PATH_ORIG; this
 # restores it. install() makes subprocess.Popen use the clean environment
 # whenever the caller does not pass its own env.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import subprocess
 

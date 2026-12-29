@@ -1,6 +1,8 @@
 # screens/qr_screen.py - QR Code: make one from text, a link or Wi-Fi login, save it
 # as a picture, or read one from a picture (OpenCV on computers, ZXing on phones).
 # Logic: core/qr_core.py (own encoder, no extra library).
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import time
 

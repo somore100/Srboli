@@ -9,4 +9,6 @@
 #     def self_check(ctx): ...
 # in its module. ctx.folder is an empty folder to work in; raise to fail,
 # call ctx.skip("why") if it cannot run here.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 from core.checks.runner import check, main, run, run_app  # noqa: F401

@@ -1,6 +1,8 @@
 # core/android_copy.py - Android refuses part of what shutil.copy2 does after the data is
 # written (seen on a phone: "Permission denied", errno 13, from copy2, while a plain
 # copyfile works). The data matters; the extra file details are best effort.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import shutil
 

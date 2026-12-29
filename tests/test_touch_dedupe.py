@@ -1,4 +1,6 @@
 # tests/test_touch_dedupe.py - pure logic, no display needed.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from core.touch_dedupe import TouchDeduper

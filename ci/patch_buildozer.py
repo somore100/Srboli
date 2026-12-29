@@ -1,4 +1,6 @@
 # Make buildozer skip preview build-tools (e.g. 38.0.0rc1) when it picks the newest one.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import buildozer.targets.android as a
 
 path = a.__file__

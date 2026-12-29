@@ -1,4 +1,6 @@
 # core/regex_json_core.py - the logic of the Regex / JSON screen. Pure Python.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import json
 import re
 

@@ -2,6 +2,8 @@
 # A slice's size follows its weight, so the picture and the odds always agree: weight 2
 # is twice as wide (and twice as likely) as weight 1, weight 0.5 half as wide.
 # Angles are degrees, counter-clockwise from 3 o'clock (Kivy's maths convention).
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 POINTER = 0.0          # the arrow sits at the right edge, pointing at the wheel
 
 

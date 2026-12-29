@@ -1,5 +1,7 @@
 # core/presets.py - ready-made tool lists for Settings. A preset only hides
 # tools; nothing is deleted, and "Everything" shows them all again.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 _BASICS = ["text_editor", "basic_tools", "reminders", "loading_timer",
            "explorer", "converter", "qr", "notebook", "calendar",

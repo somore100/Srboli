@@ -2,6 +2,8 @@
 # AI is off by default and invisible; the Settings block saves; turning it on
 # (provider + tool ticked) shows the File Sorter and Text Editor buttons; the
 # editor only changes the text when "Use it" is pressed.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys, tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import app_data

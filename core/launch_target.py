@@ -1,6 +1,8 @@
 # core/launch_target.py - "open Srboli straight on one tool": the --open command-line flag,
 # turning words ("paint", "Drawing") into a tool route, and a small request file so a second
 # launch can hand its target to the copy that is already running. No Kivy.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import re
 import time

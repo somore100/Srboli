@@ -2,6 +2,8 @@
 # The Dashboard class is taken out of main.py's source (importing main.py would
 # configure the real window) and run against the real settings code and a temp
 # data folder.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys, ast, time, tempfile
 from unittest.mock import MagicMock
 os.environ["KIVY_NO_ARGS"] = "1"

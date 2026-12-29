@@ -5,6 +5,8 @@
 # Settings. This file only decides what a RUNNING service is allowed to do;
 # each flag is re-read on every scheduler tick, so changing one takes
 # effect within seconds (the UI also sends "reload" to apply it at once).
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import os
 import json

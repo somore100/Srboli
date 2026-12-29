@@ -1,5 +1,7 @@
 # screens/incoming_popup.py - "Getting video.mp4..." while a file shared with Srboli is
 # copied (Android, core/android_intent.py).
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 from kivy.metrics import dp, sp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button

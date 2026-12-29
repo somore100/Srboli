@@ -1,4 +1,6 @@
 # core/sudoku_core.py - Sudoku: puzzles with exactly one answer, notes and undo (Kivy-free).
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import random
 
 LEVELS = {"Easy": 40, "Medium": 32, "Hard": 26}     # numbers given (fewer is harder)

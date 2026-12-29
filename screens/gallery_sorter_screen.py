@@ -5,6 +5,8 @@
 # - Frame strip as toggle option (not auto-load, prevents lag)
 # - Undo, subfolder sort buttons, multi-source
 # - On a phone starts on the camera folder; "Simple view" (screens/gallery_simple.py)
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import os, sys, json, shutil, threading, subprocess, time, math
 

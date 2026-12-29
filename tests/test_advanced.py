@@ -1,5 +1,7 @@
 # The simple screens: the main path is in view, the rest opens under "Advanced", and
 # Fast Copy's one button does the whole job.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import sys
 import tempfile

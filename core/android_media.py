@@ -7,6 +7,8 @@
 # Every function returns None / False on any failure instead of raising, so
 # callers can fall back gracefully. Safe to import anywhere: jnius is only
 # imported inside the functions.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import mimetypes
 
 

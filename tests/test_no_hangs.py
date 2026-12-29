@@ -1,5 +1,7 @@
 # tests/test_no_hangs.py - a job that never answers must not freeze the screen:
 # Cancel works at once, the wait is shown, and late answers are ignored.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys, tempfile, threading, time
 os.environ["KIVY_NO_ARGS"] = "1"
 os.environ["SRBOLI_CONFIG_FILE"] = os.path.join(tempfile.mkdtemp(), "c.json")

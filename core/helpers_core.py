@@ -3,6 +3,8 @@
 # They go into Srboli's own "tools" folder, which is put at the END of PATH, so a copy the
 # computer already has always wins. Every download is checked against the SHA-256 its
 # publisher lists; without one nothing is installed.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import json
 import os
 import platform

@@ -1,5 +1,7 @@
 # core/integrity.py - is a file damaged? It is read the way the program that uses it would
 # read it. Nothing is changed or repaired. No Kivy.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import gzip
 import importlib
 import json

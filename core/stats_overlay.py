@@ -1,5 +1,7 @@
 # core/stats_overlay.py - how to start System Stats' little always-on-top window. It is
 # a process of its own (Kivy allows one window). No Kivy here.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import sys
 

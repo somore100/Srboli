@@ -2,6 +2,8 @@
 # The background watcher must not move files that are still being written, empty,
 # open in another program or locked by an editor - and must pick them up on a
 # later pass once they are fine. Real files, real second process.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys, time, tempfile, subprocess
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import app_data

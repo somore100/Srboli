@@ -1,5 +1,7 @@
 # core/color_core.py - colour maths and the saved palette for the Colour Picker. Pure Python
 # (Pillow only for grabbing the screen / reading a picture).
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import re
 

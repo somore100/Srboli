@@ -1,6 +1,8 @@
 # screens/spin_screen.py
 # Wheel of Names (the Wheel tab of Randomizer Tools) — fixed rendering, proper segment highlighting,
 # numbers wheel mode, weight display
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import os
 import random

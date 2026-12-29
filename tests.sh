@@ -4,6 +4,8 @@
 #   ./tests.sh            everything: the test files, then every tool doing real work
 #   ./tests.sh tools      only the per-tool checks (about a minute)
 #   ./tests.sh app PATH   the per-tool checks inside a built Srboli (binary or AppImage)
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 set -u
 cd "$(dirname "$(readlink -f "$0")")" || exit 1
 PY=${PYTHON:-.venv/bin/python3}

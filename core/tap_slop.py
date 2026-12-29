@@ -5,6 +5,8 @@
 # dragging (a slow scroll), the button still counted the lift as a click as
 # long as it ended on a button. Here every ButtonBehavior remembers the
 # touch moved further than SLOP, and swallows the release: no click.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import math
 
 from kivy.metrics import dp

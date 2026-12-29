@@ -1,5 +1,7 @@
 # tests/test_sync_screen.py - needs a display (kivy). Folder Sync drives the
 # real engine: Sync stays disabled until a preview, then mirrors one way.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys, tempfile, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import app_data

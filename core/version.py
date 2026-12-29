@@ -2,6 +2,8 @@
 # Bump it every build: it is shown on the dashboard footer and must match
 # `version =` in buildozer.spec (Android derives its versionCode from that,
 # and a higher versionCode is what lets a new APK install over the old one).
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 VERSION = "6.1.1"
 APP_NAME = "Srboli"
 

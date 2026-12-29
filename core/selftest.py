@@ -4,6 +4,8 @@
 # exactly what main.try_import does, without opening a window. Results go to
 # outfile too (a windowed Windows exe has no console). The last line is
 # "SELFTEST OK" or "SELFTEST FAILED"; the exit code is 0 / 1.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import importlib
 import os
 import sys

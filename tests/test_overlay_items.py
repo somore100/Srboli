@@ -1,4 +1,6 @@
 # tests/test_overlay_items.py - the floating button's ring list and its screen (kivy screens.)
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from core import overlay_android as o

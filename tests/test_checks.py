@@ -1,4 +1,6 @@
 # tests/test_checks.py - the built-in per-tool checks: safety and reporting.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import subprocess
 import sys

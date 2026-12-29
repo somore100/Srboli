@@ -1,5 +1,7 @@
 # screens/converted/morse_screen.py
 # Improved: copy button, conversion history, cleaner layout, punctuation support
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 from kivy.uix.screenmanager import Screen
 from kivy.uix.boxlayout import BoxLayout

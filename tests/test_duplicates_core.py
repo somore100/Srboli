@@ -1,5 +1,7 @@
 # Duplicate finder: only identical contents count, the last copy is never removed, and a
 # file that changed since the search is left alone. No Kivy.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import sys
 import tempfile

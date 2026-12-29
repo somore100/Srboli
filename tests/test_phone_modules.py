@@ -1,5 +1,7 @@
 # The Android build's Python has no lzma (and may lack bz2 or sqlite3). Every tool must
 # still load: File Inspector once didn't, because of one import at the top of a file.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import importlib
 import io
 import os

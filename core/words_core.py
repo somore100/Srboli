@@ -1,6 +1,8 @@
 # core/words_core.py - the three word games (Kivy-free).
 # core/words/dictionary.txt: every accepted English word of 3 to 6 letters, from Grady
 # Ward's Moby lexicon (public domain). common.txt: everyday words, the ones asked for.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import random
 from collections import Counter

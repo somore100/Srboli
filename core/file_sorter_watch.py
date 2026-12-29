@@ -15,6 +15,8 @@
 #     "copy" rule can't copy the same file every poll.
 #   * files already inside a rule's destination folder are ignored, so a
 #     "move into a subfolder of the watched folder" rule can't loop.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import json
 import time

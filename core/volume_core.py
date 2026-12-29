@@ -1,6 +1,8 @@
 # core/volume_core.py - share many files past an upload limit: pack them into
 # volumes no bigger than the limit (folders or zips), cutting files that are
 # bigger than one volume into parts, and put everything back together.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import fnmatch
 import hashlib
 import json

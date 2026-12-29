@@ -1,4 +1,6 @@
 # tests/test_studio_screen.py - xvfb-run -a python3 tests/test_studio_screen.py  (kivy screens.)
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from kivy.core.window import Window

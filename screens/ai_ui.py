@@ -2,6 +2,8 @@
 #   ai_button_state(btn, tool)   show the button only while the AI is allowed
 #   ask(title, hint, on_submit)  a popup with a text box
 #   work(fn, done)               run fn off the UI thread; done(result, error)
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import threading
 

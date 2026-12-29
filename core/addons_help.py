@@ -2,6 +2,8 @@
 # with fields and tick boxes can be built for it. Knows the usual layouts (argparse, click,
 # clap, commander) and makes a fair guess at hand-written ones; what it misses can still be
 # typed into the "extra arguments" box.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import re
 
 _HEAD = re.compile(r"^\s{0,2}([A-Za-z][A-Za-z ]*?)\s*:\s*$")

@@ -1,4 +1,6 @@
 # The Add-ons, Tests and helper widgets. needs a display: xvfb-run -a python3 tests/test_addons_screen.py
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import sys
 import tempfile

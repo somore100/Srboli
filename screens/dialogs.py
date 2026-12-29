@@ -1,4 +1,6 @@
 # screens/dialogs.py - small popups shared by several screens.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout

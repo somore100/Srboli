@@ -1,5 +1,7 @@
 # tests/test_android_player.py - the Music Player's Android backend with a fake
 # PlayerService (no phone needed). No display needed.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from core import android_player as ap

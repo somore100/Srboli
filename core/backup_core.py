@@ -23,6 +23,8 @@
 # A backup only "exists" once its manifest is written (last, atomically). A
 # backup that was stopped or crashed has no manifest and is removed/ignored.
 # Nothing is ever deleted from the source, and a restore never overwrites.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import hashlib
 import os

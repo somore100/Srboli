@@ -1,5 +1,7 @@
 # Videos without bundled codecs: reading ffprobe's answer, real frames from ffmpeg, the
 # build check for GPL files, and ffplay being taken from a download only when it's there.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import io
 import os
 import shutil

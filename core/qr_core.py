@@ -5,6 +5,8 @@
 # make() returns the module matrix (list of rows of bools); to_png() saves it.
 # scan_image() decodes a picture with OpenCV when it is installed (computer
 # builds); on Android it returns (None, reason) instead.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 
 # level -> version -> (ec codewords per block, [(blocks, data codewords per block), ...])

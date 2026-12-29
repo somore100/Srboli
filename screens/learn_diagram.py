@@ -1,6 +1,8 @@
 # screens/learn_diagram.py - draws the small diagrams a Learn item can carry
 # (core/learn_core.norm_diagram checks them): flow (boxes and arrows), bars, table,
 # numberline. Plain Kivy canvas, redrawn when the size changes.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 from kivy.animation import Animation
 from kivy.core.text import Label as CoreLabel
 from kivy.graphics import Color, Line, Rectangle, RoundedRectangle, Triangle

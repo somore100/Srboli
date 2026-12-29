@@ -1,5 +1,7 @@
 # screens/tests_screen.py - the Tests page: one tool or all of them, how long tools take to
 # build, and whether anything is cramped at this window size (core/checks).
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
 import threading
 

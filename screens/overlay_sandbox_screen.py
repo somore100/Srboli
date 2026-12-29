@@ -2,6 +2,8 @@
 # a master bubble with a radial menu, a calculator bubble, a recorder bubble (simulated) and the
 # click/drag macro tool. The real system-wide overlays need an Android service and the overlay
 # permission; everything here runs inside the app, so it works unsigned and on desktop too.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import math
 
 from kivy.animation import Animation

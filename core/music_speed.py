@@ -1,6 +1,8 @@
 # core/music_speed.py - playing faster or slower on computers. pygame cannot change speed,
 # so ffmpeg writes a copy at the new speed (the pitch stays) into a temporary folder.
 # Phones change speed inside PlayerService instead. No Kivy.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import atexit
 import os
 import shutil

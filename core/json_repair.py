@@ -4,6 +4,8 @@
 # commas and put // comments in. loads_tolerant() fixes those, tells you what it
 # changed, and when the text is still broken raises a ValueError that names the
 # line and column and shows the bad spot - short enough to copy back to the AI.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import json
 import re
 

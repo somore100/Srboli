@@ -1,5 +1,7 @@
 # screens/srboliai_popup.py - set up SrboliAI: what this computer can run, what
 # it costs in disk space, download with progress and Cancel, use it, remove it.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import threading
 
 from kivy.clock import Clock

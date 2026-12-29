@@ -3,6 +3,8 @@
 # Folders (as a tree, bars, columns or a map), Largest files, By kind, and Duplicates
 # (the one tab that can remove anything: ticked copies, to the trash, after asking).
 # Logic: core/disk_usage_core.py, core/duplicates_core.py.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 import os
 import threading

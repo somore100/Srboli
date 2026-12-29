@@ -1,6 +1,8 @@
 # core/permissions.py - which Android permission a tool needs, and when to ask.
 # The app no longer asks for everything at startup: a tool asks the first time
 # it is opened, with a one-line reason. Kivy-free, so it is unit-testable.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 
 # Every tool that browses the phone's shared storage. Without "all files
 # access" Android lists folders such as Music as EMPTY (no error), which looked

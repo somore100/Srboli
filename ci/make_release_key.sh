@@ -3,6 +3,8 @@
 # Run it once, yourself:  bash ci/make_release_key.sh
 # The key stays in ~/srboli-release-key/. Back that folder up and remember the
 # password: without both, later updates cannot be signed.
+# SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
+# SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 set -euo pipefail
 REPO="${SRBOLI_REPO:-somore100/Srboli}"
 DIR="${SRBOLI_KEY_DIR:-$HOME/srboli-release-key}"
