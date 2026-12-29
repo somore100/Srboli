@@ -256,6 +256,7 @@ Latest release: **6.1.1**.
 **New in 5.86 (some of it still being tried on real devices)**
 
 - Add-ons: turn another command-line program (a GitHub project or one you have) into a screen; arrange its fields; go back to a version that worked.
+- Add-ons run in a **sandbox** on Linux (needs `bubblewrap`): they see the folder and files you give them, not the rest of your home folder, and have no internet unless you allow it. Windows and macOS have no sandbox yet.
 - Helper programs: Srboli can download ffmpeg and yt-dlp, checked against their published checksums (on by default, switch in Settings).
 - Tests page: one tool or all, how long tools take to build, and what is cramped at your window size (on phones too).
 - Settings: one choice for when tools are built, instead of two tick boxes.

@@ -17,11 +17,16 @@ from kivy.uix.textinput import TextInput
 from core import addons_core as A
 from core import theme
 from core.tickbox import TickBox
+from core.export_core import export_dir
 from screens.backup_screen import pick_folder
+from screens.dialogs import confirm_popup
 from screens.scaffold import ToolScreen
 
 WARNING = ("This runs someone else's program on your computer, and it can reach your files. "
            "Only add what you trust.")
+BOXED_WARNING = ("This is someone else's program. It is installed and run in a sandbox: it sees "
+                 "the folder and files you give it, and has no internet unless you allow it. A "
+                 "sandbox lowers the risk, it does not remove it: only add what you trust.")
 OUTPUT_LINES = 500
 
 
@@ -153,7 +158,7 @@ class AddonsScreen(ToolScreen):
         box = BoxLayout(orientation="vertical", padding=dp(8), spacing=dp(8))
         sv, col = _column()
         col.add_widget(_text(made["say"], 13))
-        col.add_widget(_text(WARNING, 12, (0.95, 0.7, 0.55, 1)))
+        col.add_widget(_text(WARNING if A.box.available() else BOXED_WARNING, 12, (0.95, 0.7, 0.55, 1)))
         box.add_widget(sv)
         row = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(6))
         box.add_widget(row)
@@ -230,11 +235,15 @@ class AddonsScreen(ToolScreen):
             col.add_widget(_text("Its help lists no options here. Type any in the box below.",
                                  12, theme.MUTED))
         self.body.add_widget(sv)
+        if not self.arranging:
+            self.body.add_widget(self._safety_row())
         if self.arranging:
             self.body.add_widget(_btn("Put everything back as it was", self.reset_arrange, 36))
             return
         self.extra = self._line("Extra arguments", saved.get("\0extra", ""))
         self.folder = self._line("Run in folder", self._values.get(addon["id"], ""), folder=True)
+        if A.sandboxed(addon):
+            self.folder.hint_text = "empty: Download/Srboli add-ons"
         self.extra.bind(text=lambda w, v: (saved.__setitem__("\0extra", v), self.preview()))
         self.folder.bind(text=lambda w, v: self._values.__setitem__(addon["id"], v))
         self.shown = _text("", 11, (0.7, 0.85, 1, 1))
@@ -254,6 +263,41 @@ class AddonsScreen(ToolScreen):
         self.answer.bind(on_text_validate=self._send)
         self.body.add_widget(self.answer)
         self.preview()
+
+    def _safety_row(self):
+        why = A.box.available()
+        if why:
+            return _text("No sandbox: it can reach your files. " + why, 11, (0.95, 0.7, 0.55, 1))
+        on = A.sandboxed(self.addon)
+        net = not on or self.addon.get("network", False)
+        row = BoxLayout(size_hint_y=None, height=dp(34), spacing=dp(6))
+        row.add_widget(_btn(f"Sandbox: {'on' if on else 'off'}", self.toggle_sandbox, 0))
+        row.add_widget(_btn(f"Internet: {'allowed' if net else 'blocked'}", self.toggle_network, 0,
+                            disabled=not on))
+        return row
+
+    def toggle_sandbox(self):
+        def put(on):
+            self.addon["sandbox"] = on
+            A.save(self.addon)
+            self.draw()
+        if not A.sandboxed(self.addon):
+            return put(True)
+        confirm_popup("Turn the sandbox off?", f"{self.addon['name']} will reach all your files "
+                      "and the internet.", lambda: put(False), "Turn off")
+
+    def toggle_network(self):
+        self.addon["network"] = not self.addon.get("network", False)
+        A.save(self.addon)
+        self.draw()
+
+    def _work_folder(self):
+        """Where it runs when no folder is chosen."""
+        if not A.sandboxed(self.addon):
+            return os.path.expanduser("~")
+        path = os.path.join(export_dir(), "Srboli add-ons", A._slug(self.addon["name"]))
+        os.makedirs(path, exist_ok=True)
+        return path
 
     def _line(self, label, value, folder=False):
         row = BoxLayout(size_hint_y=None, height=dp(34), spacing=dp(6))
@@ -371,7 +415,7 @@ class AddonsScreen(ToolScreen):
     def run(self):
         if self.running:
             return
-        folder = self.folder.text.strip() or os.path.expanduser("~")
+        folder = self.folder.text.strip() or self._work_folder()
         if not os.path.isdir(folder):
             return self._out(f"No such folder: {folder}")
         missing = [f["label"] for f in A.fields(self.addon, self.command)
@@ -396,8 +440,8 @@ class AddonsScreen(ToolScreen):
                     self.stop_btn.disabled = True
             Clock.schedule_once(finish)
         try:
-            argv = self.argv()
-            self._lines = []
+            argv = A.boxed(self.addon, self.argv(), folder)
+            self._lines = [f"(in {folder})"]
             self.running = A.Running(argv, folder, self._out, over)
         except A.AddonError as e:
             return self._out(str(e))

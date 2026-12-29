@@ -40,7 +40,7 @@ def close():
 
 senders = ["picture_text", "text_workbench", "compressor", "speech", "script_mode", "text_editor",
            "full_editor", "explorer", "disk_space", "backup", "file_sorter", "sync",
-           "fast_transfer", "sticker", "volumes", "gallery"]
+           "fast_transfer", "sticker", "volumes", "gallery", "device_share"]
 for route in senders:
     screen = make(route)
     data = screen.send_out()

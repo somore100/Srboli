@@ -6,6 +6,7 @@ import time
 
 os.environ["KIVY_NO_ARGS"] = "1"
 os.environ["SRBOLI_DATA_DIR"] = tempfile.mkdtemp()
+os.environ["HOME"] = tempfile.mkdtemp()       # an unchosen run folder is made under it
 os.environ["SRBOLI_NO_DOWNLOADS"] = "1"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)

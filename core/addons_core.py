@@ -23,6 +23,7 @@ import urllib.request
 import zipfile
 
 from core import addons_help
+from core import sandbox_core as box
 from core.fetch import fetch, FetchError
 
 API = "https://api.github.com/repos/"
@@ -242,6 +243,14 @@ def _run(argv, cwd, log, cancelled, timeout=900):
         raise AddonError(f"{os.path.basename(argv[0])} failed:\n" + "\n".join(tail))
 
 
+def _boxed_run(folder, run):
+    """The installer may write only into the add-on's folder; it needs the internet."""
+    def go(argv, cwd, log, cancelled):
+        run(box.wrap(argv, cwd, read=[a for a in argv[1:] if os.path.isabs(a)],
+                     write=[folder], network=True, building=True), cwd, log, cancelled)
+    return go
+
+
 def system_python():
     if not getattr(sys, "frozen", False):
         return sys.executable
@@ -378,6 +387,8 @@ def command_of(addon, version=None):
 def ask_help(argv, cwd):
     """What the program prints for these arguments ("" when it prints nothing)."""
     env = dict(os.environ, COLUMNS="100", NO_COLOR="1", TERM="dumb", PYTHONIOENCODING="utf-8")
+    if not box.available():
+        argv = box.wrap(argv, cwd, read=[cwd] if cwd else [], env=env)
     try:
         done = subprocess.run(argv, cwd=cwd, capture_output=True, timeout=30, env=env,
                               stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
@@ -421,6 +432,8 @@ def install(made, addon=None, log=lambda line: None, cancelled=lambda: False,
     shutil.rmtree(folder, ignore_errors=True)
     os.makedirs(folder)
     try:
+        if run is _run and addon.get("sandbox", True) and not box.available():
+            run = _boxed_run(folder, run)
         command = _build(made, folder, log, cancelled, run, fetcher)
         version = {"id": made["version"], "kind": made["kind"], "command": command, "works": False,
                    "added": time.strftime("%Y-%m-%d %H:%M")}
@@ -539,6 +552,26 @@ def build_argv(addon, command="", values=None, extra=""):
         else:
             argv += [f["name"], value]
     return argv + tail + split(extra or "")
+
+
+def sandboxed(addon):
+    """Run it in the sandbox? On unless turned off for this add-on."""
+    return addon.get("sandbox", True) and not box.available()
+
+
+def boxed(addon, argv, cwd):
+    """argv as it is to be started: in the sandbox, when this add-on has one."""
+    if not sandboxed(addon):
+        return argv
+    import app_data
+    private = [app_data.get_data_dir()]
+    if box.too_wide(cwd, private):
+        raise AddonError("The sandbox cannot give it your whole home folder or Srboli's own "
+                         "data. Choose a folder inside, or turn the sandbox off.")
+    env = dict(os.environ, NO_COLOR="1", PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
+    return box.wrap(argv, cwd, read=[version_dir(addon, addon["current"])]
+                    + box.arguments(argv, cwd, private), write=[cwd],
+                    network=addon.get("network", False), env=env)
 
 
 class Running:

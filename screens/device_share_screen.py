@@ -82,10 +82,11 @@ class DeviceShareScreen(ToolScreen):
         super().__init__(**kw)
         self.paths = []
         self.received = []
+        self.received_text = ""
         self.mode = "send"
         self.receiver = self.sender = self.popup = self.hearing = None
         self.folder = os.path.join(export_dir(), "Srboli received")
-        self.input = TextInput(hint_text="Or type text to send", size_hint_y=None, height=dp(90))
+        self.input = TextInput(hint_text="Or type text to send")
         self.address = TextInput(hint_text="Address, if it is not found", multiline=False,
                                  size_hint_y=None, height=dp(40))
         self.draw()
@@ -109,7 +110,9 @@ class DeviceShareScreen(ToolScreen):
             self.body.add_widget(w)
         self.body.add_widget(self.status)
         self.body.add_widget(self.bar)
-        self.body.add_widget(Widget())          # everything starts at the top
+        if self.mode == "receive":
+            self.body.add_widget(Widget())      # everything starts at the top (Send: the
+                                                # text box takes the spare room)
 
     def _send_page(self):
         self.chosen = _words()
@@ -268,7 +271,7 @@ class DeviceShareScreen(ToolScreen):
             self.bar.value = value
             self.status.text = f"Receiving... {value:.0%}"
         elif event == "done":
-            self.received = value["files"]
+            self.received, self.received_text = value["files"], value["text"]
             self.status.text = (f"Saved {len(value['files'])} file(s) in {self.folder}"
                                 if value["files"] else "Text received.")
             if value["text"]:
@@ -278,7 +281,7 @@ class DeviceShareScreen(ToolScreen):
             self.status.text = value
 
     def send_out(self):
-        return {"files": self.received}
+        return {"files": self.received, "text": self.received_text or self.input.text}
 
     # ── popups ──
     def _close_popup(self):

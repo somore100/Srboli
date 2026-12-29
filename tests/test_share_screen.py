@@ -52,7 +52,7 @@ until(lambda: there.popup is not None)
 there.popup.reply(True)
 until(lambda: here.status.text == "Sent." and there.received)
 assert os.listdir(there.folder) == ["[b]note.txt"] and here.sender is None
-assert there.send_out() == {"files": there.received}
+assert there.send_out() == {"files": there.received, "text": "some text"}
 
 there.on_leave()                                # leaving stops listening
 assert there.receiver is None
