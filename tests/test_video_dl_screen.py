@@ -131,6 +131,15 @@ s3 = vs.VideoDlScreen(name="v3")
 assert s3.folder == os.path.join(vs._downloads(), "Srboli", "Videos") and not s3._chosen
 write_json_atomic(vs._settings_path(), {"folder": vs._downloads(), "chosen": True})
 assert vs.VideoDlScreen(name="v4").folder == vs._downloads()
+# sound goes to Music, unless a folder was picked by hand
+videos, music = (os.path.join(vs._downloads(), "Srboli", k) for k in ("Videos", "Music"))
+write_json_atomic(vs._settings_path(), {"folder": videos, "format": "MP3 (sound only)", "chosen": False})
+s5 = vs.VideoDlScreen(name="v5")
+assert s5.folder == music and not s5._chosen, s5.folder
+s5.fmt.text = "Up to 720p"; assert s5.folder == videos
+s5.fmt.text = "Sound only"; assert s5.folder == music
+s6 = vs.VideoDlScreen(name="v6"); assert s6.folder == music and not s6._chosen   # not turned into a choice
+s6.set_folder(out); s6.fmt.text = "Up to 720p"; assert s6.folder == out
 print("video dl screen OK")
 
 # a yt-dlp the computer has may lack what the downloaded one has: ours stays on offer

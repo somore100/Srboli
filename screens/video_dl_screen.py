@@ -71,11 +71,12 @@ class VideoDlScreen(ToolScreen):
         self._busy = False
         st = read_json(_settings_path(), {}) or {}
         saved = st.get("folder")
-        if saved == _downloads() and not st.get("chosen"):
-            saved = None                # the old default, written down but never picked
+        # a default that was only written down is not a choice: it must still follow the format
+        if saved in (_default_folder(), _default_folder("Music")) or (saved == _downloads() and not st.get("chosen")):
+            saved = None
         self._chosen = bool(saved)
-        self.folder = saved or _default_folder()
         fmt = st.get("format") if st.get("format") in core.FORMATS else core.DEFAULT_FORMAT
+        self.folder = saved or self._kind_folder(fmt)
         self._paused = False
         self._done_urls, self._failed, self._retried = set(), {}, set()
         self._paths, self._current = [], ""
@@ -104,7 +105,7 @@ class VideoDlScreen(ToolScreen):
         self.fmt = Spinner(text=fmt, values=core.choices(core.has_ffmpeg()), font_size=sp(12))
         if fmt not in self.fmt.values:
             self.fmt.text = core.DEFAULT_FORMAT
-        self.fmt.bind(text=lambda *a: self._save())
+        self.fmt.bind(text=lambda *a: self._format_changed())
         orow.add_widget(self.fmt)
         pick = Button(text="Folder...", size_hint_x=None, width=dp(96), font_size=sp(12))
         pick.bind(on_release=lambda *a: self.choose_folder())
@@ -251,6 +252,16 @@ class VideoDlScreen(ToolScreen):
         if not android_media.view_file(self.last_file):
             self._say("No app on this phone could open it.", (1, 0.6, 0.55, 1))
 
+    def _kind_folder(self, label):
+        sound = core.FORMATS.get(label, ("", ""))[1] in ("audio", "mp3")
+        return _default_folder("Music" if sound else "Videos")
+
+    def _format_changed(self):
+        if not self._chosen:            # sound goes to Music, videos to Videos
+            self.folder = self._kind_folder(self.fmt.text)
+            self._show_folder()
+        self._save()
+
     def _save(self):
         try:
             write_json_atomic(_settings_path(), {"folder": self.folder, "format": self.fmt.text,
@@ -302,7 +313,7 @@ class VideoDlScreen(ToolScreen):
         start = self.folder                 # the default one is made on first use
         while not os.path.isdir(start) and os.path.dirname(start) != start:
             start = os.path.dirname(start)
-        pick_folder("Save videos to", start, self.set_folder)
+        pick_folder("Save downloads to", start, self.set_folder)
 
     def set_folder(self, folder):
         if folder and os.path.isdir(folder):
