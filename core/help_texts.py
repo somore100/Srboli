@@ -55,6 +55,10 @@ HELP = {
                   "in the word but elsewhere.\nLetters: make words from six letters; the dashes "
                   "are the ones still hidden.\nHangman: pick letters; six wrong ones pop every "
                   "balloon.",
+    "board": "+ Add puts a card on the wall. Drag cards to arrange them; drag the wall to "
+             "look around, pinch or scroll to zoom. Link, then tap two cards, ties them with a "
+             "string. Tap a card or a string and press Edit or Remove; double-tap a card to "
+             "edit it. New starts a board from a ready layout, and Save picture makes an image.",
     "sudoku": "Each row, column and box holds 1 to 9 once. Tap a cell, then a number. Notes "
               "writes small pencil numbers. A red number clashes with another. Your game is "
               "kept when you leave.",

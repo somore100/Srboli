@@ -12,11 +12,11 @@ PRESETS = [
         "learn", "math_steps", "plotter", "binary", "full_editor",
         "text_workbench", "compressor", "speech", "ai_chat", "clipboard",
         "pomodoro", "file_inspector", "drawing", "music", "video", "chess",
-        "minesweeper", "last_card", "word_games", "sudoku"]),
+        "minesweeper", "last_card", "word_games", "sudoku", "board"]),
     ("casual", "Casual", _BASICS + [
         "gallery", "music", "video", "video_dl", "drawing", "image_tools",
         "speech", "cleanup", "chess", "minesweeper", "random_tools",
-        "draw_guess", "last_card", "device_share", "word_games", "sudoku"]),
+        "draw_guess", "last_card", "device_share", "word_games", "sudoku", "board"]),
     ("developer", "Developer", _BASICS + [
         "text_workbench", "compressor", "script_builder", "binary", "ai_chat",
         "clipboard", "file_inspector", "volumes", "backup", "sync", "disk_space",

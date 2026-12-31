@@ -743,6 +743,15 @@ def sudoku(ctx):
     _eq(s.solve(puzzle, 2), [solution], "one answer")
 
 
+@check("board", home=True)
+def board(ctx):
+    from core import board_core as b
+    store = b.Store(ctx.folder)
+    made = store.new("mind")
+    store.save()
+    _eq(len(b.Store(ctx.folder).current.links), len(made.links))
+
+
 @check("notebook", home=True)
 def notebook(ctx):
     from core import notes_core as n

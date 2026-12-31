@@ -44,7 +44,7 @@ d = Dashboard(name="dashboard")
 d.manager = MagicMock()
 assert Window.width >= 700   # tests assume a desktop-sized window
 heads = [w.text for w in reversed(d._grid.children) if isinstance(w, Button) and w.text.startswith("[")]
-assert heads[0].startswith("[-]  Writing  (5)") and len(heads) == 9, heads
+assert heads[0].startswith("[-]  Writing  (6)") and len(heads) == 9, heads
 L = [t for t in tool_labels(d) if not t[:2] in ("R:", "P:")]; assert len(L) == len(st.effective_menu_order()), len(L)
 
 
@@ -171,7 +171,7 @@ cfg_ = st.load_settings(); cfg_["collapsed"] = []; st.save_settings(cfg_)
 st.update_dashboard_state(collapsed=[])
 d4 = Dashboard(name="d4"); d4.manager = MagicMock()
 heads = [w.text for w in reversed(d4._grid.children) if isinstance(w, Button) and w.text.startswith("[")]
-assert any("Writing  (6)" in h for h in heads) and any("Games  (10)" in h for h in heads), heads
+assert any("Writing  (7)" in h for h in heads) and any("Games  (10)" in h for h in heads), heads
 cfg_ = st.load_settings(); cfg_["group_overrides"] = {}; cfg_["start_collapsed"] = True; st.save_settings(cfg_)
 d5 = Dashboard(name="d5"); d5.manager = MagicMock()
 heads = [w.text for w in reversed(d5._grid.children) if isinstance(w, Button) and w.text.startswith("[")]

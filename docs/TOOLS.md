@@ -34,6 +34,7 @@
 | **Reminders** | To-do + timed reminders, daily/weekly repeats, desktop notifications via the background service. Reminders can be written by any AI: copy the format, paste the answer |
 | **Calendar** | A month at a time, short entries per day; reminders set for a date show there too |
 | **Notebook & Diary** | Several notebooks with pages, and a diary with one text per day and a month view; both save by themselves and export to a text file |
+| **Case Board** | Notes, people, photos, tags and clippings on a wall, joined by strings, like a detective's board. Cork, blueprint, whiteboard and neon looks; ready layouts for a case, a project plan, a family tree and a mind map; several boards, saved by themselves, and each can be saved as a picture |
 | **Fast Copy** | Copy or move a folder, several files at once. Files already there are compared by contents and handled by your rules; every copy is read back and checked at the end; a move removes an original only after that |
 | **Device Share** | Send files and text to another device running Srboli on the same network. Both show the same six digit code and the receiving side accepts; everything is encrypted, names are cleaned and nothing is written over |
 | **Backup** | Full, incremental and differential backups of a folder, with a preview first, a list of your backups and restore. Restoring never overwrites, deleting a backup is refused while later ones need it |
