@@ -9,7 +9,9 @@
 # SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import glob
 import importlib.util
+import json
 import os
+import time
 import platform
 import re
 import shutil
@@ -17,6 +19,7 @@ import signal
 import subprocess
 import sys
 import threading
+from urllib.parse import parse_qs, urlsplit
 
 TERMS_NOTE = ("Only download videos you have the right to: your own, free-licensed "
               "or public-domain ones, or where the site's terms allow it. Many sites, "
@@ -51,6 +54,85 @@ def clean_url(text):
 def all_urls(text):
     """Every http(s) link in pasted text, in order, each once."""
     return list(dict.fromkeys(u for u in map(clean_url, (text or "").split()) if u))
+
+
+LIST_LIMIT = 200            # a list is counted this far; a longer one is "more than"
+
+
+def surely_one(url):
+    """True when the link can only be one video (no need to look first). A video
+    that is also in a playlist counts: only the video is downloaded."""
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    if host == "youtu.be":
+        return len(parts.path) > 1
+    if host == "youtube.com" or host.endswith(".youtube.com"):
+        if parts.path == "/watch":
+            return "v" in parse_qs(parts.query)
+        return bool(re.match(r"/(shorts|live|embed)/[^/]+", parts.path))
+    return False
+
+
+def _count(info):
+    entries = info.get("entries")
+    return 1 if entries is None else sum(_count(e) for e in entries if e is not None)
+
+
+def list_of(info):
+    """(how many, title) when yt-dlp's answer is a list of several videos, else None."""
+    if not isinstance(info, dict) or info.get("entries") is None:
+        return None
+    count = _count(info)
+    return (count, str(info.get("title") or "")) if count > 1 else None
+
+
+def list_info(url, cancel=None):
+    """Look at a link without downloading it: (how many, title) for a channel,
+    playlist or search page, None for one video or when it can't be told (the
+    download then says what is wrong). Blocking: run it in a thread."""
+    url = clean_url(url)
+    if not url or surely_one(url):
+        return None
+    kind, where = backend()
+    if kind == "module" and not in_process():
+        kind, where = "program", [sys.executable, "-m", "yt_dlp"]
+    try:
+        if kind == "module":
+            import yt_dlp
+            fix_streams()
+            opts = {"extract_flat": "in_playlist", "noplaylist": True, "quiet": True,
+                    "no_warnings": True, "playlistend": LIST_LIMIT + 1, "socket_timeout": 20,
+                    "extractor_retries": 1, "ignore_no_formats_error": True}
+            if js_runtime() == "node":
+                opts["js_runtimes"] = {"node": {}}
+            with yt_dlp.YoutubeDL(opts) as y:
+                return list_of(y.extract_info(url, download=False))
+        if kind == "program":
+            head = list(where) if isinstance(where, (list, tuple)) else [where]
+            args = head + ["--flat-playlist", "-J", "--no-playlist", "--no-warnings",
+                           "--playlist-end", str(LIST_LIMIT + 1), "--socket-timeout", "20",
+                           "--extractor-retries", "1", "--", url]
+            return list_of(json.loads(_output_of(args, cancel)))
+    except Exception:
+        return None
+    return None
+
+
+def _output_of(command, cancel, limit=90):
+    """What a command prints; ended when cancelled or after `limit` seconds."""
+    flags = {"creationflags": 0x08000000} if os.name == "nt" else {"start_new_session": True}
+    proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                            text=True, errors="replace", **flags)
+    end = time.monotonic() + limit
+    try:
+        while True:
+            try:
+                return proc.communicate(timeout=0.2)[0]
+            except subprocess.TimeoutExpired:
+                if (cancel is not None and cancel.is_set()) or time.monotonic() > end:
+                    return ""
+    finally:
+        _kill_tree(proc)
 
 
 def module_version():

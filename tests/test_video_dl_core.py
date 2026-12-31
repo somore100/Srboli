@@ -155,6 +155,18 @@ if os.name != "nt":
             assert want and want in str(e), e
     assert open(log).read().count("--impersonate chrome") == 2
     v.module_version = real_import
+
+# one video or a list: known from the link for YouTube videos, else from what yt-dlp finds
+for one in ("https://youtu.be/abc", "https://www.youtube.com/watch?v=abc&list=PL1",
+            "https://m.youtube.com/shorts/abc"):
+    assert v.surely_one(one), one
+for more in ("https://www.youtube.com/@name", "https://www.youtube.com/playlist?list=PL1",
+             "https://www.youtube.com/results?search_query=relic", "https://youtu.be/",
+             "https://site.test/v/1", "https://notyoutube.com/watch?v=abc"):
+    assert not v.surely_one(more), more
+assert v.list_of({"title": "T", "entries": [{}, {"entries": [{}, {}]}, None]}) == (3, "T")
+assert v.list_of({"title": "one"}) is None and v.list_of({"entries": [{}]}) is None
+
 print("video dl core OK")
 
 # names phone storage and USB sticks accept, whatever the video is called

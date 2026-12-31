@@ -32,6 +32,8 @@ s.set_folder(out); assert s.folder == out
 s.fmt.text = "Sound only"
 s2 = vs.VideoDlScreen(name="v2"); assert s2.folder == out and s2.fmt.text == "Sound only"   # remembered
 
+found = {}
+core.list_info = lambda url, cancel=None: found.get(url)     # no network in tests
 calls = []
 def fake(url, folder, label, on_progress=None, cancel=None, on_line=None):
     calls.append((url, folder, label))
@@ -148,4 +150,19 @@ s._offer_program("program", "/usr/bin/yt-dlp")
 assert "Srboli's yt-dlp" in s.get_btn.text and not s.get_btn.disabled
 s._offer_program("module", "2099.1.1")
 assert s.get_btn.disabled
+
+# a whole list is asked about first: no downloads it, yes does
+got = []
+core.download = lambda url, folder, label, **k: got.append(url) or os.path.join(folder, "a.mp4")
+found["https://site.test/channel"] = (37, "Some channel")
+s.url_in.text = "https://site.test/channel"; s.start()
+assert wait(lambda: s._asking) and not got
+s._asking.no.dispatch("on_release")
+assert wait(lambda: not s._busy) and not got and "chose not" in s.status.text
+assert s.url_in.text == "https://site.test/channel"
+s.start()
+assert wait(lambda: s._asking)
+s._asking.yes.dispatch("on_release")
+assert wait(lambda: not s._busy) and got == ["https://site.test/channel"]
+
 print("own copy offered beside the computer's")

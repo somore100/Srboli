@@ -14,6 +14,7 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
 from kivy.uix.checkbox import CheckBox
 from kivy.uix.label import Label
+from kivy.uix.popup import Popup
 from kivy.uix.progressbar import ProgressBar
 from kivy.uix.spinner import Spinner
 from kivy.uix.textinput import TextInput
@@ -80,6 +81,7 @@ class VideoDlScreen(ToolScreen):
         self._paused = False
         self._done_urls, self._failed, self._retried = set(), {}, set()
         self._paths, self._current = [], ""
+        self._lists_ok, self._asking = set(), None      # lists you agreed to
         root = self.body
 
         root.add_widget(_wrap("[b]Note:[/b] " + core.TERMS_NOTE, 11,
@@ -332,6 +334,7 @@ class VideoDlScreen(ToolScreen):
             return
         self._busy, self._paused = True, False
         self._done_urls, self._failed, self._retried, self._paths = set(), {}, set(), []
+        self._lists_ok = set()
         self.go_btn.disabled = True
         self.pause_btn.disabled = self.skip_btn.disabled = self.cancel_btn.disabled = False
         self.pause_btn.text = "Pause"
@@ -374,6 +377,14 @@ class VideoDlScreen(ToolScreen):
         def post(fn, *args):
             Clock.schedule_once(lambda dt: token == self._run and fn(*args), 0)
         try:
+            if url not in self._lists_ok:
+                found = core.list_info(url, cancel)
+                if cancel.is_set():
+                    raise core.Cancelled()
+                if found:
+                    post(self._ask_list, url, *found)
+                    return
+                post(self._looked)      # the look does not count as silence
             path = core.download(url, folder, label, cancel=cancel,
                                  on_progress=lambda p: post(self._on_progress, p),
                                  on_line=lambda t: post(self._on_line, t))
@@ -382,6 +393,42 @@ class VideoDlScreen(ToolScreen):
             post(self._stopped)
         except Exception as e:
             post(self._link_failed, url, str(e) or type(e).__name__)
+
+    def _looked(self):
+        self._heard = time.monotonic()
+
+    def _ask_list(self, url, count, title):
+        """The link is a channel, playlist or search page: nothing until you say so."""
+        many = f"more than {core.LIST_LIMIT}" if count > core.LIST_LIMIT else str(count)
+        box = BoxLayout(orientation="vertical", spacing=dp(8), padding=dp(6))
+        text = f"This link is a list of {many} videos, not one video."
+        if title:
+            text += f"\n\n{title[:90]}"
+        box.add_widget(_wrap(text, 14))
+        box.add_widget(BoxLayout())
+        yes = Button(text="Download all of them", size_hint_y=None, height=dp(46),
+                     background_color=theme.ACCENT)
+        no = Button(text="Skip this link", size_hint_y=None, height=dp(46))
+        box.add_widget(yes)
+        box.add_widget(no)
+        popup = Popup(title="Download a whole list?", content=box, size_hint=(0.9, None),
+                      height=dp(290), auto_dismiss=False)
+
+        def answer(all_of_it):
+            popup.dismiss()
+            self._asking = None
+            self._heard = self._started = time.monotonic()
+            if all_of_it:
+                self._lists_ok.add(url)
+                self._next_link()
+            else:
+                self._link_failed(url, "It is a list, and you chose not to download it.")
+        yes.bind(on_release=lambda *a: answer(True))
+        no.bind(on_release=lambda *a: answer(False))
+        self._asking = popup
+        popup.yes, popup.no = yes, no
+        self._say(self._prefix() + "Waiting for your answer...")
+        popup.open()
 
     def _link_saved(self, url, path):
         self._done_urls.add(url)
@@ -442,7 +489,7 @@ class VideoDlScreen(ToolScreen):
 
     def _tick(self, dt):
         """Someone watching a silent screen cannot tell waiting from hanging."""
-        if not self._busy or self._paused:
+        if not self._busy or self._paused or self._asking:
             return
         now = time.monotonic()
         if now - self._heard > (TIDY_SECONDS if self._tidying else STALL_SECONDS):
