@@ -32,7 +32,8 @@ if __name__ == "__main__" and not _HELPER_MODE \
         elif _OPEN_TARGET:
             _lt.write_request(_config_dir, _OPEN_TARGET)
             print("Srboli is already running; asked it to open", _OPEN_TARGET)
-        else:
+        else:       # the running copy may be only the small player: ask for all of it
+            _lt.write_request(_config_dir, "show")
             print("Srboli is already running.")
         sys.exit(0)
 try:
@@ -163,6 +164,14 @@ try:
     _ws.restore(Config, _ON_ANDROID)        # desktop: last size / position
 except Exception as _e:
     print(f"window state skipped: {_e}")
+# A computer opening one song with Srboli gets a small window with only the player;
+# the rest stays hidden until "Open in Srboli".
+from core import mini_player as _mp
+_PLAYER_ONLY = not _ON_ANDROID and not _OPEN_TARGET and _mp.one_song(_OPEN_FILES)
+if _PLAYER_ONLY:
+    Config.set("graphics", "width", str(_mp.WINDOW_SIZE[0]))
+    Config.set("graphics", "height", str(_mp.WINDOW_SIZE[1]))
+    Config.set("graphics", "position", "auto")
 
 # Windows groups a script's window under python.exe and shows Python's logo in the
 # taskbar unless the program says who it is, before the window exists.
@@ -342,8 +351,28 @@ def ensure_screen_loaded(sm, route):
     return False
 
 
+def _set_minimum_size():
+    """The window can't be dragged so small that the tools stop fitting."""
+    from kivy.metrics import dp
+    Window.minimum_width, Window.minimum_height = int(dp(420)), int(dp(520))
+
+
 class SrboliApp(App):
     _asked_permissions = set()
+    _player_only = False        # the window holds nothing but the small player
+
+    def _show_whole_app(self):
+        """From the small player's window to the normal one."""
+        if not self._player_only:
+            return
+        self._player_only = False
+        from kivy.metrics import dp
+        from core import window_state
+        width, height = window_state.saved_size() or (int(dp(900)), int(dp(700)))
+        if _mp.MiniPlayer.current:          # put away, not closed: closing quits
+            _mp.MiniPlayer.current._stop()
+        Window.size = (width, height)
+        _set_minimum_size()
 
     def _open_route(self, route):
         """Open a tool: 'Loading...' first if it must be built, then ask for
@@ -441,14 +470,23 @@ class SrboliApp(App):
                     from core.mini_player import MiniPlayer
                     if self.root.has_screen("music"):       # one song at a time
                         getattr(self.root.get_screen("music"), "_stop", lambda: None)()
-                    MiniPlayer(item["path"], item.get("name"),
-                               on_open_in_app=chooser).show()
+                    def full():
+                        self._show_whole_app()
+                        chooser()
+                    # on a computer the player is all there is to see until you close it
+                    player = MiniPlayer(item["path"], item.get("name"), on_open_in_app=full,
+                                        on_close=self.stop if self._player_only else None,
+                                        focus=not _ON_ANDROID)
+                    player.show()
+                    if self._player_only:       # the window just fits the player
+                        Window.size = (Window.width, player.window_height())
                     if _bl:
                         _bl.log("open-with: small player on screen")
                     return
                 except Exception as e:
                     if _bl:
                         _bl.log(f"mini player failed: {e}")
+            self._show_whole_app()
             chooser()
         Clock.schedule_once(go, 0)
 
@@ -486,7 +524,8 @@ class SrboliApp(App):
     def on_stop(self):
         try:
             from core import window_state
-            window_state.save(Window, _ON_ANDROID)
+            if not self._player_only:       # its small size is not yours to keep
+                window_state.save(Window, _ON_ANDROID)
         except Exception as e:
             print(f"window state not saved: {e}")
 
@@ -543,6 +582,7 @@ class SrboliApp(App):
             _bl.log("App.build start")
             _bl.start_watchdog()
         self.title = "Srboli"
+        self._player_only = _PLAYER_ONLY
         _cfg0 = load_settings()
         import core.navigation as _nav
         _nav.LOADING_STYLE = _cfg0.get("loading_style", "none")
@@ -810,6 +850,14 @@ class SrboliApp(App):
                                      "more": paths[1:]})
 
         def go(target):
+            if target == "show":                    # Srboli was started again
+                self._show_whole_app()
+                try:
+                    from kivy.core.window import Window
+                    Window.raise_window()
+                except Exception:
+                    pass
+                return
             if target.startswith("file:"):
                 if _bl:
                     _bl.log("open request from a second launch")
@@ -819,6 +867,7 @@ class SrboliApp(App):
                 except Exception:
                     pass
                 return show_files(target[5:].split("\n"))
+            self._show_whole_app()
             route = _lt.resolve(target)
             if route is None:
                 print(f"--open: no tool matches '{target}'")
@@ -837,7 +886,8 @@ class SrboliApp(App):
         if _OPEN_TARGET:
             Clock.schedule_once(lambda dt: go(_OPEN_TARGET), 0.2)
         if _OPEN_FILES:
-            Clock.schedule_once(lambda dt: show_files(_OPEN_FILES), 0.3)
+            Clock.schedule_once(lambda dt: show_files(_OPEN_FILES),
+                                0 if self._player_only else 0.3)
         if not _ON_ANDROID:
             try:                                 # files dragged onto the window
                 from core import drop
@@ -850,9 +900,6 @@ class SrboliApp(App):
 
 
 if __name__ == "__main__":
-    if not _ON_ANDROID:
-        # the window can't be dragged so small that the tools stop fitting
-        from kivy.core.window import Window as _W
-        from kivy.metrics import dp as _dp
-        _W.minimum_width, _W.minimum_height = int(_dp(420)), int(_dp(520))
+    if not _ON_ANDROID and not _PLAYER_ONLY:
+        _set_minimum_size()
     SrboliApp().run()

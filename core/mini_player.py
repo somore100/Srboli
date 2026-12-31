@@ -13,9 +13,15 @@ import threading
 import time
 
 AUDIO_EXT = {".mp3", ".wav", ".ogg", ".flac", ".m4a", ".aac", ".opus", ".oga"}
+WINDOW_SIZE = (440, 360)        # a computer's window that holds only the player
 _FULLWIDTH = {"【": "[", "】": "]", "（": "(", "）": ")", "「": "[", "」": "]",
               "『": "[", "』": "]", "《": "<", "》": ">", "｜": "|", "～": "~",
               "：": ":", "　": " "}
+
+
+def one_song(files):
+    """True when what was handed over is a single sound."""
+    return len(files) == 1 and os.path.splitext(files[0])[1].lower() in AUDIO_EXT
 
 
 def fmt_time(sec):
@@ -106,7 +112,8 @@ def close_open():
 class MiniPlayer:
     current = None          # the one on screen
 
-    def __init__(self, path, name, on_open_in_app, on_close=None, loader=None):
+    def __init__(self, path, name, on_open_in_app, on_close=None, loader=None,
+                 focus=False):
         from kivy.clock import Clock
         from kivy.core.window import Window
         from kivy.graphics import Color, RoundedRectangle
@@ -130,6 +137,7 @@ class MiniPlayer:
         self._sibs = siblings(path)
         self.sound = None
         self._tick_ev = None
+        self._focus, self._backdrop = focus, None
         self._open = False
         self.collapsed = False
 
@@ -230,6 +238,32 @@ class MiniPlayer:
             rows = 20 + 36 + 48 + 36 + 48 + (34 if self.auto_cb else 0)
             self.panel.height = dp(34) + dp(16 * 2) + dp(rows) + dp(8 * (6 if self.auto_cb else 5))
 
+    def window_height(self):
+        """The height of a window that just fits the player."""
+        return int(self.panel.height + self._dp(24))
+
+    def _cover(self):
+        """Hide the rest of the app: a plain sheet that also takes its touches."""
+        from kivy.graphics import Color, Rectangle
+        from kivy.uix.widget import Widget
+
+        class Sheet(Widget):
+            def on_touch_down(self, touch):
+                return True
+
+            on_touch_move = on_touch_up = on_touch_down
+
+        window = self._Window
+        sheet = Sheet(size_hint=(1, 1))
+        with sheet.canvas:
+            Color(0.07, 0.08, 0.1, 1)
+            rect = Rectangle(pos=sheet.pos, size=sheet.size)
+        sheet.bind(pos=lambda w, v: setattr(rect, "pos", v),
+                   size=lambda w, v: setattr(rect, "size", v))
+        sheet.size = window.size
+        window.add_widget(sheet)
+        return sheet
+
     def set_collapsed(self, on):
         self.collapsed = bool(on)
         self.body.opacity = 0 if on else 1
@@ -289,8 +323,12 @@ class MiniPlayer:
             self._start()
 
     def show(self):
-        close_open()
+        if MiniPlayer.current is not None:      # replaced, not closed by you
+            MiniPlayer.current._stop()
         MiniPlayer.current = self
+        if self._focus:
+            self._backdrop = self._cover()
+            self.fold_btn.opacity, self.fold_btn.disabled = 0, True   # nothing to fold to
         self._Window.add_widget(self.panel)
         self._open = True
         if not self.loading:
@@ -382,6 +420,9 @@ class MiniPlayer:
         if self._open:
             self._open = False
             self._Window.remove_widget(self.panel)
+            if self._backdrop:
+                self._Window.remove_widget(self._backdrop)
+                self._backdrop = None
         if MiniPlayer.current is self:
             MiniPlayer.current = None
 

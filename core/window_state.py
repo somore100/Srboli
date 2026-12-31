@@ -50,6 +50,15 @@ def restore(Config, on_android):
         print(f"window state not restored: {e}")
 
 
+def saved_size():
+    """(width, height) of the window as last left, or None."""
+    try:
+        st = valid(read_json(_path(), None))
+    except Exception:
+        return None
+    return (st["width"], st["height"]) if st else None
+
+
 def save(Window, on_android):
     if on_android:
         return

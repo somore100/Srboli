@@ -50,4 +50,23 @@ assert mp3.path.endswith("b.mp3"), mp3.path
 mp3.close()
 mp2 = MiniPlayer("/x/bad.mp3", "bad", on_open_in_app=lambda: None, loader=lambda p: None)
 mp2.show(); assert "Can't play" in mp2.time.text; mp2.close()
+
+# a computer: one song handed over means only the player is on show
+from core.mini_player import one_song
+from kivy.core.window import Window
+assert one_song(["/x/a.MP3"]) and not one_song(["/x/a.txt"])
+assert not one_song([]) and not one_song(["/x/a.mp3", "/x/b.mp3"])
+before = list(Window.children)
+closed = []
+one = MiniPlayer("/x/a.mp3", "a", on_open_in_app=lambda: None, on_close=lambda: closed.append(1),
+                 loader=lambda p: None, focus=True)
+one.show()
+assert len(Window.children) == len(before) + 2 and one.fold_btn.disabled
+assert Window.children[0] is one.panel and one.window_height() > one.panel.height
+two = MiniPlayer("/x/b.mp3", "b", on_open_in_app=lambda: None, loader=lambda p: None, focus=True)
+two.show()                                  # replaced: the first is not "closed" by you
+assert not closed and len(Window.children) == len(before) + 2
+two.close()
+assert list(Window.children) == before
+
 print("mini player OK")
