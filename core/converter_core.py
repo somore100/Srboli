@@ -21,6 +21,7 @@ import csv
 import json
 import html as _html
 import shutil
+import tempfile
 import zipfile
 import subprocess
 import textwrap
@@ -33,6 +34,8 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 class ConvertError(Exception):
     pass
 
+
+from core import svg_core
 
 # ── kinds & targets ─────────────────────────────────────────────────────────
 IMAGE_EXTS = {"png", "jpg", "jpeg", "webp", "bmp", "gif", "tif", "tiff",
@@ -47,6 +50,7 @@ TARGETS = {
     "audio": ["mp3", "wav", "ogg", "flac", "m4a", "opus"],
     "video": ["mp4", "webm", "mkv", "gif", "mp3", "m4a", "wav", "ogg"],
     "doc":   ["txt", "md", "html", "docx", "pdf", "csv", "tsv", "json"],
+    "svg":   ["png", "jpg", "webp", "pdf"],
 }
 # the same targets sorted for the format list: [(category, formats)]
 GROUPS = {
@@ -57,9 +61,10 @@ GROUPS = {
               ("Sound only", ["mp3", "m4a", "wav", "ogg"])],
     "doc":   [("Documents", ["txt", "md", "html", "docx", "pdf"]),
               ("Data", ["csv", "tsv", "json"])],
+    "svg":   [("Pictures", ["png", "jpg", "webp"]), ("Document", ["pdf"])],
 }
 KIND_LABEL = {"image": "Images", "audio": "Audio", "video": "Video",
-              "doc": "Documents / data"}
+              "doc": "Documents / data", "svg": "SVG drawings"}
 
 
 def ext_of(path):
@@ -68,6 +73,8 @@ def ext_of(path):
 
 def kind_of(path):
     e = ext_of(path)
+    if svg_core.is_svg(path):
+        return "svg"
     if e in IMAGE_EXTS:
         return "image"
     if e in AUDIO_EXTS:
@@ -139,7 +146,9 @@ def unavailable_reason(path, target):
         if not find_ffmpeg():
             return ("ffmpeg is not installed. Get it in Settings > Helper programs "
                     "(or your system's own: sudo apt / dnf / brew install ffmpeg) and try again.")
-    if k == "image":
+    if k == "svg" and svg_core.available():
+        return svg_core.available()
+    if k in ("image", "svg"):
         try:
             from PIL import features
         except ImportError:
@@ -187,6 +196,8 @@ def convert_file(src, out_dir, target, options=None, cancel=None):
     try:
         if k == "image":
             _convert_image(src, dst, target, options)
+        elif k == "svg":
+            _convert_svg(src, dst, target, options)
         elif k in ("audio", "video") and _on_android():
             _phone_audio(src, dst, target)
         elif k in ("audio", "video"):
@@ -216,6 +227,18 @@ def _rm(p):
 # ── images ──────────────────────────────────────────────────────────────────
 _PIL_FORMAT = {"png": "PNG", "jpg": "JPEG", "webp": "WEBP", "bmp": "BMP",
                "gif": "GIF", "tiff": "TIFF", "ico": "ICO", "pdf": "PDF"}
+
+
+def _convert_svg(src, dst, target, opt):
+    """Drawn with its longest side at "max_side" (bigger or smaller), else its own size."""
+    picture, _natural = svg_core.render(src, long_side=int(opt.get("max_side", 0) or 0) or None)
+    handle, drawn = tempfile.mkstemp(suffix=".png")
+    os.close(handle)
+    try:
+        picture.save(drawn)
+        _convert_image(drawn, dst, target, dict(opt, max_side=0))
+    finally:
+        _rm(drawn)
 
 
 def _convert_image(src, dst, target, opt):

@@ -13,7 +13,7 @@ MAX_ITEMS = 500
 
 def kind(path):
     """"picture", "video", "sound" or "" for anything else."""
-    if image_view_core.is_image(path):
+    if image_view_core.is_viewable(path):
         return "picture"
     if os.path.splitext(path or "")[1].lower() in AUDIO_EXT:
         return "sound"

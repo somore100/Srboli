@@ -38,6 +38,7 @@ from kivy.clock import Clock
 import app_data
 from core.jsonio import read_json, write_json_atomic
 import core.converter_core as cc
+from core import svg_core
 from core.android_storage import friendly, shared_storage_root
 from screens.send_to import SendButton
 from core import format_picker
@@ -52,7 +53,8 @@ def _human(n):
 
 
 # on a phone each kind goes where its apps look: Gallery, the music player, My Files
-PHONE_DIRS = {"image": "Pictures", "video": "Movies", "audio": "Music", "doc": "Documents"}
+PHONE_DIRS = {"image": "Pictures", "video": "Movies", "audio": "Music", "doc": "Documents",
+              "svg": "Pictures"}
 
 
 def _on_phone():
@@ -89,6 +91,7 @@ class FileConverterScreen(Screen):
 
     def __init__(self, **kw):
         super().__init__(**kw)
+        svg_core.prepare()
         self._files = []
         self._targets = {}            # kind -> chosen target ("-" = skip)
         self._out_dir = self._load_out_dir()
@@ -279,7 +282,7 @@ class FileConverterScreen(Screen):
             self._files.remove(path)
             self._refresh()
 
-    KIND_ORDER = ("image", "video", "audio", "doc")
+    KIND_ORDER = ("image", "svg", "video", "audio", "doc")
 
     def _files_of(self, kind):
         return [p for p in self._files if cc.kind_of(p) == kind]
@@ -353,7 +356,7 @@ class FileConverterScreen(Screen):
                 row.add_widget(x)
                 self._list.add_widget(row)
         if self._files:
-            desc = ", ".join(f"{n} {cc.KIND_LABEL[k].lower()}"
+            desc = ", ".join(f"{n} {cc.KIND_LABEL[k].lower().replace('svg', 'SVG')}"
                              for k, n in counts.items() if n)
             self._count_lbl.text = (f"{len(self._files)} file(s): {desc}. "
                                     "Pick a format for each group.")
@@ -371,7 +374,7 @@ class FileConverterScreen(Screen):
             self._set_target(kind, value)
 
         self._picker = format_picker.Picker(
-            f"Convert {cc.KIND_LABEL[kind].lower()} to", groups, self._targets.get(kind, "-"),
+            f"Convert {cc.KIND_LABEL[kind].lower().replace('svg', 'SVG')} to", groups, self._targets.get(kind, "-"),
             picked, none_label="Don't convert these")
         self._picker.open()
 
@@ -389,12 +392,16 @@ class FileConverterScreen(Screen):
                 if self._targets.get(cc.kind_of(p), "-") != "-"]
 
     def _update_controls(self):
-        img_on = self._targets.get("image", "-") != "-"
+        chosen = [self._targets.get(k, "-") for k in ("image", "svg")]
+        img_on = any(t != "-" for t in chosen)
         self._opts.height = dp(40) if img_on else 0
         self._opts.opacity = 1 if img_on else 0
         self._opts.disabled = not img_on
-        q_ok = self._targets.get("image") in ("jpg", "webp")
+        q_ok = any(t in ("jpg", "webp") for t in chosen)
         self._q_lbl.opacity = 1 if q_ok else 0.35
+        # a drawing can be made bigger too, so the number is its size, not a ceiling
+        only_svg = chosen[0] == "-" and chosen[1] != "-"
+        self._maxside.hint_text = "size px" if only_svg else "max px"
         self._quality.disabled = not q_ok
         plan = self._plan()
         self._go.disabled = self._running or not plan

@@ -7,6 +7,8 @@ opencv-python
 # play through the computer's own ffmpeg instead (core/video_stream.py).
 Send2Trash>=1.8.0
 pypdf>=4.0
+# Drawing SVG files (phones use AndroidSVG, see buildozer.spec)
+resvg_py>=0.6
 # The Vault screen's encryption (phones use Android's own instead)
 cryptography>=42
 # Speech to text (Speech screen). Vosk has no newer macOS build than 0.3.44.

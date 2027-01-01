@@ -19,6 +19,7 @@ from kivy.utils import platform
 from core import media_view_core as core
 from core import mini_player, music_prefs, sliders, theme
 from screens.image_viewer_screen import _Area, read_picture, texture_of
+from core import svg_core
 from screens.scaffold import ToolScreen
 
 ANDROID = platform == "android"
@@ -30,6 +31,7 @@ class MediaViewerScreen(ToolScreen):
 
     def __init__(self, **kw):
         super().__init__(**kw)
+        svg_core.prepare()
         self.files, self.index, self._ticket = [], -1, 0
         self.sound = self.video = self._tick_ev = None
         self._paused_at, self._seeking = 0, False

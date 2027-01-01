@@ -25,6 +25,8 @@ Python packages are in the `licenses` folder of a computer build.
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Unlicense | Android |
 | [libwebp](https://chromium.googlesource.com/webm/libwebp) | BSD-3-Clause | Android |
 | [ZXing](https://github.com/zxing/zxing) | Apache-2.0 | Android |
+| [AndroidSVG](https://github.com/BigBadaboom/androidsvg) | Apache-2.0 | Android |
+| [resvg-py](https://github.com/baseplate-admin/resvg-py), with [resvg](https://github.com/linebender/resvg) inside | MIT; resvg: Apache-2.0 or MIT | Linux, Windows, macOS |
 | [ML Kit text recognition](https://developers.google.com/ml-kit) | Google's ML Kit terms | Android |
 
 The LGPL libraries are separate files that can be replaced with your own build of them.

@@ -5,6 +5,8 @@
 import os
 import re
 
+from core import svg_core
+
 IMAGE_EXT = {"png", "jpg", "jpeg", "webp", "bmp", "gif", "tif", "tiff", "ico"}
 MAX_SIDE = 4096             # a bigger picture is shrunk for the screen: phones' limit
 SHARED_COPIES = os.path.join("cache", "open_with")
@@ -12,6 +14,11 @@ SHARED_COPIES = os.path.join("cache", "open_with")
 
 def is_image(path):
     return os.path.splitext(path or "")[1].lower().lstrip(".") in IMAGE_EXT
+
+
+def is_viewable(path):
+    """What the viewers open: pictures, and SVG drawings (which nothing else here edits)."""
+    return is_image(path) or svg_core.is_svg(path)
 
 
 def natural(name):
@@ -27,7 +34,7 @@ def siblings(path):
     if folder.endswith(SHARED_COPIES):
         return [path]
     try:
-        names = [n for n in os.listdir(folder) if is_image(n) and not n.startswith(".")]
+        names = [n for n in os.listdir(folder) if is_viewable(n) and not n.startswith(".")]
     except OSError:
         return [path]
     out = [os.path.join(folder, n) for n in sorted(names, key=natural)]

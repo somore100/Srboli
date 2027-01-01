@@ -19,6 +19,7 @@ from kivy.uix.scatter import Scatter
 from kivy.uix.stencilview import StencilView
 
 from core import image_view_core as core
+from core import svg_core
 from core import theme
 from core.file_inspect_core import human_size
 from screens.scaffold import ToolScreen
@@ -93,6 +94,9 @@ def read_picture(path):
     """(size on screen, RGBA bytes, the file's own size), or False. Off the screen's thread."""
     try:
         from PIL import Image as Pil, ImageOps
+        if svg_core.is_svg(path):                       # drawn big enough to zoom into
+            im, size = svg_core.render(path, long_side=2048)
+            return im.size, im.tobytes(), size
         with Pil.open(path) as im:
             size = im.size
             im = ImageOps.exif_transpose(im)             # phones store photos sideways
@@ -116,6 +120,7 @@ class ImageViewerScreen(ToolScreen):
 
     def __init__(self, **kw):
         super().__init__(**kw)
+        svg_core.prepare()
         self.path, self.files, self._ticket = None, [], 0
         self.info = Label(text="", size_hint_y=None, height=dp(22), font_size=sp(12),
                           color=theme.MUTED, shorten=True, shorten_from="center",
@@ -148,8 +153,8 @@ class ImageViewerScreen(ToolScreen):
         from screens.vault_screen import pick_files
         start = os.path.dirname(self.path) if self.path and len(self.files) > 1 else None
         pick_files("Open which picture?", "Open", lambda p: self.open_path(p[0]),
-                   filters=["*." + e for e in core.IMAGE_EXT]
-                   + ["*." + e.upper() for e in core.IMAGE_EXT], multi=False, start=start)
+                   filters=["*." + e for e in core.IMAGE_EXT] + ["*.svg", "*.svgz"]
+                   + ["*." + e.upper() for e in core.IMAGE_EXT] + ["*.SVG", "*.SVGZ"], multi=False, start=start)
 
     def open_path(self, path, *more):
         """One picture: leaf through its folder. Several: leaf through those."""

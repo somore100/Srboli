@@ -289,8 +289,7 @@ class GifGalleryScreen(ToolScreen):
 
         def work():
             made = self.lib.flood(entries, flood_folder())
-            _rescan(made)
-            return f"{len(made)} put in your gallery, album \"{core.FLOOD_NAME}\"."
+            return f"{len(made)} put in your gallery, album \"{core.FLOOD_NAME}\".", made
         self._run("Flooding...", work)
 
     def cleanup(self):
@@ -299,11 +298,10 @@ class GifGalleryScreen(ToolScreen):
 
         def work():
             removed, kept = self.lib.cleanup()
-            _rescan(removed)
             note = f"Removed {len(removed)} from your gallery."
             if kept:
                 note += f" Left {len(kept)} that changed since."
-            return note
+            return note, removed
         self._run("Cleaning up...", work)
 
     def _run(self, word, work):
@@ -313,11 +311,12 @@ class GifGalleryScreen(ToolScreen):
 
         def run():
             try:
-                note = work()
+                note, changed = work()
             except Exception as e:
-                note = f"It failed: {e}"
+                note, changed = f"It failed: {e}", []
 
             def done(dt):
+                _rescan(changed)
                 self._busy = False
                 self.redraw()
                 self.status.text = note

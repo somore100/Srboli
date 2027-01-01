@@ -58,6 +58,8 @@ ROUTE_LABELS = {
 
 
 def _is_picture(name, mime):
+    if converter_core.kind_of(name) == "svg":
+        return False                            # the sticker maker cannot draw those
     return (mime or "").startswith("image/") or converter_core.kind_of(name) == "image"
 
 
@@ -99,7 +101,7 @@ def choices(item, size=None, removed=()):
             routes.append("music")
         if is_video(item.get("path") or name) or (mime or "").startswith("video/"):
             routes.append("video")
-        if image_view_core.is_image(name) and "video" not in routes:
+        if image_view_core.is_viewable(name) and "video" not in routes:
             routes.append("image_viewer")
         if is_texty(name, mime) and (size is None or size <= MAX_TEXT_BYTES):
             routes.append("text_editor")

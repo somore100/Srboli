@@ -54,7 +54,7 @@ fails with "Failed to load Python DLL".
 - **File Rules**: Sort and rename files by rules
 - **File Inspector**: Hashes, type, metadata
 - **Archive Manager**: Look inside, extract and create zip and tar files
-- **File Converter**: Images, PDF tools, Base64
+- **File Converter**: Images, PDF tools, Base64; SVG to PNG, JPG, WebP or PDF
 - **Volume Splitter**: Split files to fit upload limits
 - **Fast Copy**: Copy many small files quickly
 - **Device Share**: Send files and text to another device on the same network, encrypted, after both show the same code
@@ -81,7 +81,7 @@ fails with "Failed to load Python DLL".
 - **QR Code**: Make and read QR codes
 - **Music Player**: Playlists, repeat, seek
 - **Video Player**: Watch a batch of videos in a row
-- **Image Viewer**: Look at pictures, one after another
+- **Image Viewer**: Look at pictures, one after another; SVG drawings too
 - **Media Player**: Pictures, videos, sounds together
 - **Video Downloader**: Save videos from a link (yt-dlp)
 
