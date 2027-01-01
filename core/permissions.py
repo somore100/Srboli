@@ -11,7 +11,7 @@ STORAGE_ROUTES = {"gallery", "file_sorter", "fast_transfer", "music",
                   "converter", "file_inspector", "backup", "sync", "video", "explorer", "speech",
                   "compressor", "volumes", "disk_space", "vault", "file_lock", "image_tools",
                   "combine", "picture_text", "sticker", "image_viewer",
-                  "media_viewer"}
+                  "media_viewer", "archive"}
 NOTIFY_ROUTES = {"reminders", "music"}   # music: the media controls notification
 
 REASONS = {
@@ -41,7 +41,7 @@ def needed(route, on_android, has_storage, has_notify, asked):
 TOOLS = {
     "storage": "File Explorer, Gallery Sorter, Music, Video Player, Backup, Sync, File Converter, File Inspector, "
                "Fast Transfer, File Rules, Disk Space, Vault, File Lock, Image Tools, Combine, "
-               "Picture to Text, Sticker & GIF Maker",
+               "Picture to Text, Sticker & GIF Maker, Archive Manager",
     "notify": "Reminders, Music (play / pause controls in the notification)",
 }
 TITLES = {"storage": "Files on the phone (all files access)",

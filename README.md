@@ -2,7 +2,7 @@
 
 **Unlock abilities you didn't know you had.**
 
-A pocket swiss-army knife: **68 tools in one app**, for Linux, Windows,
+A pocket swiss-army knife: **69 tools in one app**, for Linux, Windows,
 macOS and Android. Built with Python and Kivy.
 
 ![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20Android-lightgrey)
@@ -53,6 +53,7 @@ fails with "Failed to load Python DLL".
 - **File Explorer**: Browse, open and manage files
 - **File Rules**: Sort and rename files by rules
 - **File Inspector**: Hashes, type, metadata
+- **Archive Manager**: Look inside, extract and create zip and tar files
 - **File Converter**: Images, PDF tools, Base64
 - **Volume Splitter**: Split files to fit upload limits
 - **Fast Copy**: Copy many small files quickly

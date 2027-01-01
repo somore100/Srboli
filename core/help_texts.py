@@ -65,6 +65,12 @@ HELP = {
                     "sensor with its lowest and highest, and sets the graph length, how often "
                     "to read and °C or °F. Nothing is changed, only read, and the history is "
                     "kept while System Stats is open.",
+    "archive": "Open: choose a zip or tar file, then Extract all, or tap names to take only "
+               "some. Files go into a new folder next to the archive, so nothing is "
+               "overwritten. Create: add files or folders and press Create. Advanced has a "
+               "name filter, the password of a zip, other folders, tar formats, compression "
+               "and a damage test. RAR and 7z are not supported, and Srboli cannot put a "
+               "password on a new archive.",
     "sudoku": "Each row, column and box holds 1 to 9 once. Tap a cell, then a number. Notes "
               "writes small pencil numbers. A red number clashes with another. Your game is "
               "kept when you leave.",

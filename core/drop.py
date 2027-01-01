@@ -8,6 +8,7 @@ import os
 from kivy.clock import Clock
 from kivy.core.window import Window
 
+from core import archive_core
 from core import pathbar
 
 
@@ -41,6 +42,12 @@ def handle(manager, paths):
         return "picker"
     current = manager.current
     screen = manager.current_screen
+    if current == "archive":                       # one archive opens; the rest gets packed
+        if screen.mode == "open" and len(paths) == 1 and archive_core.is_archive_name(paths[0]):
+            screen.open_path(paths[0])
+        else:
+            screen.add(paths)
+        return "screen"
     if current == "volumes":                       # takes folders too
         screen.add(paths)
         return "screen"

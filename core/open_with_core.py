@@ -16,6 +16,7 @@ TEXT_EXT = {"txt", "md", "markdown", "log", "csv", "tsv", "json", "xml", "yml", 
             "ini", "cfg", "conf", "py", "js", "html", "css", "sh", "srt", "tex"}
 MAX_TEXT_BYTES = 2_000_000          # bigger "text" goes to the inspector (hex/preview)
 
+from core import archive_core
 from core import converter_core
 from core import image_view_core
 from core import media_view_core
@@ -52,6 +53,7 @@ ROUTE_LABELS = {
     "sticker": ("use", "Make a sticker or GIF"),
     "converter": ("add", "Convert to another format"),
     "file_inspector": ("inspect", "Inspect the file (type, size, checksums)"),
+    "archive": ("open_path", "Look inside or extract"),
 }
 
 
@@ -92,7 +94,7 @@ def choices(item, size=None, removed=()):
         routes = ["text_workbench"]
     else:
         name, mime = item.get("name", ""), item.get("mime", "")
-        routes = []
+        routes = ["archive"] if archive_core.is_archive_name(name) else []
         if _ext(name) in AUDIO_EXT or (mime or "").startswith("audio/"):
             routes.append("music")
         if is_video(item.get("path") or name) or (mime or "").startswith("video/"):

@@ -58,6 +58,16 @@ def file_inspector(ctx):
     assert sums and f.verify(list(sums.values())[0], sums)
 
 
+@check("archive")
+def archive(ctx):
+    from core import archive_core as a
+    ctx.write("a.txt", "hello")
+    made, count = a.create([ctx.path("a.txt")], ctx.folder, "t")
+    folder, written, skipped = a.extract(made, ctx.path("out"))
+    _eq((count, written, skipped), (1, 1, []))
+    assert os.path.isfile(os.path.join(folder, "a.txt"))
+
+
 @check("converter")
 def converter(ctx):
     from core import converter_core as c
