@@ -134,7 +134,19 @@ Good to know:
 
 ## Status and roadmap
 
-Latest release: **6.1.1**.
+Latest release: **6.2.0**.
+
+**New in 6.2.0** (much of it still being tried on real devices)
+
+- **Knowledge Index:** your own indexes with stats, pictures, notes and charts; entries from web pages; export with pictures, as JSON or as CSV. It replaces the Backrooms screen.
+- **Device Share:** send files and text to another device on the same network.
+- **Archive Manager:** look inside, extract and create zip and tar files.
+- **Instant replay:** keep the last moments of the screen and save them on demand.
+- **GIF Gallery** and **SVG** viewing and converting.
+- **Case Board,** **Notebook & Diary,** **Calendar,** **Word Games,** **Sudoku** and **Last Card.**
+- **System Stats:** temperatures and fan speeds, with history.
+- **Video Downloader:** asks before downloading a whole list, and sound-only downloads go to Srboli/Music as m4a where the site offers it.
+- **Linux:** the window opens on newer distributions.
 
 **Fixed in 6.1.1**
 
