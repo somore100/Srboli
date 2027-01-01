@@ -16,7 +16,7 @@ from kivy.uix.label import Label
 from kivy.uix.popup import Popup
 from kivy.uix.scrollview import ScrollView
 
-from core import open_with_core
+from core import gif_gallery_core, open_with_core
 from screens.registry import not_here
 
 PICTURES = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff")
@@ -46,6 +46,8 @@ def targets(paths, exclude=""):
         out = [("image_tools", "add_list", "Shrink, resize or upscale")] + out
     if len(paths) == 1 and paths[0].lower().endswith(PICTURES):
         out = out + [("drawing", "add_pictures", "Draw on it")]
+    if all(p.lower().endswith(gif_gallery_core.EXTENSIONS) for p in paths):
+        out = out + [("gif_gallery", "add_list", "Keep in GIF Gallery")]
     out = out + [("volumes", "add_files", "Split into volumes"),
                  ("device_share", "add_files", "Send to another device")]
     gone = _removed()

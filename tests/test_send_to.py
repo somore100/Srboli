@@ -30,7 +30,7 @@ with open(song, "wb") as f:
 one = [r for r, _a, _t in send_to.targets([song])]
 assert "music" in one and "volumes" in one and "image_tools" not in one, one
 two = [r for r, _a, _t in send_to.targets(pics, exclude="image_tools")]
-assert two == ["converter", "volumes", "device_share"], two
+assert two == ["converter", "gif_gallery", "volumes", "device_share"], two
 assert send_to.targets([os.path.join(d, "gone")]) == []
 
 manager = ScreenManager()

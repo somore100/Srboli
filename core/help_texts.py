@@ -39,6 +39,10 @@ HELP = {
     "sticker": "1. Choose a video or a picture.\n2. For video: where it starts, how long, and "
                "pictures per second.\n3. GIF, or a sticker for chat apps.\n4. Background: keep it, "
                "or remove one colour (green screen, black, white).\n5. Preview, then Make it.",
+    "gif_gallery": "Add your GIFs, stickers and pictures; tap one to copy, share or save it.\n"
+                   "Flood my gallery puts copies into your Pictures folder (album \"Srboli "
+                   "Flood\"),\nso any app's picture picker has them. Clean up deletes those "
+                   "copies, and only those.\nSearch or Favorites first to flood just some.",
     "qr": "Type text or a link and the code appears; Save PNG keeps it.\nRead from picture reads "
           "a QR code or barcode out of a photo.",
     "compressor": "Paste a long log or text, pick a method and press Compress.\n\"Best\" tries "

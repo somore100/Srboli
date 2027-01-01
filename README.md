@@ -2,7 +2,7 @@
 
 **Unlock abilities you didn't know you had.**
 
-A pocket swiss-army knife: **69 tools in one app**, for Linux, Windows,
+A pocket swiss-army knife: **70 tools in one app**, for Linux, Windows,
 macOS and Android. Built with Python and Kivy.
 
 ![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20Android-lightgrey)
@@ -71,7 +71,9 @@ fails with "Failed to load Python DLL".
 - **Gallery Sorter**: Sort photos and videos fast
 - **Image Tools**: Resize, compress, combine
 - **Picture to Text**: Read the words in a picture
+- **GIF Gallery**: Your GIFs and stickers, with search, favorites and your own order; flood them into the phone's gallery and clean up afterwards
 - **Sticker & GIF Maker**: Video or picture to GIF or sticker
+- **GIF Gallery**: Your GIFs and stickers with search, favorites and your own order; flood them into your gallery and clean up afterwards
 - **Drawing**: Paint and sketch
 - **Precision Canvas**: Exact shapes with maths
 - **Logo & Pattern Maker**: Make logos and patterns

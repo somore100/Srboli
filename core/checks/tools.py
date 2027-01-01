@@ -614,6 +614,19 @@ def sticker(ctx):
     assert os.path.getsize(out) > 0
 
 
+@check("gif_gallery")
+def gif_gallery(ctx):
+    from PIL import Image
+    from core import gif_gallery_core as g
+    Image.new("RGB", (8, 8), (200, 30, 30)).save(ctx.path("hi.gif"))
+    lib = g.Library(ctx.path("library"))
+    _eq(lib.add([ctx.path("hi.gif")])[0], 1, "added")
+    made = lib.flood(lib.items(), ctx.path("pictures", g.FLOOD_NAME))
+    assert os.path.isfile(made[0])
+    lib.cleanup()
+    assert not os.path.exists(made[0]) and os.path.isfile(lib.path(lib.entries[0]))
+
+
 @check("combine")
 def combine(ctx):
     from core import combine_core
