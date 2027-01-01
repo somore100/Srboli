@@ -25,7 +25,9 @@ two = b.add("person", 300, 0, "two")
 assert b.link(one["id"], two["id"]) and b.link(two["id"], one["id"]) is b.links[0]
 assert len(b.links) == 1 and b.link(one["id"], one["id"]) is None
 assert b.card_at(10, 10) is one and b.card_at(150, 0) is None
-middle = [(p + q) / 2 for p, q in zip(b.pin(one), b.pin(two))]
+hangs = b.string_points(b.links[0])
+middle = hangs[len(hangs) // 2]
+assert middle[1] < b.pin(one)[1] - 5            # the string sags
 assert b.link_at(*middle) is b.links[0] and b.link_at(0, 500) is None
 b.edit_link(one["id"], two["id"], "knows", "blue")
 assert b.links[0]["label"] == "knows" and b.links[0]["colour"] == "blue"
@@ -37,6 +39,15 @@ assert core.Board.from_dict(json.loads(json.dumps(b.to_dict()))).to_dict() == b.
 bad = core.Board.from_dict({"style": "nope", "cards": [1, {"x": "far", "kind": "?", "id": "a"}],
                             "links": [{"a": "a", "b": "zz"}, "x"]})
 assert bad.style == "cork" and len(bad.cards) == 1 and bad.cards[0]["x"] == 0 and not bad.links
+
+# the board keeps its size until a card needs more room
+wall = core.Board()
+usual = wall.area()
+far = wall.add("note", 0, 0, "x")
+assert wall.area() == usual
+wall.move(far["id"], 2000, -1500)
+left, bottom, right, top = wall.area()
+assert right >= 2075 and bottom <= -1555 and (left, top) == (usual[0], usual[3])
 
 folder = tempfile.mkdtemp()
 store = core.Store(folder)
@@ -104,6 +115,33 @@ popup.ok.dispatch("on_release")
 assert board.find_link(first["id"], note["id"])["label"] == "why"
 screen.remove_chosen()
 assert not board.find_link(first["id"], note["id"])
+
+# shift-click ties the chosen card to others, and it stays chosen
+spare = [board.add("note", x, -330, "s") for x in (-200, 0, 200)]
+screen.tap_card(spare[0]["id"])
+view.fit()
+Window._modifiers = ["shift"]
+for other in spare[1:]:
+    touch(*view.to_screen(other["x"], other["y"]))
+Window._modifiers = []
+assert all(board.find_link(spare[0]["id"], o["id"]) for o in spare[1:])
+assert screen.chosen == spare[0]["id"]
+
+# Ctrl+C then Ctrl+V
+count = len(board.cards)
+assert screen._key(Window, 99, 0, "c", ["ctrl"]) and screen._key(Window, 118, 0, "v", ["ctrl"])
+pasted = board.card(screen.chosen)
+assert len(board.cards) == count + 1 and pasted["title"] == "s" and pasted["id"] != spare[0]["id"]
+away = screen.paste_card((900, 900))
+assert (away["x"], away["y"]) == (900, 900) and board.area()[2] > 900
+
+# zoomed out as far as it goes, the board still fills the view
+view.zoom_at(0.001, *view.center)
+assert abs(view.zoom - view.min_zoom()) < 1e-6
+left, bottom, right, top = board.area()
+sx, sy = view.to_screen(left, bottom)
+ex, ey = view.to_screen(right, top)
+assert max((ex - sx) / view.width, (ey - sy) / view.height) > 0.85
 
 from PIL import Image                             # noqa: E402
 picture = os.path.join(tempfile.mkdtemp(), "face.jpg")

@@ -9,8 +9,10 @@ import uuid
 from kivy.core.image import Image as CoreImage
 from kivy.core.text import Label as CoreLabel
 from kivy.core.window import Window
-from kivy.graphics import (ClearBuffers, ClearColor, Color, Ellipse, Fbo, Line, PopMatrix,
-                           PushMatrix, Rectangle, Scale, Translate)
+from kivy.graphics import (ClearBuffers, ClearColor, Color, Ellipse, Fbo, Line, Mesh,
+                           PopMatrix, PushMatrix, Rectangle, Rotate, RoundedRectangle, Scale,
+                           Translate)
+from kivy.graphics.texture import Texture
 from kivy.metrics import dp, sp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
@@ -32,35 +34,39 @@ PICTURES = ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp", "*.gif"]
 PICTURE_SIDE = 800              # a photo is kept at most this big
 EXPORT_LIMIT = 4096             # longest side of an exported picture
 _TEXT = 2                       # text is drawn this much bigger, so zooming stays sharp
+TILE = 256                      # the repeating square of a board's surface
+RIM = 20                        # the width of the board's edge
+PINS = ((0.82, 0.14, 0.12), (0.14, 0.40, 0.82), (0.13, 0.55, 0.28), (0.95, 0.70, 0.08))
 
 
 def _folder():
     return os.path.join(app_data.get_data_dir(), "board")
-
-
 class Painter:
     """Draws one board into the canvas that is active, in board units."""
 
     def __init__(self):
-        self._labels, self._pictures = {}, {}
+        self._labels, self._pictures, self._tiles = {}, {}, {}
 
-    def text(self, text, size, colour, x, top, width, height, bold=False, centre=True):
-        """Wrapped text inside a box whose top is `top`; returns the height used."""
-        if not text or height < size:
-            return 0
-        key = (text, size, colour, width, height, bold, centre)
+    def _label(self, text, size, width, bold, centre):
+        key = (text, size, width, bold, centre)
         texture = self._labels.get(key)
         if texture is None:
             label = CoreLabel(text=text, font_size=size * _TEXT, bold=bold,
                               text_size=(width * _TEXT, None),
                               halign="center" if centre else "left")
             label.refresh()
-            texture = label.texture
-            if texture.height > height * _TEXT:          # what does not fit is cut off
-                texture = texture.get_region(0, 0, texture.width, int(height * _TEXT))
             if len(self._labels) > 600:
                 self._labels.clear()
-            self._labels[key] = texture
+            texture = self._labels[key] = label.texture
+        return texture
+
+    def text(self, text, size, colour, x, top, width, height, bold=False, centre=True):
+        """Wrapped text inside a box whose top is `top`; returns the height used."""
+        if not text or height < size:
+            return 0
+        texture = self._label(text, size, width, bold, centre)
+        if texture.height > height * _TEXT:              # what does not fit is cut off
+            texture = texture.get_region(0, 0, texture.width, int(height * _TEXT))
         w, h = texture.width / _TEXT, texture.height / _TEXT
         Color(*colour, 1)
         Rectangle(texture=texture, pos=(x - w / 2, top - h), size=(w, h))
@@ -84,6 +90,49 @@ class Painter:
         Rectangle(texture=part, pos=(x, y), size=(width, height))
         return True
 
+    # ── the board itself
+    def tile(self, key):
+        """One repeating square of the board's surface, painted once."""
+        texture = self._tiles.get(key)
+        if texture is None:
+            data = _paint_tile(core.STYLES[key])
+            texture = Texture.create(size=(TILE, TILE), colorfmt="rgb")
+
+            def fill(t, data=data):
+                t.blit_buffer(data, colorfmt="rgb", bufferfmt="ubyte")
+            fill(texture)
+            texture.add_reload_observer(fill)            # Android drops textures
+            texture.wrap = "repeat"
+            self._tiles[key] = texture
+        return texture
+
+    def surface(self, key, left, bottom, right, top):
+        """The board with its rim, its shadow on the room and its grain."""
+        style = core.STYLES[key]
+        width, height, rim = right - left, top - bottom, RIM
+        for spread, alpha in ((18, 0.10), (10, 0.14), (4, 0.20)):
+            Color(0, 0, 0, alpha)
+            RoundedRectangle(pos=(left - rim - spread, bottom - rim - spread - 8),
+                             size=(width + 2 * (rim + spread), height + 2 * (rim + spread)),
+                             radius=[spread + 4])
+        Color(*style["edge"], 1)
+        Rectangle(pos=(left - rim, bottom - rim), size=(width + 2 * rim, height + 2 * rim))
+        Color(1, 1, 1, 0.16)                             # light on the top of the rim
+        Line(points=[left - rim + 2, bottom - rim + 2, left - rim + 2, top + rim - 2,
+                     right + rim - 2, top + rim - 2], width=2)
+        Color(0, 0, 0, 0.28)
+        Line(points=[left - rim + 2, bottom - rim + 2, right + rim - 2, bottom - rim + 2,
+                     right + rim - 2, top + rim - 2], width=2)
+        u, v, uu, vv = left / TILE, bottom / TILE, right / TILE, top / TILE
+        Color(1, 1, 1, 1)
+        Rectangle(texture=self.tile(key), pos=(left, bottom), size=(width, height),
+                  tex_coords=(u, v, uu, v, uu, vv, u, vv))
+        for depth, alpha in ((3, 0.20), (8, 0.09), (15, 0.05)):     # the rim's shade
+            Color(0, 0, 0, alpha)
+            Line(points=[left + depth / 2, bottom, left + depth / 2, top - depth / 2,
+                         right, top - depth / 2], width=depth / 2, cap="none", joint="miter")
+
+    # ── cards
     def _silhouette(self, x, y, w, h, style):
         Color(*style["faint"], 0.35)
         Rectangle(pos=(x, y), size=(w, h))
@@ -96,17 +145,44 @@ class Painter:
         return os.path.join(_folder(), "photos", card["image"]) if card["image"] else ""
 
     def card(self, card, style, chosen):
+        """The card, hanging a little crooked from its pin."""
         _name, w, h = core.KINDS[card["kind"]]
         x, y = card["x"] - w / 2, card["y"] - h / 2
-        top, inner = y + h, w - 14
-        Color(0, 0, 0, 0.22)
-        Rectangle(pos=(x + 4, y - 4), size=(w, h))
-        kind = card["kind"]
-        Color(*style["tag" if kind == "tag" else "paper"], 1)
-        Rectangle(pos=(x, y), size=(w, h))
+        top, inner, kind = y + h, w - 14, card["kind"]
+        tilt = (sum(map(ord, card["id"])) % 9 - 4) * 0.6
+        PushMatrix()
+        Rotate(angle=tilt, origin=(card["x"], top - 9))
+        for spread, alpha in ((6, 0.07), (3, 0.11), (0, 0.16)):
+            Color(0, 0, 0, alpha)
+            RoundedRectangle(pos=(x + 4 - spread, y - 6 - spread),
+                             size=(w + 2 * spread, h + 2 * spread), radius=[spread + 2])
+        paper = style[{"tag": "tag", "note": "note"}.get(kind, "paper")]
+        if kind == "clipping":                           # newsprint has yellowed
+            paper = (paper[0] * 0.97, paper[1] * 0.95, paper[2] * 0.89)
+        Color(*paper, 1)
+        if kind == "note":                               # one corner folded up
+            fold = 18
+            Mesh(vertices=[c for px, py in ((x, y), (x + w - fold, y), (x + w, y + fold),
+                                            (x + w, top), (x, top))
+                           for c in (px, py, 0, 0)], indices=list(range(5)), mode="triangle_fan")
+            Color(paper[0] * 0.80, paper[1] * 0.80, paper[2] * 0.80, 1)
+            Mesh(vertices=[c for px, py in ((x + w - fold, y), (x + w, y + fold),
+                                            (x + w - fold, y + fold))
+                           for c in (px, py, 0, 0)], indices=[0, 1, 2], mode="triangles")
+        else:
+            Rectangle(pos=(x, y), size=(w, h))
+        Color(*style["faint"], 0.45)
+        if kind != "note":
+            Line(rectangle=(x, y, w, h), width=1)
         if kind == "tag":
-            self.text(card["title"] or "???", 15, style["tag_ink"], card["x"], top - 19,
-                      inner, h - 20, bold=True)
+            Color(*style["tag_ink"], 0.75)
+            Line(rectangle=(x + 4, y + 4, w - 8, h - 8), width=1)
+            title, room = card["title"] or "???", h - 22
+            size = next((z for z in (15, 13, 11) if self._label(
+                title, z, inner, True, True).height <= room * _TEXT), 9)
+            used = min(room, self._label(title, size, inner, True, True).height / _TEXT)
+            self.text(title, size, style["tag_ink"], card["x"], y + 5 + (room + used) / 2,
+                      inner, room, bold=True)
         elif kind == "note":
             used = self.text(card["title"], 14, style["ink"], card["x"], top - 20, inner, 36,
                              bold=True)
@@ -115,13 +191,14 @@ class Painter:
         elif kind == "clipping":
             used = self.text(card["title"], 16, style["ink"], card["x"], top - 18, inner, 40,
                              bold=True)
-            line = top - 24 - used
-            Color(*style["faint"], 1)
-            Line(points=[x + 8, line, x + w - 8, line], width=1)
-            used_text = self.text(card["text"], 11, style["ink"], card["x"], line - 6, inner,
+            line = top - 22 - used
+            Color(*style["ink"], 0.6)
+            Line(points=[x + 8, line, x + w - 8, line], width=1.2)
+            Line(points=[x + 8, line - 4, x + w - 8, line - 4], width=1)
+            used_text = self.text(card["text"], 11, style["ink"], card["x"], line - 8, inner,
                                   line - y - 24, centre=False)
-            Color(*style["faint"], 0.7)
-            row = line - 12 - used_text
+            Color(*style["faint"], 0.6)
+            row = line - 16 - used_text
             while row > y + 8:                          # the rest of the column: print lines
                 Rectangle(pos=(x + 10, row), size=(w - 20 - (int(row) % 3) * 9, 3))
                 row -= 9
@@ -130,6 +207,8 @@ class Painter:
             px, py, pw, ph = x + 8, y + caption, w - 16, h - caption - 18
             if not self.picture(self._picture_path(card), px, py, pw, ph):
                 self._silhouette(px, py, pw, ph, style)
+            Color(0, 0, 0, 0.35)
+            Line(rectangle=(px, py, pw, ph), width=1)
             used = self.text(card["title"], 12, style["ink"], card["x"], y + caption - 4,
                              inner, 30, bold=True)
             if kind == "person":
@@ -138,62 +217,85 @@ class Painter:
         if chosen:
             Color(*theme.ACCENT[:3], 1)
             Line(rectangle=(x - 3, y - 3, w + 6, h + 6), width=2)
-
-    def background(self, board, left, bottom, right, top):
-        style = core.STYLES[board.style]
-        Color(*style["back"], 1)
-        Rectangle(pos=(left, bottom), size=(right - left, top - bottom))
-        step = 40
-        while (right - left) / step > 90 or (top - bottom) / step > 90:
-            step *= 2                                   # zoomed far out: fewer of them
-        first_x, first_y = int(left // step), int(bottom // step)
-        if style["grid"]:
-            Color(*style["grid"], 1)
-            for i in range(first_x, int(right // step) + 1):
-                Line(points=[i * step, bottom, i * step, top], width=1)
-            for j in range(first_y, int(top // step) + 1):
-                Line(points=[left, j * step, right, j * step], width=1)
-        if style["speck"]:                              # cork grain, the same every time
-            Color(*style["speck"], 1)
-            for i in range(first_x, int(right // step) + 1):
-                for j in range(first_y, int(top // step) + 1):
-                    grain = random.Random(i * 7919 + j)
-                    for _ in range(3):
-                        Ellipse(pos=(i * step + grain.random() * step,
-                                     j * step + grain.random() * step),
-                                size=(2 + grain.random() * 3, 2 + grain.random() * 2))
+        PopMatrix()
 
     def board(self, board, chosen=None, chosen_link=None):
         style = core.STYLES[board.style]
+        tags = [c for c in board.cards if c["kind"] == "tag"]
         for card in board.cards:
-            self.card(card, style, card["id"] == chosen)
+            if card["kind"] != "tag":
+                self.card(card, style, card["id"] == chosen)
+        labels = []
         for link in board.links:                        # strings lie over the cards
-            a, b = board.card(link["a"]), board.card(link["b"])
-            (ax, ay), (bx, by) = board.pin(a), board.pin(b)
+            points = board.string_points(link)
+            flat = [c for point in points for c in point]
             if link is chosen_link:
                 Color(*theme.ACCENT[:3], 0.8)
-                Line(points=[ax, ay, bx, by], width=4)
-            Color(0, 0, 0, 0.18)
-            Line(points=[ax + 3, ay - 4, bx + 3, by - 4], width=1.3)
+                Line(points=flat, width=4)
+            Color(0, 0, 0, 0.20)
+            Line(points=[c for px, py in points for c in (px + 3, py - 5)], width=1.5)
             Color(*(core.COLOURS[link["colour"]] or style["string"]), 1)
-            Line(points=[ax, ay, bx, by], width=1.3)
+            Line(points=flat, width=1.5)
+            if link["label"]:
+                labels.append((link["label"], points[len(points) // 2]))
+        for card in tags:                   # over the strings, so they stay readable
+            self.card(card, style, card["id"] == chosen)
         for card in board.cards:
             px, py = board.pin(card)
-            Color(0, 0, 0, 0.25)
-            Ellipse(pos=(px - 4, py - 9), size=(12, 12))
-            Color(*style["pin"], 1)
-            Ellipse(pos=(px - 6, py - 6), size=(12, 12))
-            Color(1, 1, 1, 0.55)
-            Ellipse(pos=(px - 3, py), size=(4, 4))
-        for link in board.links:
-            if link["label"]:
-                (ax, ay), (bx, by) = (board.pin(board.card(link["a"])),
-                                      board.pin(board.card(link["b"])))
-                mx, my = (ax + bx) / 2, (ay + by) / 2
-                wide = min(140, 12 + len(link["label"]) * 6.5)
-                Color(*style["tag"], 1)
-                Rectangle(pos=(mx - wide / 2, my - 9), size=(wide, 18))
-                self.text(link["label"], 11, style["tag_ink"], mx, my + 7, wide - 4, 16)
+            colour = style["pin"]
+            if board.style == "cork":                   # a box of mixed pins
+                colour = PINS[sum(map(ord, card["id"])) % len(PINS)]
+            Color(0, 0, 0, 0.30)
+            Ellipse(pos=(px - 2, py - 11), size=(12, 12))
+            Color(colour[0] * 0.65, colour[1] * 0.65, colour[2] * 0.65, 1)
+            Ellipse(pos=(px - 7, py - 7), size=(14, 14))
+            Color(*colour, 1)
+            Ellipse(pos=(px - 5.5, py - 4.5), size=(11, 11))
+            Color(1, 1, 1, 0.65)
+            Ellipse(pos=(px - 3, py + 0.5), size=(4, 4))
+        for label, (mx, my) in labels:
+            wide = min(140, 14 + len(label) * 6.5)
+            Color(0, 0, 0, 0.22)
+            RoundedRectangle(pos=(mx - wide / 2 + 2, my - 12), size=(wide, 18), radius=[4])
+            Color(*style["tag"], 1)
+            RoundedRectangle(pos=(mx - wide / 2, my - 9), size=(wide, 18), radius=[4])
+            self.text(label, 11, style["tag_ink"], mx, my + 7, wide - 4, 16)
+
+
+def _paint_tile(style):
+    """RGB bytes of one TILE x TILE square that repeats without a seam."""
+    from PIL import Image, ImageDraw
+
+    def rgb(colour, by=1.0):
+        return tuple(max(0, min(255, int(c * by * 255))) for c in colour)
+    image = Image.new("RGB", (TILE, TILE), rgb(style["back"]))
+    draw = ImageDraw.Draw(image)
+    grain = random.Random(7919)                          # the same board every time
+
+    def dots(count, radius, colour):
+        for _ in range(count):
+            x, y = grain.randrange(TILE), grain.randrange(TILE)
+            rx, ry = grain.randint(*radius), grain.randint(*radius)
+            for ox in (-TILE, 0, TILE):                  # what leaves one side enters the other
+                for oy in (-TILE, 0, TILE):
+                    draw.ellipse((x + ox - rx, y + oy - ry, x + ox + rx, y + oy + ry),
+                                 fill=colour)
+    if style["speck"]:                                   # cork: crumbs, dark and light
+        dots(500, (2, 5), rgb(style["back"], 0.95))
+        dots(500, (2, 4), rgb(style["back"], 1.06))
+        dots(380, (1, 3), rgb(style["speck"]))
+        dots(160, (1, 2), rgb(style["speck"], 0.80))
+        dots(220, (1, 2), rgb(style["back"], 1.16))
+    else:
+        dots(900, (0, 1), rgb(style["back"], 0.97))
+    if style["grid"]:
+        faint = tuple((g + b) // 2 for g, b in zip(rgb(style["grid"]), rgb(style["back"])))
+        for at in range(0, TILE, 32):
+            colour = rgb(style["grid"]) if at % 128 == 0 else faint
+            wide = 2 if at % 128 == 0 else 1
+            draw.rectangle((at, 0, at + wide - 1, TILE), fill=colour)
+            draw.rectangle((0, at, TILE, at + wide - 1), fill=colour)
+    return image.tobytes()
 
 
 class BoardView(StencilView):
@@ -205,6 +307,7 @@ class BoardView(StencilView):
         self.painter = Painter()
         self.zoom, self.cx, self.cy = 1.0, 0.0, 0.0     # the board point in the middle
         self._touches, self._drag = [], None
+        self._scale = self._pan = None          # moving the view only changes these two
         self.auto_fit = True                    # until the view is moved by hand
         self.bind(pos=self.draw, size=self._resized)
 
@@ -212,6 +315,8 @@ class BoardView(StencilView):
         if self.auto_fit and self.screen.board and self.width > dp(100):
             self.fit()
         else:
+            if self.screen.board and self.width > dp(100):
+                self.clamp()
             self.draw()
 
     # ── screen <-> board
@@ -228,49 +333,69 @@ class BoardView(StencilView):
         return (self.x + self.width / 2 + (x - self.cx) * s,
                 self.y + self.height / 2 + (y - self.cy) * s)
 
+    def min_zoom(self):
+        """Zoomed out as far as it goes, the whole board just fits."""
+        left, bottom, right, top = self.screen.board.area()
+        spare = 2 * (RIM + 8)
+        return min(1.0, min(self.width / (right - left + spare),
+                            self.height / (top - bottom + spare)) / dp(1))
+
+    def clamp(self):
+        """Keep the zoom and the view on the board."""
+        self.zoom = max(self.min_zoom(), min(3.0, self.zoom))
+        left, bottom, right, top = self.screen.board.area()
+        edge, s = RIM + 8, self.scale()
+
+        def inside(value, low, high, half):
+            low, high = low - edge + half, high + edge - half
+            return (low + high) / 2 if low > high else max(low, min(high, value))
+        self.cx = inside(self.cx, left, right, self.width / 2 / s)
+        self.cy = inside(self.cy, bottom, top, self.height / 2 / s)
+
+    def move_view(self):
+        self.clamp()
+        if self._scale is None:
+            return self.draw()
+        s = self.scale()
+        self._scale.xyz = (s, s, 1)
+        self._pan.xy = (-self.cx, -self.cy)
+
     def zoom_at(self, factor, x, y):
         """Zoom, keeping the board point under (x, y) where it is."""
         bx, by = self.to_board(x, y)
         self.auto_fit = False
-        self.zoom = max(0.15, min(3.0, self.zoom * factor))
+        self.zoom = max(self.min_zoom(), min(3.0, self.zoom * factor))
         s = self.scale()
         self.cx = bx - (x - self.x - self.width / 2) / s
         self.cy = by - (y - self.y - self.height / 2) / s
-        self.draw()
+        self.move_view()
 
     def fit(self):
         """Every card in view."""
         left, bottom, right, top = self.screen.board.bounds()
         self.cx, self.cy = (left + right) / 2, (bottom + top) / 2
-        self.zoom = max(0.15, min(1.2, min(self.width / (right - left),
-                                           self.height / (top - bottom)) / dp(1)))
+        self.zoom = min(1.2, min(self.width / (right - left),
+                                 self.height / (top - bottom)) / dp(1))
+        self.clamp()
         self.draw()
 
     def draw(self, *a):
         board = self.screen.board
         self.canvas.clear()
+        self._scale = self._pan = None
         if not board or self.width < 2 or self.height < 2:
             return
         s = self.scale()
-        left, bottom = self.to_board(self.x, self.y)
-        right, top = self.to_board(self.right, self.top)
         with self.canvas:
+            Color(*core.STYLES[board.style]["room"], 1)
+            Rectangle(pos=self.pos, size=self.size)
             PushMatrix()
             Translate(self.x + self.width / 2, self.y + self.height / 2, 0)
-            Scale(s, s, 1)
-            Translate(-self.cx, -self.cy, 0)
-            self.painter.background(board, left, bottom, right, top)
+            self._scale = Scale(s, s, 1)
+            self._pan = Translate(-self.cx, -self.cy, 0)
+            self.painter.surface(board.style, *board.area())
             self.painter.board(board, self.screen.chosen, self.screen.chosen_link)
             PopMatrix()
-            frame = core.STYLES[board.style]["frame"]
-            if frame:
-                Color(*frame, 1)
-                t = dp(7)
-                for pos, size in (((self.x, self.y), (self.width, t)),
-                                  ((self.x, self.top - t), (self.width, t)),
-                                  ((self.x, self.y), (t, self.height)),
-                                  ((self.right - t, self.y), (t, self.height))):
-                    Rectangle(pos=pos, size=size)
 
     # ── touch
     def on_touch_down(self, touch):
@@ -289,7 +414,11 @@ class BoardView(StencilView):
         board = self.screen.board
         bx, by = self.to_board(*touch.pos)
         card = board.card_at(bx, by)
-        if card:
+        if card and "shift" in (getattr(Window, "modifiers", None) or []) \
+                and self.screen.chosen not in (None, card["id"]):
+            self.screen.tie_chosen_to(card["id"])
+            self._drag = None
+        elif card:
             was = self.screen.chosen
             self.screen.tap_card(card["id"])
             board.remember()
@@ -316,7 +445,7 @@ class BoardView(StencilView):
             self.auto_fit = False
             self.cx -= touch.dx / self.scale()
             self.cy -= touch.dy / self.scale()
-            self.draw()
+            self.move_view()
         elif self._drag:
             card_id, ox, oy = self._drag
             bx, by = self.to_board(*touch.pos)
@@ -333,6 +462,8 @@ class BoardView(StencilView):
         if not self._touches:
             if self._drag and self._drag != "wall":
                 self.screen.save()
+                self.clamp()                    # the board may have shrunk back
+                self.draw()
             self._drag = None
         return True
 
@@ -340,6 +471,7 @@ class BoardView(StencilView):
         """The whole board as a picture, at twice the size where that fits."""
         board = self.screen.board
         left, bottom, right, top = board.bounds()
+        left, bottom, right, top = left - RIM, bottom - RIM, right + RIM, top + RIM
         s = min(2.0, EXPORT_LIMIT / max(right - left, top - bottom))
         fbo = Fbo(size=(max(2, int((right - left) * s)), max(2, int((top - bottom) * s))))
         with fbo:
@@ -347,7 +479,7 @@ class BoardView(StencilView):
             ClearBuffers()
             Scale(s, s, 1)
             Translate(-left, -bottom, 0)
-            self.painter.background(board, left, bottom, right, top)
+            self.painter.surface(board.style, left + RIM, bottom + RIM, right - RIM, top - RIM)
             self.painter.board(board)
         fbo.draw()
         fbo.texture.save(path, flipped=False)
@@ -364,6 +496,7 @@ class BoardScreen(ToolScreen):
         self.board = None
         self.chosen, self.chosen_link = None, None
         self.linking, self._link_from = False, None
+        self._copied, self._pasted = None, 0
         self._popup = None
 
         top = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(4))
@@ -434,7 +567,8 @@ class BoardScreen(ToolScreen):
             elif self.chosen_link:
                 text = "String chosen: Edit names or colours it."
             elif self.chosen:
-                text = "Drag to move. Double-tap to edit."
+                text = ("Drag to move. Double-tap to edit." if ON_ANDROID else
+                        "Shift-click another card to tie them. Ctrl+C copies, Ctrl+V pastes.")
             else:
                 text = "Drag the wall to look around; pinch or scroll to zoom."
         self.status.text = text
@@ -491,6 +625,44 @@ class BoardScreen(ToolScreen):
                 self._link_from = card_id
         self.board.raise_card(card_id)
         self.refresh()
+
+    def tie_chosen_to(self, card_id):
+        """Shift-click: a string from the chosen card, which stays chosen for the next."""
+        self.board.link(self.chosen, card_id)
+        self._link_from = None
+        self.save()
+        self.refresh()
+        self.say("Tied. Shift-click more cards to tie them too.")
+
+    def copy_card(self):
+        card = self.board.card(self.chosen) if self.chosen else None
+        if not card:
+            return False
+        self._copied, self._pasted = dict(card), 0
+        self.say("Copied. Ctrl+V pastes it.")
+        return True
+
+    def paste_card(self, at=None):
+        """A new card like the copied one: at `at` (board units) if that spot is free,
+        else a little off the original."""
+        card = self._copied
+        if not card:
+            return None
+        if at is None or self.board.card_at(*at):
+            self._pasted += 1
+            at = (card["x"] + 30 * self._pasted, card["y"] - 30 * self._pasted)
+        new = self.board.add(card["kind"], at[0], at[1], card["title"], card["text"],
+                             card["image"])
+        self.chosen, self.chosen_link, self._link_from = new["id"], None, None
+        self.save()
+        self.refresh()
+        return new
+
+    def _under_mouse(self):
+        """The board point the mouse is over, or None."""
+        view = self.view
+        x, y = view.to_widget(*Window.mouse_pos)
+        return view.to_board(x, y) if view.collide_point(x, y) else None
 
     def tap_link(self, link):
         self.chosen, self.chosen_link, self._link_from = None, link, None
@@ -680,8 +852,12 @@ class BoardScreen(ToolScreen):
             return False
         if key in (127, 8):                             # Delete, Backspace
             self.remove_chosen()
-        elif codepoint == "z" and "ctrl" in modifiers:
+        elif codepoint == "z" and ("ctrl" in modifiers or "meta" in modifiers):
             self.undo()
+        elif codepoint == "c" and ("ctrl" in modifiers or "meta" in modifiers):
+            return self.copy_card()
+        elif codepoint == "v" and ("ctrl" in modifiers or "meta" in modifiers):
+            return self.paste_card(self._under_mouse()) is not None
         else:
             return False
         return True

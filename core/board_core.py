@@ -16,39 +16,47 @@ KINDS = {
     "note": ("Note", 150, 110),
     "person": ("Person", 120, 150),
     "photo": ("Photo", 160, 160),
-    "tag": ("Tag", 90, 48),
+    "tag": ("Tag", 120, 56),
     "clipping": ("Clipping", 200, 140),
 }
 MAX_TITLE, MAX_TEXT = 60, 400
 UNDO_STEPS = 60
+AREA = (1200, 800)          # the board itself; it grows when cards need more room
+AREA_MARGIN, AREA_STEP = 120, 100
+STRING_PARTS = 10           # straight pieces a hanging string is drawn with
 
 # string colours a link can have; "" follows the board's style
 COLOURS = {"": None, "red": (0.72, 0.13, 0.12), "blue": (0.16, 0.42, 0.85),
            "green": (0.15, 0.56, 0.30), "yellow": (0.93, 0.72, 0.10),
            "black": (0.10, 0.10, 0.11), "white": (0.95, 0.95, 0.93)}
 
-# every colour is (r, g, b); "frame" None = no frame, "grid" None = no grid
+# every colour is (r, g, b); "grid" None = no grid, "speck" None = no cork grain.
+# "edge" is the rim of the board, "room" what is around it.
 STYLES = {
     "cork": {"label": "Cork board", "back": (0.79, 0.56, 0.36), "speck": (0.70, 0.47, 0.29),
-             "grid": None, "frame": (0.40, 0.24, 0.13), "paper": (0.95, 0.94, 0.90),
+             "grid": None, "paper": (0.95, 0.94, 0.90),
              "ink": (0.16, 0.14, 0.13), "faint": (0.62, 0.60, 0.57),
              "tag": (0.96, 0.92, 0.80), "tag_ink": (0.72, 0.10, 0.08),
-             "string": (0.62, 0.09, 0.08), "pin": (0.80, 0.14, 0.12)},
+             "string": (0.62, 0.09, 0.08), "pin": (0.80, 0.14, 0.12),
+             "note": (1.0, 0.90, 0.48), "edge": (0.43, 0.26, 0.13), "room": (0.13, 0.10, 0.08)},
     "blueprint": {"label": "Blueprint", "back": (0.07, 0.24, 0.46), "speck": None,
-                  "grid": (0.18, 0.38, 0.62), "frame": None, "paper": (0.10, 0.31, 0.57),
+                  "grid": (0.18, 0.38, 0.62), "paper": (0.10, 0.31, 0.57),
                   "ink": (0.93, 0.96, 1.0), "faint": (0.55, 0.72, 0.92),
                   "tag": (0.10, 0.31, 0.57), "tag_ink": (1.0, 0.86, 0.40),
-                  "string": (0.90, 0.95, 1.0), "pin": (1.0, 0.86, 0.40)},
+                  "string": (0.90, 0.95, 1.0), "pin": (1.0, 0.86, 0.40),
+                  "note": (0.12, 0.36, 0.64), "edge": (0.04, 0.14, 0.29), "room": (0.02, 0.05, 0.11)},
     "whiteboard": {"label": "Whiteboard", "back": (0.96, 0.97, 0.97), "speck": None,
-                   "grid": None, "frame": (0.66, 0.69, 0.72), "paper": (1.0, 0.95, 0.62),
+                   "grid": None, "paper": (1.0, 0.95, 0.62),
                    "ink": (0.13, 0.15, 0.20), "faint": (0.58, 0.56, 0.40),
                    "tag": (0.80, 0.91, 1.0), "tag_ink": (0.10, 0.30, 0.62),
-                   "string": (0.16, 0.22, 0.34), "pin": (0.20, 0.45, 0.85)},
+                   "string": (0.16, 0.22, 0.34), "pin": (0.20, 0.45, 0.85),
+                   "note": (1.0, 0.93, 0.55), "edge": (0.68, 0.71, 0.75), "room": (0.24, 0.26, 0.29)},
     "neon": {"label": "Dark neon", "back": (0.05, 0.05, 0.09), "speck": None,
-             "grid": (0.11, 0.11, 0.20), "frame": None, "paper": (0.11, 0.12, 0.19),
+             "grid": (0.11, 0.11, 0.20), "paper": (0.11, 0.12, 0.19),
              "ink": (0.90, 0.94, 1.0), "faint": (0.45, 0.50, 0.68),
              "tag": (0.18, 0.08, 0.22), "tag_ink": (1.0, 0.45, 0.85),
-             "string": (0.10, 0.92, 0.82), "pin": (1.0, 0.30, 0.72)},
+             "string": (0.10, 0.92, 0.82), "pin": (1.0, 0.30, 0.72),
+             "note": (0.16, 0.13, 0.28), "edge": (0.20, 0.10, 0.34), "room": (0.01, 0.01, 0.02)},
 }
 DEFAULT_STYLE = "cork"
 
@@ -225,17 +233,41 @@ class Board:
                 return card
         return None
 
+    def string_points(self, link):
+        """The string of a link from pin to pin, sagging a little: [(x, y), ...]."""
+        (ax, ay), (bx, by) = self.pin(self.card(link["a"])), self.pin(self.card(link["b"]))
+        sag = min(22.0, math.hypot(bx - ax, by - ay) * 0.05)
+        points = []
+        for i in range(STRING_PARTS + 1):
+            t = i / STRING_PARTS
+            points.append((ax + (bx - ax) * t, ay + (by - ay) * t - sag * 4 * t * (1 - t)))
+        return points
+
     def link_at(self, x, y, reach=10):
         best, best_distance = None, reach
         for link in self.links:
-            (ax, ay), (bx, by) = self.pin(self.card(link["a"])), self.pin(self.card(link["b"]))
-            dx, dy = bx - ax, by - ay
-            along = dx * dx + dy * dy
-            t = max(0.0, min(1.0, ((x - ax) * dx + (y - ay) * dy) / along)) if along else 0.0
-            distance = math.hypot(x - ax - t * dx, y - ay - t * dy)
-            if distance <= best_distance:
-                best, best_distance = link, distance
+            points = self.string_points(link)
+            for (ax, ay), (bx, by) in zip(points, points[1:]):
+                dx, dy = bx - ax, by - ay
+                along = dx * dx + dy * dy
+                t = max(0.0, min(1.0, ((x - ax) * dx + (y - ay) * dy) / along)) if along else 0.0
+                distance = math.hypot(x - ax - t * dx, y - ay - t * dy)
+                if distance <= best_distance:
+                    best, best_distance = link, distance
         return best
+
+    def area(self):
+        """(left, bottom, right, top) of the board: its usual size, larger only where
+        cards need it."""
+        wide, high = AREA[0] / 2, AREA[1] / 2
+        left, bottom, right, top = -wide, -high, wide, high
+        if self.cards:
+            l, b, r, t = self.bounds(AREA_MARGIN)
+            left = min(left, math.floor(l / AREA_STEP) * AREA_STEP)
+            bottom = min(bottom, math.floor(b / AREA_STEP) * AREA_STEP)
+            right = max(right, math.ceil(r / AREA_STEP) * AREA_STEP)
+            top = max(top, math.ceil(t / AREA_STEP) * AREA_STEP)
+        return left, bottom, right, top
 
     def bounds(self, margin=40):
         """(left, bottom, right, top) around every card."""

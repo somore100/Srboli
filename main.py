@@ -850,6 +850,8 @@ class SrboliApp(App):
                                      "more": paths[1:]})
 
         def go(target):
+            if self._keep_going:                    # it may be running out of sight
+                self._keep_going.show()
             if target == "show":                    # Srboli was started again
                 self._show_whole_app()
                 try:
@@ -888,7 +890,14 @@ class SrboliApp(App):
         if _OPEN_FILES:
             Clock.schedule_once(lambda dt: show_files(_OPEN_FILES),
                                 0 if self._player_only else 0.3)
+        self._keep_going = None
         if not _ON_ANDROID:
+            try:                                 # close the window, keep playing
+                from kivy.core.window import Window
+                from core.keep_going import KeepGoing
+                self._keep_going = KeepGoing(self, sm, Window)
+            except Exception as e:
+                print(f"keep going: {e}")
             try:                                 # files dragged onto the window
                 from core import drop
                 self._drop = drop.install(sm)

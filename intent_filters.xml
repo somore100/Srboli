@@ -47,6 +47,9 @@
 <service android:name="org.somore100.srboli.ScreenRecordService"
     android:exported="false"
     android:foregroundServiceType="mediaProjection|microphone" />
+<service android:name="org.somore100.srboli.DownloadService"
+    android:exported="false"
+    android:foregroundServiceType="dataSync" />
 <activity android:name="org.somore100.srboli.ScreenRecordActivity"
     android:theme="@android:style/Theme.Translucent.NoTitleBar"
     android:exported="false"

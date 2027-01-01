@@ -20,6 +20,7 @@ from kivy.uix.spinner import Spinner
 from kivy.uix.textinput import TextInput
 
 import app_data
+from core import android_keepalive
 from core import android_media
 from core import android_storage
 from core import fonts
@@ -341,6 +342,8 @@ class VideoDlScreen(ToolScreen):
         self._offer_open(False)
         self.send_btn.set_files([])
         self._ticker = Clock.schedule_interval(self._tick, 1)
+        self._ticked = time.monotonic()
+        android_keepalive.downloading(True)      # phones: carries on behind other apps
         self._next_link()
 
     def _waiting(self):
@@ -462,6 +465,7 @@ class VideoDlScreen(ToolScreen):
         if not self._busy or self._paused:
             return
         self._paused = True
+        android_keepalive.downloading(False)
         self._cancel.keep_partial = True
         self._drop_current()
         self.pause_btn.text = "Continue"
@@ -472,6 +476,7 @@ class VideoDlScreen(ToolScreen):
         if not self._paused:
             return
         self._paused = False
+        android_keepalive.downloading(True)
         self.pause_btn.text = "Pause"
         self.skip_btn.disabled = False
         self._next_link()
@@ -492,6 +497,9 @@ class VideoDlScreen(ToolScreen):
         if not self._busy or self._paused or self._asking:
             return
         now = time.monotonic()
+        if now - self._ticked > 5:      # the app was asleep: that was not the site's silence
+            self._heard = now
+        self._ticked = now
         if now - self._heard > (TIDY_SECONDS if self._tidying else STALL_SECONDS):
             self.skip(STALLED)
             return
@@ -514,6 +522,7 @@ class VideoDlScreen(ToolScreen):
         if ticker:
             ticker.cancel()
         self._busy = self._paused = False
+        android_keepalive.downloading(False)
         self.pause_btn.text = "Pause"
         self.pause_btn.disabled = self.skip_btn.disabled = self.cancel_btn.disabled = True
         self.go_btn.disabled = not self.available

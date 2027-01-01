@@ -129,7 +129,9 @@ def fit_text(button, floor=9):
             base = button._base_font = button.font_size      # the size the screen asked for
         button.font_size = base
         button.texture_update()
-        room = button.width - 2 * (button.padding_x if hasattr(button, "padding_x") else dp(4)) - dp(4)
+        pad = getattr(button, "padding", None)          # [left, top, right, bottom]
+        sides = pad[0] + pad[2] if pad else 2 * dp(4)
+        room = button.width - sides - dp(4)
         wide = button.texture_size[0]
         if wide > room > 0:
             fitted = base * room / wide * 0.97

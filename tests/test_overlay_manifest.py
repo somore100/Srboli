@@ -24,9 +24,9 @@ assert "android.add_src = java" in spec and "FOREGROUND_SERVICE_MEDIA_PLAYBACK" 
 assert "ACCESSIBILITY" not in (x + rd("extra_manifest.xml") + spec).upper()
 assert "SYSTEM_ALERT_WINDOW" in spec
 assert 'foregroundServiceType="mediaProjection|microphone"' in x and "ScreenRecordActivity" in x
-for need in ("FOREGROUND_SERVICE_MEDIA_PROJECTION", "FOREGROUND_SERVICE_MICROPHONE", "USE_BIOMETRIC"):
+for need in ("FOREGROUND_SERVICE_MEDIA_PROJECTION", "FOREGROUND_SERVICE_MICROPHONE", "FOREGROUND_SERVICE_DATA_SYNC", "USE_BIOMETRIC"):
     assert need in spec, need
 for f in ("PlayerService", "MiniPlayerActivity", "VideoActivity", "FloatingButton",
-          "ScreenRecordService", "ScreenRecordActivity", "VaultCrypto", "VaultBiometric"):
+          "ScreenRecordService", "ScreenRecordActivity", "DownloadService", "VaultCrypto", "VaultBiometric"):
     assert os.path.exists(os.path.join(ROOT, "java/org/somore100/srboli", f + ".java"))
 print("overlay manifest OK")
