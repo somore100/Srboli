@@ -5,6 +5,7 @@
 # (".srbindex") holding exactly those.
 # SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
 # SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
+import csv
 import json
 import os
 import re
@@ -78,7 +79,12 @@ def _entry(raw, fields):
 
 def entries_from_json(data):
     """(fields, entries) from a plain JSON file: a list of objects, or an object of them
-    (the old Backrooms layout: {"0": {"nickname": ..., "danger": ...}})."""
+    (the old Backrooms layout: {"0": {"nickname": ..., "danger": ...}}), or what
+    "Export as JSON" writes."""
+    if isinstance(data, dict) and isinstance(data.get("fields"), list) \
+            and isinstance(data.get("entries"), list):
+        fields = field_list(data["fields"])
+        return fields, [_entry(e, fields) for e in data["entries"]]
     if isinstance(data, dict):
         rows = [(k, v) for k, v in data.items() if isinstance(v, dict)]
     elif isinstance(data, list):
@@ -90,7 +96,7 @@ def entries_from_json(data):
     names = ("title", "name", "nickname")
     body = ("description", "text")
     special = names + body + ("tips", "notes", "source", "images", "id")
-    fields = field_list([k.capitalize() for _key, row in rows for k in row
+    fields = field_list([k.capitalize() if k.islower() else k for _key, row in rows for k in row
                          if k.lower() not in special])
     entries = []
     for key, row in rows:
@@ -268,14 +274,44 @@ class Library:
         return max((v for v in values if v is not None and v > 0), default=0)
 
     # -- in and out ------------------------------------------------------
-    def export(self, index, folder):
-        """One .srbindex file in `folder`; never overwrites."""
+    def _new_path(self, index, folder, ext):
+        """A file name for an export that overwrites nothing."""
         os.makedirs(folder, exist_ok=True)
         stem = re.sub(r"[^\w .-]+", "_", index["name"]).strip(" .") or "index"
-        path, n = os.path.join(folder, stem + EXPORT_EXT), 1
+        path, n = os.path.join(folder, stem + ext), 1
         while os.path.exists(path):
             n += 1
-            path = os.path.join(folder, f"{stem} ({n}){EXPORT_EXT}")
+            path = os.path.join(folder, f"{stem} ({n}){ext}")
+        return path
+
+    def export_json(self, index, folder):
+        """The data alone (no pictures), readable by anything and importable again."""
+        path = self._new_path(index, folder, ".json")
+        keep = ("title", "values", "text", "notes", "source")
+        write_json_atomic(path, {"name": index["name"], "fields": index["fields"],
+                                 "entries": [{k: e[k] for k in keep} for e in index["entries"]]})
+        return path
+
+    def export_csv(self, index, folder):
+        """A table for spreadsheets: one row per entry."""
+        def safe(value):
+            # text from a web page must not run as a formula when a spreadsheet opens it
+            risky = value[:1] in ("=", "@") or (value[:1] in ("+", "-") and value[1:2] != " "
+                                                and number(value.lstrip("+")) is None)
+            return "'" + value if risky else value
+
+        path = self._new_path(index, folder, ".csv")
+        with open(path, "w", encoding="utf-8-sig", newline="") as f:
+            out = csv.writer(f)
+            out.writerow([safe(h) for h in ["Name", *index["fields"], "Description", "Notes", "Source"]])
+            for e in index["entries"]:
+                out.writerow([safe(v) for v in [e["title"], *(e["values"][f] for f in index["fields"]),
+                                                e["text"], e["notes"], e["source"]]])
+        return path
+
+    def export(self, index, folder):
+        """One .srbindex file, pictures included, in `folder`."""
+        path = self._new_path(index, folder, EXPORT_EXT)
         with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
             z.writestr("index.json", json.dumps(
                 {k: index[k] for k in ("name", "made", "fields", "entries")},
@@ -291,6 +327,14 @@ class Library:
         """A new index from a .srbindex or a .json file. ValueError says why not."""
         if path.lower().endswith(".json"):
             name = os.path.splitext(os.path.basename(path))[0].replace("_", " ")
+            try:                                    # our own export says its name
+                if os.path.getsize(path) <= MAX_INDEX_BYTES:
+                    with open(path, encoding="utf-8-sig") as f:
+                        data = json.load(f)
+                    if isinstance(data, dict) and isinstance(data.get("name"), str):
+                        name = data["name"].strip() or name
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError, RecursionError):
+                pass                                # import_json says what is wrong
             return self.import_json(path, name)
         try:
             return self._import_zip(path)

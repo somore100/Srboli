@@ -113,7 +113,7 @@ fails with "Failed to load Python DLL".
 - **Minesweeper**: Classic and endless
 - **Chess**: Play against the computer
 - **Randomizer Tools**: Numbers, passwords, dice, wheel
-- **Knowledge Index**: Your own indexes with stats, pictures, notes and charts, and import from a web page; starts with the Backrooms levels
+- **Knowledge Index**: Your own indexes with stats, pictures, notes and charts, import from a web page, and JSON or CSV export; starts with the Backrooms levels
 - **Unhelpful Calculator**: Never the right answer
 - **Draw & Guess**: Multiplayer drawing game (LAN)
 - **Untangle**: Move the dots until no lines cross

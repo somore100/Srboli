@@ -33,7 +33,9 @@ FORMATS = {
     "Up to 1080p": ("bv*[height<=1080]+ba/b[height<=1080]/b", ""),
     "Up to 720p": ("bv*[height<=720]+ba/b[height<=720]/b", ""),
     "Up to 480p (small)": ("bv*[height<=480]+ba/b[height<=480]/b", ""),
-    "Sound only": ("ba/b", "audio"),            # m4a: the site's own sound, not re-made
+    # m4a: the site's own sound, not re-made. Asked for by name: a phone has no ffmpeg to
+    # convert, and the "best" sound of many sites is a .webm that players don't expect
+    "Sound only": ("ba[ext=m4a]/ba[acodec^=mp4a]/ba/b", "audio"),
     "MP3 (sound only)": ("ba/b", "mp3"),        # plays everywhere; needs ffmpeg
 }
 DEFAULT_FORMAT = "Up to 1080p"

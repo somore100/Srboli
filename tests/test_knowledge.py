@@ -64,6 +64,21 @@ assert lib.export(guns, os.path.join(top, "out")) != packed        # never overw
 again = lib.load(lib.import_file(packed)["id"])
 assert again["fields"] == ["Class", "Damage"] and again["entries"][1]["notes"] == "my favourite"
 assert os.path.isfile(lib.image_path(again, again["entries"][1]["images"][0]))
+# the data alone: JSON comes back as it was, CSV opens in a spreadsheet without running anything
+plain = lib.export_json(guns, os.path.join(top, "out"))
+back = lib.import_file(plain)
+assert back["name"] == "Guns" and back["fields"] == guns["fields"]
+assert [(e["title"], e["values"], e["notes"]) for e in back["entries"]] == \
+    [(e["title"], e["values"], e["notes"]) for e in guns["entries"]]
+assert k.entries_from_json([{"name": "a", "HP": 5, "fire rate": 2}])[0] == ["HP", "Fire rate"]
+rifle["notes"], before = "=1+1", rifle["notes"]
+import csv
+with open(lib.export_csv(guns, os.path.join(top, "out")), encoding="utf-8-sig", newline="") as f:
+    table = list(csv.reader(f))
+assert table[0] == ["Name", "Class", "Damage", "Description", "Notes", "Source"]
+assert table[2][:3] == ["Rifle", "Long gun", "45"] and table[2][4] == "'=1+1"
+rifle["notes"] = before
+
 lib.delete_entry(guns, rifle)
 assert not os.path.exists(lib.image_path(guns, name))
 

@@ -238,9 +238,9 @@ class KnowledgeScreen(ToolScreen):
         if index:
             from core.export_core import export_dir
 
-            def export():
+            def export(write):
                 try:
-                    path = self.lib.export(index, os.path.join(export_dir(), "Srboli"))
+                    path = write(index, os.path.join(export_dir(), "Srboli"))
                 except OSError as e:
                     self.status.text = f"Could not save: {e}"
                     return
@@ -249,8 +249,11 @@ class KnowledgeScreen(ToolScreen):
             def delete():
                 self.lib.delete(index["id"])
                 self.show_home(f"Deleted {index['name']}.")
-            column.add_widget(_button("Export as one file", export, size_hint_y=None,
-                                      height=dp(44)))
+            for text, write in (("Export with pictures", self.lib.export),
+                                ("Export as JSON", self.lib.export_json),
+                                ("Export as table (CSV)", self.lib.export_csv)):
+                column.add_widget(_button(text, lambda w=write: export(w), size_hint_y=None,
+                                          height=dp(44)))
             column.add_widget(_button("Delete this index", lambda: confirm_popup(
                 "Delete index?", f"{index['name']} and its pictures will be deleted.", delete),
                 size_hint_y=None, height=dp(44)))

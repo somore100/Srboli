@@ -14,6 +14,7 @@ assert v.parse_progress("[download] 100% of 3.00MiB")["percent"] == 100.0
 assert v.parse_progress("[youtube] abc: Downloading webpage") is None
 assert v.format_for("Up to 720p", ffmpeg=False) == ("b[height<=720]/b", "")
 assert v.format_for("Sound only", ffmpeg=False)[1] == "audio"
+assert v.format_for("Sound only", ffmpeg=False)[0].startswith("ba[ext=m4a]/")  # not .webm
 assert v.format_for("nonsense")[0] == v.FORMATS[v.DEFAULT_FORMAT][0]
 h = v.hook_progress({"downloaded_bytes": 512, "total_bytes": 2048, "speed": 1024, "eta": 75})
 assert h["percent"] == 25.0 and h["eta"] == "01:15" and h["speed"] == "1.0KiB/s", h
