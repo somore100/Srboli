@@ -1,5 +1,5 @@
 # screens/system_stats_screen.py
-# System Stats — CPU/RAM/Disk/GPU text + live FPS & Ping graphs
+# System Stats — CPU/RAM/Disk/GPU text, temperatures and fans, live FPS & Ping graphs
 # Overlay: real separate window via subprocess (doesn't freeze main app)
 # SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
 # SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
@@ -35,6 +35,7 @@ except ImportError:
 from screens.sys_info import gpu_info_lines as _gpu_info_lines, do_ping as _do_ping
 from core import stats_overlay
 from core import network_core
+from screens.sensors_view import SensorsView
 
 HISTORY = 60
 PING_HOST_DEFAULT = "8.8.8.8"
@@ -48,6 +49,7 @@ class GraphWidget(BoxLayout):
         self.unit    = unit
         self.color   = color
         self._history = collections.deque([0.0] * HISTORY, maxlen=HISTORY)
+        self._points  = None
 
         hdr = BoxLayout(size_hint_y=None, height=dp(22))
         self._title_lbl = Label(text=label, font_size=sp(12), halign="left",
@@ -68,14 +70,22 @@ class GraphWidget(BoxLayout):
                               else f"{value:.1f} {self.unit}")
         self._redraw()
 
+    def show(self, points, text):
+        """Draw a history kept elsewhere: (place from 0 to 1, value) pairs."""
+        self._points = points
+        self._val_lbl.text = text
+        self._redraw()
+
     def _redraw(self, *a):
         ga = self._ga
         ga.canvas.clear()
         w, h = ga.width, ga.height
         if w < 2 or h < 2:
             return
-        vals = list(self._history)
-        step = w / max(len(vals) - 1, 1)
+        places = self._points
+        if places is None:
+            vals = list(self._history)
+            places = [(i / max(len(vals) - 1, 1), v) for i, v in enumerate(vals)]
         with ga.canvas:
             Color(0.12, 0.12, 0.14, 1)
             Rectangle(pos=ga.pos, size=(w, h))
@@ -85,8 +95,8 @@ class GraphWidget(BoxLayout):
                 Line(points=[ga.x, y, ga.x + w, y], width=0.8)
             Color(*self.color, 1)
             pts = []
-            for i, v in enumerate(vals):
-                pts += [ga.x + i*step,
+            for place, v in places:
+                pts += [ga.x + place*w,
                         ga.y + (min(v, self.max_val)/self.max_val)*h]
             if len(pts) >= 4:
                 Line(points=pts, width=1.4)
@@ -117,10 +127,11 @@ class SystemStatsScreen(Screen):
         root.add_widget(bar)
         self.tabs = TabbedPanel(do_default_tab=False, tab_height=dp(40))
         self.tabs.add_widget(self._build_system_tab())
+        self.tabs.add_widget(self._build_sensors_tab())
         self.tabs.add_widget(self._build_graphs_tab())
         self.tabs.add_widget(self._build_network_tab())
         self.tabs.add_widget(self._build_overlay_tab())
-        self.tabs.bind(width=lambda w, v: setattr(w, "tab_width", (v - dp(8)) / 4))
+        self.tabs.bind(width=lambda w, v: setattr(w, "tab_width", (v - dp(8)) / 5))
         root.add_widget(self.tabs)
 
         self.add_widget(root)
@@ -145,6 +156,13 @@ class SystemStatsScreen(Screen):
             self._sys_labels[key] = lbl
             self._sys_grid.add_widget(lbl)
         tab.add_widget(sv)
+        return tab
+
+    # ── Sensors tab ───────────────────────────────────────────────────────
+    def _build_sensors_tab(self):
+        tab = TabbedPanelItem(text="Sensors")
+        self.sensors_view = SensorsView(GraphWidget)
+        tab.add_widget(self.sensors_view)
         return tab
 
     # ── Graphs tab ────────────────────────────────────────────────────────
@@ -339,6 +357,7 @@ class SystemStatsScreen(Screen):
         self._update_ev = Clock.schedule_interval(self._tick, 1.0)
         self._start_ping_thread()
         Clock.schedule_interval(self._fps_tick, 1/30)
+        self.sensors_view.start()      # history is kept while this screen is open
 
     def on_leave(self, *a):
         if self._update_ev:
@@ -346,6 +365,7 @@ class SystemStatsScreen(Screen):
             self._update_ev = None
         self._ping_thread_running = False
         Clock.unschedule(self._fps_tick)
+        self.sensors_view.stop()
 
     def _fps_tick(self, dt):
         self._frame_times.append(time.monotonic())

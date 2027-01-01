@@ -60,6 +60,11 @@ HELP = {
              "string. On a computer, Shift-click ties the chosen card to others, and Ctrl+C and "
              "Ctrl+V copy cards. Tap a card or a string and press Edit or Remove; double-tap a "
              "card to edit it. The board grows when your cards need room. New starts a board from a ready layout, and Save picture makes an image.",
+    "system_stats": "System shows processor, memory, disk and network use. Sensors shows how "
+                    "hot the computer is and how fast its fans turn; Advanced lists every "
+                    "sensor with its lowest and highest, and sets the graph length, how often "
+                    "to read and °C or °F. Nothing is changed, only read, and the history is "
+                    "kept while System Stats is open.",
     "sudoku": "Each row, column and box holds 1 to 9 once. Tap a cell, then a number. Notes "
               "writes small pencil numbers. A red number clashes with another. Your game is "
               "kept when you leave.",
