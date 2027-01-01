@@ -45,6 +45,7 @@ HELP = {
                    "copies, and only those.\nSearch or Favorites first to flood just some.",
     "knowledge": "Each index is a collection with its own stat fields: levels, weapons, anything.\n"
                  "Open one to search it. An entry holds pictures, stats, text and your notes.\n"
+                 "From web reads one page into a new entry; trim it before saving.\n"
                  "Charts compares a field across entries. Options exports the index as one file.",
     "qr": "Type text or a link and the code appears; Save PNG keeps it.\nRead from picture reads "
           "a QR code or barcode out of a photo.",

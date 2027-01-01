@@ -4,10 +4,14 @@
 # SPDX-FileCopyrightText: 2026-2027 somore100 <https://github.com/somore100/Srboli>
 # SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import os
+import shutil
 import sys
+import tempfile
+import threading
 
 from kivy.clock import Clock
 from kivy.graphics import Color, Rectangle
+from kivy.graphics.texture import Texture
 from kivy.metrics import dp, sp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
@@ -23,7 +27,7 @@ from kivy.uix.widget import Widget
 
 import app_data
 from core import knowledge_core as core
-from core import theme
+from core import theme, web_import
 from screens.dialogs import confirm_popup
 from screens.scaffold import ToolScreen
 
@@ -72,7 +76,22 @@ def _label(text, size=13, **kw):
 def _input(text="", hint="", lines=1):
     box = TextInput(text=text, hint_text=hint, multiline=lines > 1, font_size=sp(13),
                     size_hint_y=None, height=dp(40 if lines == 1 else 22 * lines))
+    if lines > 1 and text:
+        # long text would open at its end: go to the top once the box has its width
+        Clock.schedule_once(lambda dt: setattr(box, "cursor", (0, 0)), 0.1)
     return box
+
+
+def _thumbnail(path):
+    """A small texture of a picture file whose name says nothing about its kind."""
+    from PIL import Image as Picture
+    with Picture.open(path) as im:
+        im.thumbnail((480, 480))
+        im = im.convert("RGBA")
+    texture = Texture.create(size=im.size, colorfmt="rgba")
+    texture.blit_buffer(im.tobytes(), colorfmt="rgba", bufferfmt="ubyte")
+    texture.flip_vertical()
+    return texture
 
 
 class Bar(Widget):
@@ -105,6 +124,7 @@ class KnowledgeScreen(ToolScreen):
         self.lib.seed(_shipped_levels())
         self.index = self.entry = self._unsaved = None
         self.shown, self._up = PAGE, None
+        self._job, self._temp = 0, None     # the web fetch being waited for, its pictures
         self.show_home()
 
     # -- moving around ---------------------------------------------------
@@ -126,6 +146,8 @@ class KnowledgeScreen(ToolScreen):
         """Clear the screen for a page; returns the column that scrolls."""
         self._up = up
         self._flush()                                # notes still waiting for the timer
+        self._job += 1                               # a fetch in progress is no longer wanted
+        self._drop_temp()
         self.body.clear_widgets()
         self.title_label.text = f"[b]{self.title}[/b]"
         head = Label(text=heading, font_size=sp(15), size_hint_y=None, height=dp(26),
@@ -255,6 +277,7 @@ class KnowledgeScreen(ToolScreen):
             self._pending()
         self.search_input.bind(text=typed)
         self._actions(_button("Add entry", lambda: self.show_editor(None)),
+                      _button("From web", self.show_web),
                       _button("Charts", self.show_charts),
                       _button("Options", self.show_details))
         self._fill_list()
@@ -304,8 +327,8 @@ class KnowledgeScreen(ToolScreen):
                 column.add_widget(Bar(n / best))
         # in paragraphs: one very tall label would not fit in a texture
         for part in entry["text"].split("\n\n"):
-            if part.strip():
-                column.add_widget(_label(part[:4000]))
+            for start in range(0, len(part.strip()), 3000):
+                column.add_widget(_label(part.strip()[start:start + 3000]))
         if entry["source"]:
             column.add_widget(_label(f"Source: {entry['source']}", 11))
         column.add_widget(_label("Your notes"))
@@ -376,6 +399,109 @@ class KnowledgeScreen(ToolScreen):
         else:
             entry.update(title=title, values=values, text=self.text_input.text)
             self.lib.save(self.index)
+        self.show_entry(entry)
+
+    # -- from a web page -------------------------------------------------
+    def show_web(self, url=""):
+        column = self._page_of(self.show_index, "Add from a web page")
+        column.add_widget(_label("Paste the link of one page. You can trim what was "
+                                 "found before saving; it is then kept on this device."))
+        self.url_input = _input(url, "https://...")
+        self.url_input.bind(on_text_validate=lambda w: self.fetch_page())
+        column.add_widget(self.url_input)
+        self._actions(_button("Paste", self.paste), _button("Fetch", self.fetch_page))
+
+    def paste(self):
+        from kivy.core.clipboard import Clipboard
+        self.url_input.text = (Clipboard.paste() or "").strip()
+
+    def fetch_page(self):
+        url = self.url_input.text
+        self._job += 1
+        job = self._job
+        self._drop_temp()
+        folder = self._temp = tempfile.mkdtemp(prefix="srboli-web-")
+        self.status.text = "Reading the page..."
+
+        def run():
+            try:
+                page = web_import.fetch(url)
+                pictures = web_import.fetch_pictures(page["pictures"], folder)
+                result, error = (page, pictures), None
+            except (web_import.WebError, OSError) as e:
+                result, error = None, str(e)
+            except Exception as e:                     # a page nobody foresaw
+                result, error = None, f"Couldn't read that page ({e})."
+            Clock.schedule_once(lambda dt: self.fetched(job, folder, result, error), 0)
+        threading.Thread(target=run, daemon=True).start()
+
+    def fetched(self, job, folder, result, error):
+        if job != self._job:                           # the person moved on
+            shutil.rmtree(folder, ignore_errors=True)
+        elif error:
+            self.status.text = error
+        else:
+            self.show_preview(*result)
+
+    def _drop_temp(self):
+        if self._temp:
+            shutil.rmtree(self._temp, ignore_errors=True)
+            self._temp = None
+
+    def show_preview(self, page, pictures):
+        """What the page gave, to trim before it becomes an entry."""
+        index = self.index
+        folder, self._temp = self._temp, None          # _page_of must not delete them yet
+        column = self._page_of(lambda: self.show_web(page["source"]), "Check before saving")
+        self._temp = folder
+        column.add_widget(_label("Name"))
+        self.title_input = _input(page["title"])
+        column.add_widget(self.title_input)
+        self.value_inputs = {}
+        for field, value in web_import.match_fields(index["fields"], page["facts"]).items():
+            column.add_widget(_label(field))
+            box = self.value_inputs[field] = _input(value)
+            column.add_widget(box)
+        if page["facts"]:
+            column.add_widget(_label("Found on the page, to copy from:", color=theme.MUTED))
+            column.add_widget(_label("\n".join(f"{a}: {b}" for a, b in page["facts"])[:3000], 12))
+        column.add_widget(_label("Text (delete what you don't want)"))
+        self.text_input = _input(page["text"], lines=12)
+        column.add_widget(self.text_input)
+        self.keep = {}
+        for path in pictures:
+            row = _row(110)
+            # the temporary files have no picture ending, so Kivy needs the bytes
+            shown = Image(fit_mode="contain", texture=_thumbnail(path))
+            row.add_widget(shown)
+            button = Button(text="Keep", size_hint_x=None, width=dp(96), font_size=sp(13))
+
+            def toggle(b, path=path):
+                self.keep[path] = not self.keep[path]
+                b.text = "Keep" if self.keep[path] else "Skip"
+                b.opacity = 1 if self.keep[path] else 0.5
+            self.keep[path] = True
+            button.bind(on_release=toggle)
+            row.add_widget(button)
+            column.add_widget(row)
+        column.add_widget(_label(f"Source: {page['source']}", 11))
+        Clock.schedule_once(lambda dt: setattr(self.scroll, "scroll_y", 1), 0)
+        self._actions(_button("Save entry", lambda: self.save_web(page["source"])))
+
+    def save_web(self, source):
+        title = self.title_input.text.strip()
+        if not title:
+            self.status.text = "Give it a name."
+            return
+        entry = self.lib.add_entry(
+            self.index, title, text=self.text_input.text, source=source,
+            values={f: w.text.strip() for f, w in self.value_inputs.items()})
+        for path, wanted in self.keep.items():
+            if wanted:
+                try:
+                    self.lib.add_image(self.index, entry, path)
+                except (ValueError, OSError) as e:
+                    print(f"Knowledge Index: {e}")
         self.show_entry(entry)
 
     # -- charts ----------------------------------------------------------
