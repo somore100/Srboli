@@ -214,6 +214,17 @@ class KnowledgeScreen(ToolScreen):
                         "Damage, Ammo, Range")
         column.add_widget(fields)
         self.name_input, self.fields_input = name, fields
+        others = {} if index else {i["name"]: i["fields"] for i in self.lib.indexes()
+                                   if i["fields"]}
+        if others:
+            self.copy_from = Spinner(text="Copy fields from...", values=list(others),
+                                     size_hint_y=None, height=dp(40), font_size=sp(13))
+
+            def copy(w, chosen):
+                if chosen in others:
+                    fields.text = ", ".join(others[chosen])
+            self.copy_from.bind(text=copy)
+            column.add_widget(self.copy_from)
 
         def save():
             if index:

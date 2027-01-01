@@ -202,6 +202,8 @@ assert screen.entry["images"]
 screen.go_back()
 screen.go_back()                 # to the list of indexes
 screen.show_details()
+screen.copy_from.text = "Backrooms"
+assert screen.fields_input.text == "Danger, Expectation, Entities"
 screen.show_home()
 
 import time
