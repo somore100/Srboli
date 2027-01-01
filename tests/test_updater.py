@@ -80,6 +80,27 @@ assert os.access(running, os.X_OK) and os.listdir(folder) == ["My Srboli.AppImag
 assert u.due({}) and not u.due({"looked": 1000}, now=2000)
 assert u.worth_telling(found, "5.92", {}) and not u.worth_telling(found, "5.92", {"skipped": "9.0"})
 
+# a Linux package is installed, not just opened
+ran = []
+
+
+def runner(code, err=""):
+    def run(args, **kw):
+        ran.append(args)
+        return type("R", (), {"returncode": code, "stderr": err})()
+    return run
+
+
+have = lambda *names: (lambda n: "/usr/bin/" + n if n in names else None)
+assert u.install_package("deb", "/d/a b.deb", runner(0), have("pkexec", "apt-get")) == (True, "")
+assert ran[-1] == ["pkexec", "/usr/bin/apt-get", "install", "-y", "/d/a b.deb"]
+ok, why = u.install_package("rpm", "/d/s.rpm", runner(126), have("pkexec", "dnf"))
+assert not ok and "password" in why and why.endswith("sudo dnf install -y /d/s.rpm")
+ok, why = u.install_package("deb", "/d/a b.deb", runner(100, "x\nE: locked"), have("pkexec", "apt-get"))
+assert "E: locked" in why and why.endswith("sudo apt-get install -y '/d/a b.deb'")
+count = len(ran)
+assert not u.install_package("deb", "/d/s.deb", runner(0), have("apt-get"))[0] and len(ran) == count
+
 if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
     print("updater: OK (screen part needs a display)")
     sys.exit(0)

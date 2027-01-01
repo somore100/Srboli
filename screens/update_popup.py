@@ -26,8 +26,8 @@ from core.version import VERSION
 
 ANDROID = platform == "android"
 BUTTON = {"apk": "Download and install", "appimage": "Download and replace",
-          "windows": "Download", "mac": "Download", "deb": "Download and open",
-          "rpm": "Download and open"}
+          "windows": "Download", "mac": "Download", "deb": "Download and install",
+          "rpm": "Download and install"}
 
 
 def kind():
@@ -84,7 +84,7 @@ class UpdatePopup(Popup):
                         texture_size=lambda w, v: setattr(w, "height", v[1]))
         scroll.add_widget(self.notes)
         box.add_widget(scroll)
-        self.status = Label(text="", font_size=sp(12), size_hint_y=None, height=dp(56),
+        self.status = Label(text="", font_size=sp(12), size_hint_y=None, height=dp(72),
                             halign="center", valign="middle")
         self.status.bind(size=lambda w, v: setattr(w, "text_size", v))
         box.add_widget(self.status)
@@ -185,18 +185,29 @@ class UpdatePopup(Popup):
             if self.how == "appimage":
                 core.replace_appimage(found, os.environ["APPIMAGE"], self.progress, stop)
                 done = "Done. Close Srboli and open it again to use the new version."
+            elif self.how in core.INSTALLERS:
+                path = core.download(found, downloads_folder(), self.progress, stop)
+                _later(self._installing)
+                ok, why = core.install_package(self.how, path)
+                if not ok:
+                    _later(self._failed, why)
+                    return
+                done = "Installed. Close Srboli and open it again to use the new version."
             else:
                 path = core.download(found, downloads_folder(), self.progress, stop)
-                # zips: show where it is; packages: hand to the software installer
+                # zips: show where it is
                 open_with_system(os.path.dirname(path) if self.how == "mac" else path)
                 done = {"windows": f"Saved to {path}. Close Srboli, then unzip it over your "
                                    "old folder.",
                         "mac": f"Saved to {path}. Close Srboli, then unzip and replace the app.",
-                        }.get(self.how, f"Saved to {path}. Install it with your software "
-                                        "installer, then open Srboli again.")
+                        }.get(self.how, f"Saved to {path}.")
             _later(self._done, done)
         except Exception as e:
             _later(self._failed, "Stopped." if stop() else f"It did not work: {e}")
+
+    def _installing(self):
+        self.status.text = "Installing... type your password if the system asks."
+        self.go_btn.disabled = True             # a half-done install cannot be stopped
 
     def progress(self, done, total):
         if total and not self._cancel.is_set():

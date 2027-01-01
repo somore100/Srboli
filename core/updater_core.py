@@ -6,7 +6,10 @@
 # SPDX-License-Identifier: LicenseRef-Apache-2.0-with-Commons-Clause
 import json
 import os
+import shlex
+import shutil
 import stat
+import subprocess
 import sys
 import time
 import urllib.request
@@ -122,6 +125,37 @@ def replace_appimage(found, running, progress=None, cancelled=lambda: False, fet
     except OSError as e:
         raise UpdateError(f"Could not replace the old file: {e}")
     return running
+
+
+# ----- Linux packages -----
+# how a .deb / .rpm is installed: the first of these programs that the system has
+INSTALLERS = {"deb": (("apt-get", "install", "-y"),),
+              "rpm": (("dnf", "install", "-y"),
+                      ("zypper", "--non-interactive", "install", "--allow-unsigned-rpm"))}
+
+
+def install_package(kind, path, run=subprocess.run, which=shutil.which):
+    """Install a downloaded package. Opening the file is not enough: many desktops show a
+    .deb in the archive program. pkexec is the system's own window asking for the
+    password. Returns (True, "") or (False, why, with the command to type instead)."""
+    path = os.path.abspath(path)
+    tool = next((t for t in INSTALLERS[kind] if which(t[0])), None)
+    typed = "sudo " + " ".join((tool or INSTALLERS[kind][0])) + " " + shlex.quote(path)
+    if tool is None or not which("pkexec"):
+        return False, f"Install it from a terminal:\n{typed}"
+    try:
+        done = run(["pkexec", which(tool[0]), *tool[1:], path], capture_output=True, text=True,
+                   errors="replace")
+    except OSError as e:
+        return False, f"{e}\nFrom a terminal:\n{typed}"
+    if done.returncode == 0:
+        return True, ""
+    if done.returncode in (126, 127):           # pkexec: closed, or not allowed
+        why = "Not installed: the password was not given."
+    else:
+        lines = (done.stderr or "").strip().splitlines()
+        why = lines[-1][:160] if lines else "The installer failed."
+    return False, f"{why}\nFrom a terminal:\n{typed}"
 
 
 # ----- the once-a-day look at start-up -----
