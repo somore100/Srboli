@@ -111,6 +111,26 @@ public class FloatingButton {
         prefs(c).edit().putBoolean("sound", on).apply();
     }
 
+    /** How many seconds the replay keeps. */
+    public static int replaySeconds(Context c) {
+        return prefs(c).getInt("replay_seconds", 60);
+    }
+
+    public static void setReplaySeconds(Context c, int seconds) {
+        prefs(c).edit().putInt("replay_seconds", seconds).apply();
+    }
+
+    public static void toggleReplay(Context c) {
+        if (ScreenRecordService.replaying()) ScreenRecordService.stop(c);
+        else ScreenRecordService.startReplay(c, recordSound(c), replaySeconds(c));
+    }
+
+    /** The ring's button: starts the replay, and once it runs saves what just happened. */
+    private static void clipOrStart(Context c) {
+        if (ScreenRecordService.replaying()) ScreenRecordService.save(c, replaySeconds(c));
+        else toggleReplay(c);
+    }
+
     /** Keep the button (and its extra bubbles) out of the recorded picture. */
     public static boolean hiddenInRecording(Context c) {
         return prefs(c).getBoolean("hide_rec", false);
@@ -504,6 +524,7 @@ public class FloatingButton {
         if (it[0].equals("calc")) return "Calc";
         if (it[0].equals("music")) return "Music";
         if (it[0].equals("record")) return ScreenRecordService.recording() ? "Stop" : "Rec";
+        if (it[0].equals("replay")) return ScreenRecordService.replaying() ? "Clip" : "Replay";
         if (it[0].equals("app")) return it[2].length() > 6 ? it[2].substring(0, 6) : it[2];
         return "Open";
     }
@@ -511,6 +532,7 @@ public class FloatingButton {
     private static String chipColor(String[] it) {
         if (it[0].equals("music")) return "#0FA3B8";
         if (it[0].equals("record")) return "#E5484D";
+        if (it[0].equals("replay")) return "#D6336C";
         return it[0].equals("calc") ? "#F28C26" : it[0].equals("app") ? "#8E5BD9" : "#3F8CFF";
     }
 
@@ -520,6 +542,7 @@ public class FloatingButton {
                 if (it[0].equals("calc")) { if (calcWindow == null) openCalc(c); else closeCalc(); }
                 else if (it[0].equals("app")) openLauncher(c, it[1]);
                 else if (it[0].equals("record")) toggleRecording(c);
+                else if (it[0].equals("replay")) clipOrStart(c);
                 else if (it[0].equals("music")) {
                     if (PlayerService.player != null) PlayerPanel.showOverlay(c);
                     else Toast.makeText(c, "Nothing is playing. Open a song with Srboli, or use "

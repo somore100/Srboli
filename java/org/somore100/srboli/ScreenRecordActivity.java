@@ -48,7 +48,8 @@ public class ScreenRecordActivity extends Activity {
     protected void onActivityResult(int request, int result, Intent data) {
         if (request == CAPTURE && result == RESULT_OK && data != null) {
             Intent start = new Intent(this, ScreenRecordService.class)
-                    .putExtra("code", result).putExtra("data", data).putExtra("sound", sound);
+                    .putExtra("code", result).putExtra("data", data).putExtra("sound", sound)
+                    .putExtra("replay", getIntent().getIntExtra("replay", 0));
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(start);
             else startService(start);
         }

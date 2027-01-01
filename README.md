@@ -103,7 +103,7 @@ fails with "Failed to load Python DLL".
 - **Privacy Cover**: Hide parts of the screen
 - **Cursor Overlay**: Highlight the mouse pointer
 - **Screen & Keyboard Test**: Dead pixels, keys held together
-- **Floating Button**: A button that stays over other apps (Android)
+- **Floating Button**: A button that stays over other apps, screen recording and instant replay (Android)
 - **Desktop Shortcut Maker**: Make app menu launchers
 
 ### Games and fun
@@ -225,6 +225,7 @@ Latest release: **6.1.1**.
 
 - **Vault**: an encrypted gallery and file store (AES-256-GCM), with a recovery key, fingerprint unlock on phones, encrypted backups, and a password for single files. Videos are stored but not played inside it.
 - **Screen recording** from the floating button or its screen (Android), saved to Movies/Srboli, microphone optional. Not yet tried on a phone.
+- **Instant replay** (Android 8 and newer): keeps the last 30 seconds to 5 minutes of the screen ready and saves a clip only when asked. Not yet tried on a phone.
 - Learn: lines join the lessons of a course, and courses form a path you can reorder.
 - Simpler screens: Fast Copy, Backup, File Rules, Shortcut Maker, Speech, Sticker & GIF and Privacy Cover show the main steps first, with the rest under **Advanced**.
 - Fixed: the Reminders welcome text was cut off, hints in greyed-out boxes were nearly invisible, the math keys were misshapen on phones, and Sticker and Privacy Cover drew controls over each other.

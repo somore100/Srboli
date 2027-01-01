@@ -74,12 +74,12 @@ def set_look(size, logo):
 
 
 # ── the buttons in the ring ──────────────────────────────────────────────────
-# Stored on the Java side, one per line: "srboli", "calc", "music", "record" or
-# "app|package|label".
+# Stored on the Java side, one per line: "srboli", "calc", "music", "record", "replay"
+# or "app|package|label".
 DEFAULT_ITEMS = ["srboli", "calc", "music", "record"]
 MAX_ITEMS = 6
 BUILT_IN = {"srboli": "Open Srboli", "calc": "Calculator", "music": "Music panel",
-            "record": "Screen recording"}
+            "record": "Screen recording", "replay": "Replay (clip the last moments)"}
 
 
 def parse_items(text):
@@ -143,6 +143,38 @@ def is_recording():
 def toggle_recording():
     if supported():
         _button().toggleRecording(_activity())
+
+
+# ── replay: the last moments are kept ready, and saved only when asked ───────
+REPLAY_LENGTHS = (30, 60, 120, 300)
+
+
+def length_text(seconds):
+    return f"{seconds} s" if seconds < 60 else f"{seconds // 60} min"
+
+
+def is_replaying():
+    return bool(supported() and _recorder().replaying())
+
+
+def toggle_replay():
+    if supported():
+        _button().toggleReplay(_activity())
+
+
+def save_replay(seconds):
+    if supported():
+        _recorder().save(_activity(), int(seconds))
+
+
+def replay_seconds():
+    return int(_button().replaySeconds(_activity())) if supported() else 60
+
+
+def next_replay_seconds():
+    longer = [s for s in REPLAY_LENGTHS if s > replay_seconds()]
+    if supported():
+        _button().setReplaySeconds(_activity(), longer[0] if longer else REPLAY_LENGTHS[0])
 
 
 def record_sound():

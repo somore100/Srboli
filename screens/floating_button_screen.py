@@ -19,7 +19,7 @@ from screens.scaffold import ToolScreen
 ABOUT = ("A small SRB button that stays on top of other apps. Tap it for a ring of "
          "buttons you choose below, hold it to change its size, shape and look, drag it "
          "onto the X to close it. It cannot tap anything; it sees the screen only while you "
-         "record it.")
+         "record it or have replay on.")
 ALLOW_STEPS = (
     "Android needs one switch from you; no app may turn it on itself.\n\n"
     "1. Press Open in Settings and allow Srboli to display over other apps.\n\n"
@@ -58,6 +58,23 @@ class FloatingButtonScreen(ToolScreen):
         record.add_widget(self.record_btn)
         record.add_widget(self.sound_btn)
         self.body.add_widget(record)
+        replay = BoxLayout(size_hint_y=None, height=dp(48), spacing=dp(6))
+        self.replay_btn = Button(font_size=sp(14))
+        self.replay_btn.bind(on_release=lambda *a: self._do(real.toggle_replay))
+        self.keep_btn = Button(font_size=sp(13))
+        self.keep_btn.bind(on_release=lambda *a: self._do(real.next_replay_seconds))
+        replay.add_widget(self.replay_btn)
+        replay.add_widget(self.keep_btn)
+        self.body.add_widget(replay)
+        clips = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(6))
+        self.short_btn = Button(text="Save the last 30 s", font_size=sp(13))
+        self.short_btn.bind(on_release=lambda *a: self._do(lambda: real.save_replay(30)))
+        self.long_btn = Button(font_size=sp(13))
+        self.long_btn.bind(on_release=lambda *a: self._do(
+            lambda: real.save_replay(real.replay_seconds())))
+        clips.add_widget(self.short_btn)
+        clips.add_widget(self.long_btn)
+        self.body.add_widget(clips)
         self.hide_btn = Button(size_hint_y=None, height=dp(44), font_size=sp(13))
         self.hide_btn.bind(on_release=lambda *a: self._do(
             lambda: real.set_hidden_in_recording(not real.hidden_in_recording())))
@@ -210,6 +227,15 @@ class FloatingButtonScreen(ToolScreen):
         self.record_btn.background_color = (theme.ACCENT if recording else theme.button_colour())
         self.sound_btn.text = "Microphone: on" if phone and real.record_sound() else "Microphone: off"
         self.record_btn.disabled = self.sound_btn.disabled = not phone
+        replaying = phone and real.is_replaying()
+        kept = real.length_text(real.replay_seconds())
+        self.replay_btn.text = "Stop replay" if replaying else "Start replay"
+        self.replay_btn.background_color = (theme.ACCENT if replaying else theme.button_colour())
+        self.keep_btn.text = f"Replay keeps: {kept}"
+        self.long_btn.text = f"Save the last {kept}"
+        self.replay_btn.disabled = not phone or recording
+        self.keep_btn.disabled = not phone or replaying     # the running one has its length
+        self.short_btn.disabled = self.long_btn.disabled = not replaying
         hidden = phone and real.hidden_in_recording()
         self.hide_btn.text = ("Floating button in recordings: "
                               + ("hidden" if hidden else "shown"))

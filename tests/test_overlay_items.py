@@ -34,6 +34,12 @@ o.is_on = lambda: True
 o.look = lambda: (1, False)
 rec = {"on": False, "sound": False}
 o.is_recording = lambda: rec["on"]
+rp = {"on": False, "keep": 60, "saved": []}
+o.is_replaying = lambda: rp["on"]
+o.replay_seconds = lambda: rp["keep"]
+o.toggle_replay = lambda: rp.update(on=not rp["on"])
+o.save_replay = lambda seconds: rp["saved"].append(seconds)
+o.next_replay_seconds = lambda: rp.update(keep=120)
 o.record_sound = lambda: rec["sound"]
 o.set_record_sound = lambda on: rec.update(sound=on)
 o.toggle_recording = lambda: rec.update(on=not rec["on"])
@@ -71,6 +77,18 @@ scr.record_btn.dispatch("on_release")
 assert rec["on"] and scr.record_btn.text == "Stop recording" and scr.saved.text == ""
 scr.sound_btn.dispatch("on_release")
 assert rec["sound"] and scr.sound_btn.text == "Microphone: on"
+
+# replay: nothing to save until it runs, and its length is fixed while it does
+scr.record_btn.dispatch("on_release")                                          # stop recording
+assert scr.short_btn.disabled and scr.long_btn.disabled and scr.replay_btn.text == "Start replay"
+scr.keep_btn.dispatch("on_release")
+assert scr.keep_btn.text == "Replay keeps: 2 min"
+scr.replay_btn.dispatch("on_release")
+assert scr.replay_btn.text == "Stop replay" and scr.keep_btn.disabled and not scr.short_btn.disabled
+scr.short_btn.dispatch("on_release")
+scr.long_btn.dispatch("on_release")
+assert rp["saved"] == [30, 120]
+assert o.length_text(30) == "30 s" and o.parse_items("replay")[0][0] == "replay"
 
 # size and logo buttons
 look = {"v": (1, False)}
