@@ -9,7 +9,7 @@ from PyInstaller.utils.hooks import collect_data_files, collect_all
 # scan never sees them or the core.* modules only they use. List every module
 # in screens/ and core/ as a hidden import so they (and their own imports)
 # are compiled into the build. screens/ also stays as data: the overlay is
-# started as a script from there, and backrooms looks for its json next to it.
+# started as a script from there, and the Knowledge Index starts from the json next to it.
 def _modules(pkg):
     base = os.path.join(SPECPATH, pkg)
     return [pkg + '.' + f[:-3] for f in sorted(os.listdir(base))

@@ -27,7 +27,7 @@
 | **Morse Code** | Text ⇄ Morse code, with a tap-to-type keypad |
 | **Number Bases (Bin / Hex)** | Text ⇄ Binary / Hex / Decimal |
 | **Function Plotter** | GeoGebra-style: one input bar (`f(x)=sin(x)`, `a=2`, `A=(1,2)`, `Tangent(x^2,1)`), sliders you can use in any expression (an unknown letter makes its slider, Play animates it), draggable points (free or glued to a curve), tangents with slope, special points (roots, maxima/minima, y-intercepts, intersections) with an Analyze list, a visibility dot per row, and an algebra-left / graph-right layout on wide windows. Also y=f(x), parametric, polar; pencil-to-spline; fill + integral; PNG export |
-| **Backrooms Guide** | JSON-driven Backrooms level guide |
+| **Knowledge Index** | Your own searchable indexes with stat fields, pictures, notes and charts |
 | **Unhelpful Calculator** | A calculator that never gives you the right answer |
 | **Logo & Pattern Maker** | Procedural logo / pattern generator (PNG + SVG export) |
 | **File Rules** (was File Sorter) | Sort tab: rule-based file organizer (extension / name / size / date / image metadata → move / copy / rename / delete). Leaves files alone that are still being written, empty, open in another program or locked by an editor; moves are verified before the original is deleted. Moves and copies can keep the folder structure and take a picture's matching .txt along. Rules can match on the folder a file is in. Preview opens the plan: each file with its destination and rule, grouped by folder, plus lists of taken names, files not ready and files no rule matched; untick a folder or single files, then Apply. *Rules from any AI*: copy the format into any chat, paste the answer; the rules arrive switched off |

@@ -68,7 +68,7 @@ print("recent switch OK")
 # collapse a section: its tools disappear, header flips, state survives a new Dashboard
 d._toggle_section("fun")
 heads = [w.text for w in reversed(d._grid.children) if isinstance(w, Button) and w.text.startswith("[")]
-assert [h for h in heads if "Games" in h] == ["[+]  Games  (11)"], heads
+assert [h for h in heads if "Games" in h] == ["[+]  Games  (10)"], heads
 assert "Minesweeper" not in tool_labels(d)
 d2 = Dashboard(name="d2"); d2.manager = MagicMock()
 assert "Minesweeper" not in tool_labels(d2) and "R:Chess" in tool_labels(d2)
@@ -149,18 +149,18 @@ assert tiles and all(t.font_size in (sp(14), sp(12)) for t in tiles), {t.font_si
 print("tile font OK")
 
 # ---- moving tools between categories, folded start ---------------------------------------
-m3 = [(r, LABELS[r]) for r in ("chess", "text_editor", "music", "backrooms")]
+m3 = [(r, LABELS[r]) for r in ("chess", "text_editor", "music", "untangle")]
 base = {k: [r for r, _l in ms] for k, _t, ms in dash.group_menu(m3, GROUPS)}
-assert base["fun"] == ["chess", "backrooms"] and base["media"] == ["music"], base
+assert base["fun"] == ["chess", "untangle"] and base["media"] == ["music"], base
 moved = {k: [r for r, _l in ms] for k, _t, ms in dash.group_menu(m3, GROUPS, {"chess": "media"})}
-assert moved["fun"] == ["backrooms"] and moved["media"] == ["chess", "music"] or moved["media"] == ["music", "chess"], moved
+assert moved["fun"] == ["untangle"] and moved["media"] == ["chess", "music"] or moved["media"] == ["music", "chess"], moved
 assert sorted(moved["media"]) == ["chess", "music"]
 toother = {k: [r for r, _l in ms] for k, _t, ms in dash.group_menu(m3, GROUPS, {"music": "other"})}
 assert toother["other"] == ["music"] and "media" not in toother, toother
 junk = {k: [r for r, _l in ms] for k, _t, ms in dash.group_menu(m3, GROUPS, {"chess": "nowhere"})}
-assert junk["fun"] == ["chess", "backrooms"]
+assert junk["fun"] == ["chess", "untangle"]
 assert sum(len(v) for v in moved.values()) == 4          # nothing lost or doubled
-assert dash.clean_overrides({"chess": "files", "nope": "files", "backrooms": "zzz", 5: "x"}, ["chess", "backrooms"],
+assert dash.clean_overrides({"chess": "files", "nope": "files", "untangle": "zzz", 5: "x"}, ["chess", "untangle"],
                             dash.all_group_keys(GROUPS)) == {"chess": "files"}
 assert dash.clean_overrides(None, ["chess"], ["files"]) == {} and dash.all_group_keys(GROUPS)[-1] == "other"
 
@@ -171,7 +171,7 @@ cfg_ = st.load_settings(); cfg_["collapsed"] = []; st.save_settings(cfg_)
 st.update_dashboard_state(collapsed=[])
 d4 = Dashboard(name="d4"); d4.manager = MagicMock()
 heads = [w.text for w in reversed(d4._grid.children) if isinstance(w, Button) and w.text.startswith("[")]
-assert any("Writing  (7)" in h for h in heads) and any("Games  (10)" in h for h in heads), heads
+assert any("Writing  (7)" in h for h in heads) and any("Games  (9)" in h for h in heads), heads
 cfg_ = st.load_settings(); cfg_["group_overrides"] = {}; cfg_["start_collapsed"] = True; st.save_settings(cfg_)
 d5 = Dashboard(name="d5"); d5.manager = MagicMock()
 heads = [w.text for w in reversed(d5._grid.children) if isinstance(w, Button) and w.text.startswith("[")]

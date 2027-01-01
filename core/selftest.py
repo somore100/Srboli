@@ -27,8 +27,8 @@ def check_data_files():
     """Runtime data files the screens look for."""
     problems = []
     try:
-        from screens.backrooms_screen import find_levels_json
-        if not find_levels_json():
+        from screens.knowledge_screen import _shipped_levels
+        if not _shipped_levels():
             problems.append("backrooms_data.json not found")
     except Exception as e:
         problems.append(f"backrooms data check: {e}")

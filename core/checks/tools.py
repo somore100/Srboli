@@ -258,11 +258,15 @@ def shape_gen(ctx):
         assert s._make_palette(0.3, mode, random.Random(1)), mode
 
 
-@check("backrooms")
-def backrooms(ctx):
-    from screens.backrooms_screen import find_levels_json
-    with open(find_levels_json(), encoding="utf-8") as f:
-        assert json.load(f)
+@check("knowledge")
+def knowledge(ctx):
+    from core import knowledge_core as k
+    from screens.knowledge_screen import _shipped_levels
+    lib = k.Library(ctx.path("knowledge"))
+    levels = lib.seed(_shipped_levels())
+    assert levels and lib.search(levels, "lobby")
+    packed = lib.export(levels, ctx.path("out"))
+    _eq(len(lib.import_file(packed)["entries"]), len(levels["entries"]), "entries after import")
 
 
 @check("video", home=True)
