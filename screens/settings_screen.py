@@ -581,7 +581,8 @@ class SettingsScreen(Screen):
         from screens.feedback_popup import open_feedback
         action("Leave feedback", open_feedback, 42)
         if _p_ != "android":
-            action("Commands for the terminal and AI apps (MCP)", self._show_commands, 42)
+            action("AI apps (MCP): on or off, and what they may do", self._show_mcp, 42)
+            action("Commands for the terminal", self._show_commands, 42)
         action("Overlay Sandbox (experimental floating tools)",
                self._open_overlay_sandbox, 42)
         self._adv_cb = check(
@@ -1213,11 +1214,15 @@ class SettingsScreen(Screen):
             Clock.schedule_once(lambda dt: self._apply_daemon_status(resp))
         threading.Thread(target=worker, daemon=True).start()
 
+    def _show_mcp(self, *a):
+        from screens.mcp_popup import McpPopup
+        McpPopup().open()
+
     def _show_commands(self, *a):
         from kivy.uix.popup import Popup
         from kivy.uix.textinput import TextInput
-        from core import cli_docs
-        text = TextInput(text=cli_docs.plain(), readonly=True, font_size=sp(13))
+        from core import cli_docs, mcp_server
+        text = TextInput(text=cli_docs.plain(mcp_server.program_line()), readonly=True, font_size=sp(13))
         text.cursor = (0, 0)
         Popup(title="Commands (select and copy what you need)", content=text,
               size_hint=(0.92, 0.9)).open()

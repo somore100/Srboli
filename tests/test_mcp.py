@@ -10,6 +10,13 @@ import app_data
 app_data.set_data_dir(tempfile.mkdtemp(), move_old=False)
 from core import cli, mcp_server as m
 
+assert m.launch_command({"APPIMAGE": "/a/S.AppImage"}, True, "/tmp/x") == ["/a/S.AppImage"]
+assert m.launch_command({}, True, "/opt/srboli/Srboli") == ["/opt/srboli/Srboli"]
+assert m.launch_command({}, False, "/v/python3")[1].endswith("main.py")
+assert json.loads(m.setup_text())["mcpServers"]["srboli"]["args"][-1] == "--mcp"
+from core import cli_docs
+assert "main.py" not in cli_docs.plain("srboli") and "srboli --cli mcp-status" in cli_docs.plain("srboli")
+
 def setup(*argv):
     out, err = io.StringIO(), io.StringIO()
     code = cli.main(list(argv), out=out, err=err)

@@ -26,6 +26,8 @@ import contextlib
 import io
 import json
 import os
+import shlex
+import subprocess
 import sys
 
 import app_data
@@ -76,6 +78,36 @@ def offered(cfg):
         if n in cfg["commands"] and (not c["writes"] or cfg["allow_writes"]):
             out[n] = c
     return out
+
+
+# ---------- how an AI app starts it ----------
+
+def launch_command(environ=None, frozen=None, executable=None):
+    """[program, arguments...] that starts this copy of Srboli."""
+    environ = os.environ if environ is None else environ
+    frozen = getattr(sys, "frozen", False) if frozen is None else frozen
+    executable = executable or sys.executable
+    if environ.get("APPIMAGE"):
+        return [environ["APPIMAGE"]]
+    if frozen:
+        return [executable]
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return [executable, os.path.join(root, "main.py")]
+
+
+def program_line():
+    """The same, as typed in a terminal."""
+    command = launch_command()
+    if command[0].startswith("/opt/srboli/"):
+        return "srboli"                          # the .deb and .rpm put it on the path
+    return subprocess.list2cmdline(command) if os.name == "nt" else shlex.join(command)
+
+
+def setup_text():
+    """What an AI app's settings file wants."""
+    program, *args = launch_command()
+    return json.dumps({"mcpServers": {"srboli": {"command": program, "args": args + ["--mcp"]}}},
+                      indent=2)
 
 
 # ---------- tools ----------
@@ -149,8 +181,8 @@ def build_argv(c, arguments, cfg):
             return None, f"{key} must be one of: {', '.join(a['choices'])}"
         if a.get("path"):
             if not cfg["folders"]:
-                return None, ("no folder is allowed yet: the user must run "
-                              "`srboli --cli mcp-allow-folder <folder>` first")
+                return None, ("no folder is allowed yet: the user must add one in Srboli's "
+                              "Settings, under AI apps (MCP)")
             if not _inside(v, cfg["folders"]):
                 return None, f"{key} is outside the folders the user allowed"
         if a["name"].startswith("--"):
@@ -169,7 +201,7 @@ def call_tool(name, arguments, cfg):
     cmd = next((c for n, c in avail.items() if tool_name(n) == name), None)
     if cmd is None:
         if not cfg["enabled"]:
-            return "Srboli's AI access is switched off. The user can turn it on with `srboli --cli mcp-enable`.", True
+            return "Srboli's AI access is switched off. The user can turn it on in Srboli's Settings, under AI apps (MCP).", True
         return f"'{name}' is not available (not allowed by the user, or it creates files and writes are off).", True
     argv, bad = build_argv(cmd, arguments or {}, cfg)
     if bad:
@@ -212,7 +244,7 @@ def handle(msg, cfg=None):
                                 "srboli_split (try dry_run first), and srboli_join to rebuild.")
         if not cfg["enabled"]:
             info["instructions"] = ("Srboli's AI access is switched off, so no tools are offered. "
-                                    "The user turns it on with `srboli --cli mcp-enable`.")
+                                    "The user turns it on in Srboli's Settings, under AI apps (MCP).")
         return _ok(rid, info)
     if notification:
         return None                                              # e.g. notifications/initialized
@@ -235,9 +267,20 @@ def _version():
         return "?"
 
 
+def _stream(stream, number, mode):
+    if stream is None:
+        return open(number, mode, encoding="utf-8", closefd=False)
+    if hasattr(stream, "reconfigure"):
+        stream.reconfigure(encoding="utf-8")
+    return stream
+
+
 def serve(stdin=None, stdout=None):
     """Read one JSON message per line until stdin closes. Config is re-read on every message."""
-    stdin, stdout = stdin or sys.stdin, stdout or sys.stdout
+    # a Windows build without a console has no sys.stdin / stdout, only the pipes the
+    # AI app gave it; and the protocol is UTF-8 whatever the system's code page is
+    stdin = stdin or _stream(sys.stdin, 0, "r")
+    stdout = stdout or _stream(sys.stdout, 1, "w")
     for line in stdin:
         line = line.strip()
         if not line:

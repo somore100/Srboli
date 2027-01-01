@@ -132,7 +132,8 @@ Allow or refuse commands that create files (qr, convert).
 
 MCP lets an AI app (Claude Desktop, Claude Code and others) use the commands below.
 You only need it if you want an AI to work with your files. It is off until you
-switch it on, and the AI can never change these settings:
+switch it on (in the app: Settings, AI apps (MCP)), and the AI can never change
+these settings. The same from a terminal:
 
     main.py --cli mcp-enable
     main.py --cli mcp-allow all-readonly      (or one command name)
@@ -141,5 +142,5 @@ switch it on, and the AI can never change these settings:
     main.py --cli mcp-allow-folder ~/Documents
     main.py --cli mcp-status
 
-In the AI app: command = the full path of python (.venv/bin/python3), arguments =
-the full path of main.py, then --mcp. A packed build: its program, then --mcp.
+The app's AI apps (MCP) page shows what to put in the AI app, ready to copy:
+the program that starts Srboli, then --mcp.

@@ -18,7 +18,8 @@ START = [
 MCP = [
     "MCP lets an AI app (Claude Desktop, Claude Code and others) use the commands below.",
     "You only need it if you want an AI to work with your files. It is off until you",
-    "switch it on, and the AI can never change these settings:",
+    "switch it on (in the app: Settings, AI apps (MCP)), and the AI can never change",
+    "these settings. The same from a terminal:",
     "",
     "    main.py --cli mcp-enable",
     "    main.py --cli mcp-allow all-readonly      (or one command name)",
@@ -27,8 +28,8 @@ MCP = [
     "    main.py --cli mcp-allow-folder ~/Documents",
     "    main.py --cli mcp-status",
     "",
-    "In the AI app: command = the full path of python (.venv/bin/python3), arguments =",
-    "the full path of main.py, then --mcp. A packed build: its program, then --mcp.",
+    "The app's AI apps (MCP) page shows what to put in the AI app, ready to copy:",
+    "the program that starts Srboli, then --mcp.",
 ]
 
 
@@ -45,12 +46,15 @@ def _usage(c):
     return " ".join(parts)
 
 
-def markdown():
+def markdown(program=None):
+    """`program`: how this copy is started, for the app; None for the file in the project."""
     cli.build_parser()                       # registers the mcp-* commands too
-    lines = ["# Srboli commands", "",
-             "From the source folder put `.venv/bin/python3` in front; a downloaded build",
+    intro = ["From the source folder put `.venv/bin/python3` in front; a downloaded build",
              "is its own program, so `main.py` becomes the program's name.",
-             "This file is generated: `python3 -m core.cli_docs`.", "", "## Starting Srboli", ""]
+             "This file is generated: `python3 -m core.cli_docs`."]
+    if program:
+        intro = ["These are written for the copy of Srboli you are using now."]
+    lines = ["# Srboli commands", "", *intro, "", "## Starting Srboli", ""]
     lines += [f"- {what}: `{how}`" for what, how in START]
     lines += ["", "## Command line (`main.py --cli ...`)", "",
               "Add `--json` for output a program can read. Commands marked *writes* create new",
@@ -69,13 +73,14 @@ def markdown():
                 lines += [f"- `{a['name']}`: {a['help']}" for a in options]
             lines.append("")
     lines += ["## AI apps (MCP)", ""] + MCP
-    return "\n".join(lines) + "\n"
+    text = "\n".join(lines) + "\n"
+    return text.replace("main.py", program) if program else text
 
 
-def plain():
+def plain(program=None):
     """The same, without the Markdown marks, for showing in the app."""
     out = []
-    for line in markdown().splitlines():
+    for line in markdown(program).splitlines():
         out.append(line.lstrip("#").strip() if line.startswith("#") else
                    line.replace("**", "").replace("`", "").replace("*writes*", "(writes)").rstrip())
     return "\n".join(out)
