@@ -2,7 +2,7 @@
 
 **Unlock abilities you didn't know you had.**
 
-A pocket swiss-army knife: **70 tools in one app**, for Linux, Windows,
+A pocket swiss-army knife: **71 tools in one app**, for Linux, Windows,
 macOS and Android. Built with Python and Kivy.
 
 ![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS%20%7C%20Android-lightgrey)

@@ -175,6 +175,9 @@ srboli/
 │   ├── cli.py                   # command line mode (--cli): one COMMANDS table, text or --json output, exit codes
 │   ├── mcp_server.py            # MCP server (--mcp): off by default, user-chosen commands and folders, JSON-RPC over stdio
 │   ├── cursor_core.py           # Cursor Overlay: settings, shape drawing instructions, process start/stop
+│   ├── input_core.py            # Input Visualizer: settings, what the panel shows, process start/stop
+│   ├── input_sources.py         # keys and buttons held down, from Windows or X11
+│   ├── input_app.py             # the panel process (tkinter): click-through, in a screen corner
 │   ├── cursor_app.py            # the overlay process (tkinter, Windows): click-through window following the pointer
 │   ├── startup_core.py          # Startup Manager: list/switch login-start entries (Linux .desktop, Windows Run + StartupApproved)
 │   ├── when_done_core.py        # Power Off When Done (Countdown & Task Timer tab): quiet-detection state machine, process/network/CPU/disk sampler, power commands

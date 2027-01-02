@@ -26,6 +26,7 @@ ALWAYS_KEEP = {
     "file_sorter": "may be mid-rename / sorting",
     "cover": "screen cover",
     "cursor_overlay": "overlay",
+    "input_view": "overlay",
     "overlay_sandbox": "overlay",
     "floating_button": "overlay",
     "quickswitcher": "listens for shortcuts",

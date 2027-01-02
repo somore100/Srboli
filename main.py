@@ -15,7 +15,7 @@ _OPEN_FILES, sys.argv[:] = _lt.extract_files(sys.argv)
 # on flags it doesn't know. The boot log imports Kivy indirectly, so it only
 # runs for a normal app start.
 _HELPER_MODE = len(sys.argv) > 1 and sys.argv[1] in (
-    "--cover", "--cover-cmd", "--daemon", "--overlay", "--cursor", "--selftest", "--functest", "--cli", "--mcp")
+    "--cover", "--cover-cmd", "--daemon", "--overlay", "--cursor", "--input-view", "--selftest", "--functest", "--cli", "--mcp")
 # One copy at a time on a computer: two would race on the same files. A second one passes
 # on what it was asked to open and leaves here, before Kivy is imported. Importing it
 # makes a window, which sat over the first one, never drawn, while the copy started up:
@@ -114,6 +114,12 @@ if len(sys.argv) > 1 and sys.argv[1] == "--cover-cmd":
 if len(sys.argv) > 1 and sys.argv[1] == "--cursor":
     import core.cursor_app
     sys.exit(core.cursor_app.run())
+
+# ── input visualizer dispatch ────────────────────────────────────────────────
+# `--input-view` is the key / click / clipboard panel (tkinter). Never imports Kivy.
+if len(sys.argv) > 1 and sys.argv[1] == "--input-view":
+    import core.input_app
+    sys.exit(core.input_app.run())
 
 # ── daemon dispatch ──────────────────────────────────────────────────────────
 # Unlike --overlay above, this path never touches Kivy at all — core/daemon.py
