@@ -102,13 +102,34 @@ public class FloatingButton {
         return Math.max(0, Math.min(p.getInt("size4", old), SIZES.length - 1));
     }
 
-    /** The microphone is left out of a recording unless the user switched it on. */
-    public static boolean recordSound(Context c) {
-        return prefs(c).getBoolean("sound", false);
+    /** What a recording or replay hears. */
+    static final int SOUND_OFF = 0, SOUND_DEVICE = 1, SOUND_MIC = 2, SOUND_BOTH = 3;
+    private static final String[] SOUNDS = {"off", "device", "microphone", "device + mic"};
+
+    /** The phone's own sound unless the user chose otherwise; that needs Android 10. */
+    public static int recordSound(Context c) {
+        SharedPreferences p = prefs(c);
+        // "sound" is the older on/off setting for the microphone
+        int chosen = p.contains("audio") ? p.getInt("audio", SOUND_DEVICE)
+                : !p.contains("sound") ? SOUND_DEVICE : p.getBoolean("sound", false) ? SOUND_MIC : SOUND_OFF;
+        if (Build.VERSION.SDK_INT < 29) {
+            if (chosen == SOUND_DEVICE) return SOUND_OFF;
+            if (chosen == SOUND_BOTH) return SOUND_MIC;
+        }
+        return chosen;
     }
 
-    public static void setRecordSound(Context c, boolean on) {
-        prefs(c).edit().putBoolean("sound", on).apply();
+    public static String soundName(Context c) {
+        return SOUNDS[recordSound(c)];
+    }
+
+    public static void nextRecordSound(Context c) {
+        int[] order = Build.VERSION.SDK_INT >= 29
+                ? new int[] {SOUND_DEVICE, SOUND_BOTH, SOUND_MIC, SOUND_OFF}
+                : new int[] {SOUND_MIC, SOUND_OFF};
+        int now = recordSound(c), at = order.length - 1;
+        for (int i = 0; i < order.length; i++) if (order[i] == now) at = i;
+        prefs(c).edit().putInt("audio", order[(at + 1) % order.length]).apply();
     }
 
     /** How many seconds the replay keeps. */
@@ -456,8 +477,8 @@ public class FloatingButton {
         cycle(c, "Shape: " + (p.getBoolean("square", false) ? "square" : "round"), new Runnable() {
             public void run() { p.edit().putBoolean("square", !p.getBoolean("square", false)).apply(); }
         });
-        cycle(c, "Record sound: " + (recordSound(c) ? "microphone" : "off"), new Runnable() {
-            public void run() { setRecordSound(c, !recordSound(c)); }
+        cycle(c, "Sound: " + soundName(c), new Runnable() {
+            public void run() { nextRecordSound(c); }
         });
         cycle(c, "While recording: " + (hiddenInRecording(c) ? "hidden" : "shown"), new Runnable() {
             public void run() { setHiddenInRecording(c, !hiddenInRecording(c)); }

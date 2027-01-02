@@ -53,8 +53,7 @@ class FloatingButtonScreen(ToolScreen):
         self.record_btn = Button(font_size=sp(14))
         self.record_btn.bind(on_release=lambda *a: self._do(real.toggle_recording))
         self.sound_btn = Button(font_size=sp(13))
-        self.sound_btn.bind(on_release=lambda *a: self._do(
-            lambda: real.set_record_sound(not real.record_sound())))
+        self.sound_btn.bind(on_release=lambda *a: self._do(real.next_record_sound))
         record.add_widget(self.record_btn)
         record.add_widget(self.sound_btn)
         self.body.add_widget(record)
@@ -225,7 +224,7 @@ class FloatingButtonScreen(ToolScreen):
         recording = phone and real.is_recording()
         self.record_btn.text = "Stop recording" if recording else "Record the screen"
         self.record_btn.background_color = (theme.ACCENT if recording else theme.button_colour())
-        self.sound_btn.text = "Microphone: on" if phone and real.record_sound() else "Microphone: off"
+        self.sound_btn.text = f"Sound: {real.sound_name() if phone else 'device'}"
         self.record_btn.disabled = self.sound_btn.disabled = not phone
         replaying = phone and real.is_replaying()
         kept = real.length_text(real.replay_seconds())

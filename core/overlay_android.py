@@ -177,13 +177,14 @@ def next_replay_seconds():
         _button().setReplaySeconds(_activity(), longer[0] if longer else REPLAY_LENGTHS[0])
 
 
-def record_sound():
-    return bool(supported() and _button().recordSound(_activity()))
+def sound_name():
+    """What recordings hear: "device", "device + mic", "microphone" or "off"."""
+    return str(_button().soundName(_activity())) if supported() else "device"
 
 
-def set_record_sound(on):
+def next_record_sound():
     if supported():
-        _button().setRecordSound(_activity(), bool(on))
+        _button().nextRecordSound(_activity())
 
 
 def hidden_in_recording():

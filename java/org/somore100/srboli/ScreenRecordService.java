@@ -68,12 +68,12 @@ public class ScreenRecordService extends Service {
     }
 
     /** Asks Android's question, then records. */
-    public static void start(Context c, boolean sound) {
+    public static void start(Context c, int sound) {
         ask(c, sound, 0);
     }
 
     /** Asks Android's question, then keeps the last `seconds` of the screen ready. */
-    public static void startReplay(Context c, boolean sound, int seconds) {
+    public static void startReplay(Context c, int sound, int seconds) {
         if (Build.VERSION.SDK_INT < 26) {
             Toast.makeText(c, "Replay needs Android 8 or newer", Toast.LENGTH_LONG).show();
             return;
@@ -81,7 +81,7 @@ public class ScreenRecordService extends Service {
         ask(c, sound, seconds);
     }
 
-    private static void ask(Context c, boolean sound, int replay) {
+    private static void ask(Context c, int sound, int replay) {
         if (recording || replaying) {
             Toast.makeText(c, "Stop the " + (recording ? "recording" : "replay") + " first",
                     Toast.LENGTH_SHORT).show();
@@ -120,12 +120,13 @@ public class ScreenRecordService extends Service {
         }
         if (recording || replaying) return START_NOT_STICKY;
         keep = intent.getIntExtra("replay", 0);
-        boolean sound = intent.getBooleanExtra("sound", false);
+        int sound = intent.getIntExtra("sound", FloatingButton.SOUND_OFF);
         try {
             // Android 14 wants the notification up, with its types, before the capture starts
             if (Build.VERSION.SDK_INT >= 29) {
                 int types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION;
-                if (sound && Build.VERSION.SDK_INT >= 30) types |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+                if ((sound == FloatingButton.SOUND_MIC || sound == FloatingButton.SOUND_BOTH)
+                        && Build.VERSION.SDK_INT >= 30) types |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
                 startForeground(73, notification(), types);
             } else {
                 startForeground(73, notification());
@@ -266,7 +267,7 @@ public class ScreenRecordService extends Service {
         return folder;
     }
 
-    private void begin(int code, Intent data, boolean sound) throws Exception {
+    private void begin(int code, Intent data, int sound) throws Exception {
         MediaProjectionManager manager =
                 (MediaProjectionManager) getSystemService(Context.MEDIA_PROJECTION_SERVICE);
         projection = manager.getMediaProjection(code, data);
@@ -286,13 +287,18 @@ public class ScreenRecordService extends Service {
         }
         String name = "Srboli " + new SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.US).format(new Date()) + ".mp4";
         open(name);
+        if (sound == FloatingButton.SOUND_DEVICE || sound == FloatingButton.SOUND_BOTH) {
+            replay = new ScreenReplay(file.getFileDescriptor());     // Android 10 and up only
+            replay.start(projection, screen.widthPixels, screen.heightPixels, screen.densityDpi, sound);
+            return;
+        }
         Exception failed = null;
         for (int longest : new int[] {1920, 1280}) {       // some phones' encoders refuse big sizes
             float scale = Math.min(1f, (float) longest / Math.max(screen.widthPixels, screen.heightPixels));
             int width = Math.round(screen.widthPixels * scale) / 16 * 16;
             int height = Math.round(screen.heightPixels * scale) / 16 * 16;
             try {
-                prepare(width, height, sound);
+                prepare(width, height, sound == FloatingButton.SOUND_MIC);
                 display = projection.createVirtualDisplay("Srboli", width, height, screen.densityDpi,
                         DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, recorder.getSurface(), null, null);
                 recorder.start();
@@ -341,10 +347,15 @@ public class ScreenRecordService extends Service {
         if (recording) {
             recording = false;
             boolean good = true;
-            try {
-                recorder.stop();
-            } catch (RuntimeException e) {             // nothing was recorded yet
-                good = false;
+            if (replay != null) {                      // recorded with the phone's own sound
+                good = replay.stop();
+                replay = null;
+            } else {
+                try {
+                    recorder.stop();
+                } catch (RuntimeException e) {         // nothing was recorded yet
+                    good = false;
+                }
             }
             release(good);
             say(good ? "Saved: " + last : "Nothing was recorded");

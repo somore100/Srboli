@@ -40,8 +40,8 @@ o.replay_seconds = lambda: rp["keep"]
 o.toggle_replay = lambda: rp.update(on=not rp["on"])
 o.save_replay = lambda seconds: rp["saved"].append(seconds)
 o.next_replay_seconds = lambda: rp.update(keep=120)
-o.record_sound = lambda: rec["sound"]
-o.set_record_sound = lambda on: rec.update(sound=on)
+o.sound_name = lambda: rec["sound"]
+o.next_record_sound = lambda: rec.update(sound="off")
 o.toggle_recording = lambda: rec.update(on=not rec["on"])
 o.last_recording = lambda: "Movies/Srboli/a.mp4"
 o.hidden_in_recording = lambda: rec.get("hidden", False)
@@ -76,7 +76,7 @@ assert rec["hidden"] and scr.hide_btn.text.endswith("hidden")
 scr.record_btn.dispatch("on_release")
 assert rec["on"] and scr.record_btn.text == "Stop recording" and scr.saved.text == ""
 scr.sound_btn.dispatch("on_release")
-assert rec["sound"] and scr.sound_btn.text == "Microphone: on"
+assert scr.sound_btn.text == "Sound: off"
 
 # replay: nothing to save until it runs, and its length is fixed while it does
 scr.record_btn.dispatch("on_release")                                          # stop recording

@@ -17,14 +17,15 @@ import android.widget.Toast;
 public class ScreenRecordActivity extends Activity {
     private static final int CAPTURE = 7;
     private static final int MICROPHONE = 8;
-    private boolean sound;
+    private int sound;
 
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        sound = getIntent().getBooleanExtra("sound", false);
+        sound = getIntent().getIntExtra("sound", FloatingButton.SOUND_OFF);
         if (saved != null) return;                     // already asked
-        if (sound && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+        // Android wants this permission for the phone's own sound as well as the microphone
+        if (sound != FloatingButton.SOUND_OFF && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, MICROPHONE);
         } else {
             ask();
@@ -33,8 +34,8 @@ public class ScreenRecordActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int code, String[] names, int[] answers) {
-        sound = answers.length > 0 && answers[0] == PackageManager.PERMISSION_GRANTED;
-        if (!sound) Toast.makeText(this, "Recording without sound", Toast.LENGTH_SHORT).show();
+        if (answers.length == 0 || answers[0] != PackageManager.PERMISSION_GRANTED) sound = FloatingButton.SOUND_OFF;
+        if (sound == FloatingButton.SOUND_OFF) Toast.makeText(this, "Recording without sound", Toast.LENGTH_SHORT).show();
         ask();
     }
 
